@@ -106,3 +106,87 @@ export function solveSmall(board) {
     limit = result;
   }
 }
+
+// ---------- Hints for the bigger boards ----------
+//
+// The shortest solution is too slow to find on 4×4 and 5×5, so hints follow the way people
+// solve them: finish the top row, then the next, until two rows are left; then finish those two
+// rows a column at a time, until a 2×3 corner is left. The last two tiles of each row (and each
+// column pair) are placed together, which avoids the classic "last tile won't fit" trap. Each
+// stage is a small breadth-first search over just the gap and the tiles being placed.
+
+/** Taps that move `tiles` to `targets` without touching `locked` squares, or null. */
+function placeTiles(board, size, tiles, targets, locked) {
+  const start = [board.indexOf(0), ...tiles.map((tile) => board.indexOf(tile))];
+  const done = (state) => targets.every((target, i) => state[i + 1] === target);
+  if (done(start)) return [];
+  const seen = new Map([[start.join(","), null]]);
+  const queue = [start];
+  for (let head = 0; head < queue.length; head++) {
+    const state = queue[head];
+    const gap = state[0];
+    const [row, col] = [Math.floor(gap / size), gap % size];
+    for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const r = row + dr;
+      const c = col + dc;
+      if (r < 0 || r >= size || c < 0 || c >= size) continue;
+      const cell = r * size + c;
+      if (locked.has(cell)) continue;
+      // Tapping `cell` slides whatever is there into the gap.
+      const next = state.map((at) => (at === cell ? gap : at));
+      next[0] = cell;
+      const key = next.join(",");
+      if (seen.has(key)) continue;
+      seen.set(key, { from: state.join(","), tap: cell });
+      if (done(next)) {
+        const taps = [];
+        for (let at = key; seen.get(at); at = seen.get(at).from) taps.unshift(seen.get(at).tap);
+        return taps;
+      }
+      queue.push(next);
+    }
+  }
+  return null;
+}
+
+/** The stages for a board: which tiles go where, in order. */
+function stages(size) {
+  const goal = (row, col) => row * size + col;
+  const tileAt = (row, col) => goal(row, col) + 1;
+  const list = [];
+  for (let row = 0; row < size - 2; row++) {
+    for (let col = 0; col < size - 2; col++) list.push([[tileAt(row, col)], [goal(row, col)]]);
+    list.push([[tileAt(row, size - 2), tileAt(row, size - 1)], [goal(row, size - 2), goal(row, size - 1)]]);
+  }
+  for (let col = 0; col < size - 3; col++) {
+    list.push([[tileAt(size - 2, col), tileAt(size - 1, col)], [goal(size - 2, col), goal(size - 1, col)]]);
+  }
+  // The last 2×3 corner: every tile left, with the gap in the bottom-right.
+  const tiles = [];
+  const targets = [];
+  for (let row = size - 2; row < size; row++) {
+    for (let col = size - 3; col < size; col++) {
+      if (row === size - 1 && col === size - 1) continue;
+      tiles.push(tileAt(row, col));
+      targets.push(goal(row, col));
+    }
+  }
+  list.push([tiles, targets]);
+  return list;
+}
+
+/**
+ * The next tap towards solving a bigger board, and which tiles it's working on: { tap, tiles },
+ * or null when the board is solved (or can't be).
+ */
+export function nextStep(board, size) {
+  if (isSolved(board) || !isSolvable(board, size)) return null;
+  const locked = new Set();
+  for (const [tiles, targets] of stages(size)) {
+    const taps = placeTiles(board, size, tiles, targets, locked);
+    if (taps === null) return null;
+    if (taps.length) return { tap: taps[0], tiles };
+    targets.forEach((target) => locked.add(target));
+  }
+  return null;
+}

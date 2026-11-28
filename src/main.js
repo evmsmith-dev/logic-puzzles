@@ -314,7 +314,10 @@ function showHint() {
   saveGame();
   play("hint");
   // The hint stays up until the next move, so there's time to read it.
-  toast(puzzle.hintText?.(game.state, index, { regionLetters: setting("regionLetters") }) ?? "Try tapping the glowing square.", { untilMove: true });
+  toast(puzzle.hintText?.(game.state, index, { regionLetters: setting("regionLetters") }) ?? "Try tapping the glowing square.", {
+    untilMove: true,
+    avoid: [...document.querySelectorAll("#board .is-hint")],
+  });
 }
 
 function finishGame(won) {
@@ -526,9 +529,14 @@ let toastHandle = null;
 let toastUntilMove = false;
 
 /** Shows a short message. With `untilMove`, it stays until the next move instead of fading. */
-function toast(message, { untilMove = false } = {}) {
+function toast(message, { untilMove = false, avoid = [] } = {}) {
   const el = byId("toast");
   el.textContent = message;
+  // Move to the top if the message would cover any of the squares in `avoid`.
+  const atTop = avoid.some((cell) => cell.getBoundingClientRect().bottom > innerHeight * 0.5);
+  el.classList.toggle("at-top", atTop);
+  // At the top it sits just under the timer and counter, so they stay readable.
+  el.style.top = atTop ? `${document.querySelector("#game .game-status").getBoundingClientRect().bottom + 6}px` : "";
   el.classList.add("is-visible");
   clearTimeout(toastHandle);
   toastUntilMove = untilMove;

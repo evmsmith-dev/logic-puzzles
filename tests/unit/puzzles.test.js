@@ -250,8 +250,9 @@ test("Queens: hints explain which row, column or region has one place left", () 
     const state = queens.create("medium", `why-${i}`);
     const cell = queens.hint(state);
     const text = queens.hintText(state, cell);
-    assert.match(text, /(row \d|column \d|the \w+ region) has only one place left/);
-    assert.match(queens.hintText(state, cell, { regionLetters: true }), /(row \d|column \d|region [A-H]) has only one place left/);
+    // Either the queen and why, or the first harder step towards it.
+    assert.match(text, /(row \d|column \d|the \w+ region) has only one place left|only fits? in|Imagine a queen/);
+    assert.match(queens.hintText(state, cell, { regionLetters: true }), /(row \d|column \d|region [A-H]) has only one place left|only fits? in|Imagine a queen/);
   }
 });
 
@@ -268,17 +269,44 @@ test("Queens: hints point out a wrong queen, then a ✕ over a queen, then the n
   marks[wrong] = 0;
   assert.equal(queens.hint({ ...start, marks }), answer[2]);
   assert.match(queens.hintText({ ...start, marks }, answer[2]), /under that ✕/);
-  // On a fresh board, following the hints solves the puzzle.
-  let state = start;
-  for (let step = 0; step < size && !queens.isWon(state); step++) {
-    const cell = queens.hint(state);
-    assert.ok(answer.includes(cell));
-    const next = state.marks.slice();
-    next[cell] = QUEEN;
-    state = { ...state, marks: next };
-  }
-  assert.ok(queens.isWon(state));
+  assert.ok(followQueenHints(start).solved, "following the hints solves the puzzle");
 });
+
+/** Does what each Queens hint says: ✕ the glowing squares, or place the queen. */
+function followQueenHints(start) {
+  const queens = PUZZLES.find((puzzle) => puzzle.id === "queens");
+  let state = start;
+  let hints = 0;
+  const texts = [];
+  while (!queens.isWon(state) && hints < 100) {
+    const hint = queens.hint(state);
+    const text = queens.hintText(state, hint);
+    texts.push(text);
+    const cells = [hint].flat();
+    const cross = /glowing squares\.|So ✕ it\./.test(text);
+    if (!cross) assert.ok(cells.length === 1 && state.answer.includes(cells[0]), `a queen hint points at a queen: ${text}`);
+    const marks = state.marks.slice();
+    for (const cell of cells) {
+      assert.ok(!cross || !state.answer.includes(cell), "a step never ✕s a queen's square");
+      marks[cell] = cross ? CROSS : QUEEN;
+    }
+    state = { ...state, marks };
+    hints++;
+  }
+  return { solved: queens.isWon(state), hints, texts };
+}
+
+for (const level of LEVELS) {
+  test(`Queens ${level}: following hints step by step always solves the puzzle`, () => {
+    let sawStep = false;
+    for (let i = 0; i < 15; i++) {
+      const { solved, texts } = followQueenHints(PUZZLES.find((p) => p.id === "queens").create(level, `follow-${i}`));
+      assert.ok(solved, `seed follow-${i}`);
+      if (texts.some((t) => /Step \d of \d|Imagine a queen|only fits? in/.test(t))) sawStep = true;
+    }
+    if (level === "hard") assert.ok(sawStep, "Hard hints explain the harder steps");
+  });
+}
 
 // ---------- Peg Jump ----------
 
@@ -421,6 +449,46 @@ test("hints point at a useful square", () => {
     const state = puzzle.create("easy", "hint-check");
     const hint = puzzle.hint(state);
     assert.notEqual(hint, null, puzzle.id);
-    if (puzzle.id === "minesweeper") assert.equal(state.mines[hint], false, "a Minesweeper hint is always safe");
+    if (puzzle.id === "minesweeper") assert.equal(state.mines[[hint].flat()[0]], false, "a Minesweeper hint is always safe");
   }
 });
+
+test("Minesweeper Hard: hints first catch a wrong flag, then only point at squares the numbers prove safe", () => {
+  const minesweeper = PUZZLES.find((puzzle) => puzzle.id === "minesweeper");
+  for (let i = 0; i < 15; i++) {
+    let state = minesweeper.create("hard", `follow-${i}`);
+    const wrong = state.mines.findIndex((mine, j) => !mine && !state.revealed[j]);
+    state = { ...state, flags: state.flags.map((_, j) => j === wrong) };
+    assert.equal(minesweeper.hint(state), wrong);
+    assert.match(minesweeper.hintText(state, wrong), /isn't on a mine/);
+    state = minesweeper.flag(state, wrong);
+    let hints = 0;
+    while (!minesweeper.isWon(state) && hints++ < 200) {
+      const hint = minesweeper.hint(state);
+      const [cell, ...proof] = [hint].flat();
+      assert.equal(state.mines[cell], false, "a hinted square is safe");
+      assert.ok(proof.every((p) => state.revealed[p]), "the proof is open numbers");
+      assert.doesNotMatch(minesweeper.hintText(state, hint), /^That square is safe/, "every hint says why");
+      state = minesweeper.tap(state, cell).state;
+    }
+    assert.ok(minesweeper.isWon(state), `seed follow-${i}`);
+  }
+});
+
+for (const level of ["medium", "hard"]) {
+  test(`Sliding Tiles ${level}: there's a hint, and following it solves the board`, () => {
+    const tiles = PUZZLES.find((puzzle) => puzzle.id === "sliding-tiles");
+    for (let i = 0; i < 10; i++) {
+      let state = tiles.create(level, `follow-${i}`);
+      assert.ok(!tiles.hasHint || tiles.hasHint(state));
+      assert.match(tiles.hintText(state), /tile|corner/);
+      let moves = 0;
+      while (!tiles.isWon(state) && moves++ < 1000) {
+        const { state: next, moved } = tiles.tap(state, tiles.hint(state));
+        assert.equal(moved, 1, "each hint is one tile next to the gap");
+        state = next;
+      }
+      assert.ok(tiles.isWon(state), `seed follow-${i}`);
+    }
+  });
+}
