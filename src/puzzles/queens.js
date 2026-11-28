@@ -139,7 +139,10 @@ function placeQueen(ctx, open, queens, index, reason = null) {
   if (!open[index]) return false;
   queens[index] = true;
   ctx.order?.push(index);
-  if (ctx.reasons && reason) ctx.reasons[index] = reason;
+  if (ctx.reasons && reason) {
+    ctx.reasons[index] = { ...reason, steps: ctx.steps ?? [] };
+    if (ctx.steps) ctx.steps = [];
+  }
   for (let i = 0; i < open.length; i++) if (i !== index && clash(ctx.regions, ctx.size, index, i)) open[i] = false;
   return true;
 }
@@ -154,7 +157,10 @@ function basicSteps(ctx, open, queens) {
     for (const [n, unit] of ctx.all.entries()) {
       if (hasQueen(unit, queens)) continue;
       const left = unit.filter((i) => open[i]);
-      if (!left.length) return false;
+      if (!left.length) {
+        ctx.emptied = { kind: ["row", "column", "region"][Math.floor(n / ctx.size)], which: n % ctx.size };
+        return false;
+      }
       if (left.length === 1) {
         const kind = ["row", "column", "region"][Math.floor(n / ctx.size)];
         placeQueen(ctx, open, queens, left[0], { kind, which: n % ctx.size });
@@ -185,27 +191,28 @@ function groupStep(ctx, open, queens) {
   const colOf = (i) => i % size;
   const regionOf = (i) => regions[i];
   const pairs = [
-    [ctx.regs, regionOf, ctx.rows, rowOf],
-    [ctx.regs, regionOf, ctx.cols, colOf],
-    [ctx.rows, rowOf, ctx.regs, regionOf],
-    [ctx.cols, colOf, ctx.regs, regionOf],
+    [ctx.regs, regionOf, ctx.rows, rowOf, "region", "row"],
+    [ctx.regs, regionOf, ctx.cols, colOf, "region", "column"],
+    [ctx.rows, rowOf, ctx.regs, regionOf, "row", "region"],
+    [ctx.cols, colOf, ctx.regs, regionOf, "column", "region"],
   ];
-  for (const [groups, groupOf, spans, spanOf] of pairs) {
+  for (const [groups, groupOf, spans, spanOf, groupKind, spanKind] of pairs) {
     const left = groups.map((cells, n) => (hasQueen(cells, queens) ? null : n)).filter((n) => n !== null);
     for (const group of subsets(left, Math.min(3, left.length - 1))) {
       const covered = new Set();
       for (const n of group) for (const cell of groups[n]) if (open[cell]) covered.add(spanOf(cell));
       if (covered.size !== group.length) continue;
-      let changed = false;
+      const cells = [];
       for (const span of covered) {
         for (const cell of spans[span]) {
           if (open[cell] && !group.includes(groupOf(cell))) {
             open[cell] = false;
-            changed = true;
+            cells.push(cell);
           }
         }
       }
-      if (changed) return true;
+      // What happened, for hints: e.g. regions 2 and 5 fit inside rows 3 and 4, ruling out `cells`.
+      if (cells.length) return { rule: 2, groupKind, group: [...group], spanKind, spans: [...covered].sort((a, b) => a - b), cells };
     }
   }
   return false;
@@ -236,7 +243,10 @@ function whatIfStep(ctx, open, queens) {
     placeQueen(trial, tryOpen, tryQueens, i);
     if (!basicSteps(trial, tryOpen, tryQueens)) {
       open[i] = false;
-      return true;
+      // What happened, for hints: a queen on square i would leave `emptied` with nowhere to go.
+      // `forced`: how many more queens the imagined one forces before somewhere runs out of room.
+      const forced = tryQueens.filter(Boolean).length - queens.filter(Boolean).length - 1;
+      return { rule: 3, cell: i, emptied: trial.emptied, forced, cells: [i] };
     }
   }
   return false;
@@ -246,7 +256,8 @@ function whatIfStep(ctx, open, queens) {
  * Solves the board step by step with rules up to `maxRule`. Returns { solved, hardest, order,
  * reasons }: `hardest` is the highest rule the solve needed, `order` lists the queens in the
  * order they were found, and `reasons[cell]` says which row, column or region had only that
- * square left ({ kind, which }). Hints use the last two.
+ * square left ({ kind, which }) and the harder steps (rules 2 and 3) taken just before, each
+ * with the squares it ruled out (`steps`). Hints use the last two.
  */
 export function solveByLogic(regions, size, maxRule = 3) {
   const ctx = { regions, size, ...units(regions, size) };
@@ -257,15 +268,16 @@ export function solveByLogic(regions, size, maxRule = 3) {
   ctx.order = order;
   ctx.reasons = reasons;
   let hardest = 1;
+  // The harder steps taken since the last queen was found; each queen's reason keeps them, so
+  // hints can walk a player through them one at a time.
+  ctx.steps = [];
   for (;;) {
     if (!basicSteps(ctx, open, queens)) return { solved: false, hardest, order, reasons };
     if (order.length === size) return { solved: true, hardest, order, reasons };
-    if (maxRule >= 2 && groupStep(ctx, open, queens)) {
-      hardest = Math.max(hardest, 2);
-      continue;
-    }
-    if (maxRule >= 3 && whatIfStep(ctx, open, queens)) {
-      hardest = 3;
+    const step = (maxRule >= 2 && groupStep(ctx, open, queens)) || (maxRule >= 3 && whatIfStep(ctx, open, queens));
+    if (step) {
+      hardest = Math.max(hardest, step.rule);
+      ctx.steps.push(step);
       continue;
     }
     return { solved: false, hardest, order, reasons };

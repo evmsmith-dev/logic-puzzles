@@ -91,6 +91,50 @@ export function solvableWithoutGuessing({ cols, rows, mines, counts, revealed: s
 }
 
 /**
+ * The next safe square a player can work out from the open numbers, with the numbers that prove
+ * it: { cell, proof, how }. `how` is "full" (the proof number has all its mines), "compare" (two
+ * numbers compared) or "count" (the total mine count). Flags are ignored: they might be wrong.
+ * Mines worked out along the way count, so a proof may lean on mines the player can deduce.
+ * Returns null if nothing can be proved (which a no-guessing board never leaves).
+ */
+export function provedSafe({ cols, rows, mines, counts, revealed }) {
+  const total = mines.filter(Boolean).length;
+  const known = new Array(mines.length).fill(false); // squares worked out to be mines
+  for (;;) {
+    const constraints = [];
+    let foundMine = false;
+    for (let i = 0; i < mines.length; i++) {
+      if (!revealed[i] || counts[i] === 0) continue;
+      const hidden = around(cols, rows, i).filter((cell) => !revealed[cell] && !known[cell]);
+      if (!hidden.length) continue;
+      const left = counts[i] - around(cols, rows, i).filter((cell) => known[cell]).length;
+      if (left === 0) return { cell: hidden[0], proof: [i], how: "full" };
+      if (left === hidden.length) {
+        hidden.forEach((cell) => { known[cell] = true; });
+        foundMine = true;
+      } else constraints.push({ at: i, cells: hidden, left });
+    }
+    if (foundMine) continue;
+    for (const a of constraints) {
+      for (const b of constraints) {
+        if (a === b || a.cells.length >= b.cells.length || !a.cells.every((cell) => b.cells.includes(cell))) continue;
+        const rest = b.cells.filter((cell) => !a.cells.includes(cell));
+        const restMines = b.left - a.left;
+        if (restMines === 0) return { cell: rest[0], proof: [a.at, b.at], how: "compare" };
+        if (restMines === rest.length) {
+          rest.forEach((cell) => { known[cell] = true; });
+          foundMine = true;
+        }
+      }
+    }
+    if (foundMine) continue;
+    const unknown = mines.map((_, i) => i).filter((i) => !revealed[i] && !known[i]);
+    if (unknown.length && total - known.filter(Boolean).length === 0) return { cell: unknown[0], proof: [], how: "count" };
+    return null;
+  }
+}
+
+/**
  * A new board: a random start square (and its neighbors) is kept clear and opened, and the
  * board is redrawn until it can be solved without guessing.
  */

@@ -4,10 +4,10 @@
 // `feel` picks the sound and vibration for a move. Everything here is plain data in, plain data
 // out, so a game in progress can be saved as JSON and restored after the app closes.
 import { LIGHTS_OUT_LEVELS, createLightsOut, isSolved as lightsOff, press, solve } from "./lights-out.js";
-import { MINESWEEPER_LEVELS, around, createMinesweeper, isCleared, open } from "./minesweeper.js";
+import { MINESWEEPER_LEVELS, provedSafe, around, createMinesweeper, isCleared, open } from "./minesweeper.js";
 import { PEG_LEVELS, applyJump, createPegJump, fullBoard, goodJump, has, holeCount, legalJumps, pegsLeft, rating, rowCol } from "./peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clashingQueens, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, withAutoCrosses } from "./queens.js";
-import { SLIDING_LEVELS, createSlidingTiles, isSolved as tilesInOrder, slide, solveSmall } from "./sliding-tiles.js";
+import { SLIDING_LEVELS, createSlidingTiles, nextStep, isSolved as tilesInOrder, slide, solveSmall } from "./sliding-tiles.js";
 
 export const LEVELS = ["easy", "medium", "hard"];
 export const LEVEL_NAMES = { easy: "Easy", medium: "Medium", hard: "Hard" };
@@ -60,9 +60,18 @@ const slidingTiles = {
     return { state: { ...state, board }, moved };
   },
   isWon: (state) => tilesInOrder(state.board),
-  // Hints need the exact solver, which is only quick enough for the 3×3 board.
-  hint: (state) => (state.size === 3 ? solveSmall(state.board)?.[0] ?? null : null),
-  hasHint: (state) => state.size === 3,
+  // On 3×3 the hint follows the shortest solution; on bigger boards it works row by row (see
+  // nextStep in sliding-tiles.js).
+  hint: (state) => (state.size === 3 ? solveSmall(state.board)?.[0] : nextStep(state.board, state.size)?.tap) ?? null,
+  hintText(state) {
+    if (state.size === 3) return "Slide the glowing tile.";
+    const step = nextStep(state.board, state.size);
+    if (!step) return "Slide the glowing tile.";
+    const { tiles } = step;
+    if (tiles.length > 2) return "Last corner: slide the glowing tile.";
+    const what = tiles.length === 1 ? `tile ${tiles[0]}` : `tiles ${tiles[0]} and ${tiles[1]} together`;
+    return `Getting ${what} into place — slide the glowing tile.`;
+  },
   feel: () => ({ sound: "slide", haptic: "tap" }),
   grid: (state) => [state.size, state.size],
   look: { gap: 8, cap: 110 },
@@ -116,16 +125,32 @@ const minesweeper = {
   },
   isWon: (state) => state.exploded === null && isCleared(state.revealed, state.mines),
   isLost: (state) => state.exploded !== null,
-  // A hidden square next to the open area that is safe to dig.
+  // First a flag on a square with no mine; then a square the numbers prove safe, glowing
+  // together with the numbers that prove it.
   hint(state) {
-    const { cols, rows, mines, revealed, flags } = state;
-    for (let i = 0; i < mines.length; i++) {
-      if (revealed[i] || mines[i] || flags[i]) continue;
-      if (around(cols, rows, i).some((cell) => revealed[cell])) return i;
-    }
-    return null;
+    const wrongFlag = state.flags.findIndex((flag, i) => flag && !state.mines[i]);
+    if (wrongFlag !== -1) return wrongFlag;
+    const proved = provedSafe(state);
+    if (proved) return [proved.cell, ...proved.proof];
+    // Shouldn't happen on a no-guessing board; fall back to any safe square next to the open area.
+    const { cols, rows, mines, revealed } = state;
+    const safe = mines.findIndex((mine, i) => !mine && !revealed[i] && around(cols, rows, i).some((cell) => revealed[cell]));
+    return safe === -1 ? null : safe;
   },
-  hintText: () => "That square is safe to dig.",
+  hintText(state, hint) {
+    const cell = [hint].flat()[0];
+    if (state.flags[cell] && !state.mines[cell]) return "That flag isn't on a mine — long-press it (or use 🚩) to take it off.";
+    const proved = provedSafe(state);
+    if (!proved || proved.cell !== cell) return "That square is safe to dig.";
+    if (proved.how === "full") {
+      const n = state.counts[proved.proof[0]];
+      return `${n === 1 ? "The glowing 1's mine is" : `All of the glowing ${n}'s mines are`} already accounted for, so the glowing hidden square next to it is safe to dig.`;
+    }
+    if (proved.how === "compare") {
+      return "Compare the two glowing numbers: the squares they share already hold all the mines the bigger one needs, so the glowing hidden square is safe.";
+    }
+    return "Every mine is accounted for, so the glowing square is safe to dig.";
+  },
   feel: (before, after) => (after.flags !== before.flags ? { sound: "flag", haptic: "flag" } : { sound: "dig", haptic: "tap" }),
   lostResult: () => ({
     emoji: "💥",
@@ -144,6 +169,62 @@ const minesweeper = {
 // Region colors, in the order of the --q0 … --q7 colors in styles.css (for hints and labels).
 export const REGION_COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "pink", "gray"];
 export const regionName = (region, letters) => (letters ? `region ${String.fromCharCode(65 + region)}` : `${REGION_COLORS[region]} region`);
+
+/** "row 3", "column 2", "the blue region" (or "region C" with letters on). */
+function unitName({ kind, which }, letters, { bare = false } = {}) {
+  if (kind !== "region") return `${kind} ${which + 1}`;
+  return letters || bare ? regionName(which, letters) : `the ${regionName(which, letters)}`;
+}
+
+/** "A and B", "A, B and C" */
+const andList = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]);
+
+const regionWords = (list, letters) => andList(list.map((r) => (letters ? String.fromCharCode(65 + r) : REGION_COLORS[r])));
+
+/** Explains one harder step: regions boxed into rows or columns, or a "what if". */
+function explainStep(step, size, letters) {
+  if (step.rule === 2) {
+    const many = step.group.length > 1;
+    const name = (kind, list) => (kind === "region"
+      ? `the ${regionWords(list, letters)} region${many ? "s" : ""}`
+      : `${kind}${many ? "s" : ""} ${andList(list.map((n) => String(n + 1)))}`);
+    const group = name(step.groupKind, step.group);
+    return `${group[0].toUpperCase()}${group.slice(1)} only ${many ? "fit" : "fits"} in ${name(step.spanKind, step.spans)}, `
+      + `so ${many ? "they fill them" : "it fills it"}. ✕ the glowing squares.`;
+  }
+  const row = Math.floor(step.cell / size) + 1;
+  const col = (step.cell % size) + 1;
+  const forces = step.forced > 0 ? ` force ${step.forced === 1 ? "another queen" : "other queens"} and` : "";
+  return `Imagine a queen on the glowing square (row ${row}, column ${col}): it would${forces} leave `
+    + `${unitName(step.emptied, letters)} with nowhere to go. So ✕ it.`;
+}
+
+/**
+ * The next Queens hint: { cells, text }. Usually the next queen and why it goes there. When a
+ * queen takes harder steps first, each hint shows the next step the player hasn't marked yet,
+ * glowing the squares to ✕, and then the queen.
+ */
+export function nextQueenHint(state, letters = false) {
+  const { size, regions, marks } = state;
+  const { order, reasons } = solveByLogic(regions, size);
+  const cell = order.find((c) => marks[c] !== QUEEN);
+  if (cell === undefined) return null;
+  const reason = reasons[cell];
+  const crossed = (c) => marks[c] === CROSS || marks[c] === AUTO_CROSS;
+  const steps = reason?.steps ?? [];
+  const next = steps.findIndex((step) => !step.cells.every(crossed));
+  if (next !== -1) {
+    const step = steps[next];
+    const prefix = steps.length > 1 ? `Step ${next + 1} of ${steps.length}: ` : "";
+    return { cells: step.cells.filter((c) => !crossed(c)), text: prefix + explainStep(step, size, letters) };
+  }
+  if (!reason) return { cells: [cell], text: "A queen goes in the glowing square." };
+  const where = unitName(reason, letters);
+  const text = steps.length
+    ? `Now ${where} has only one place left for its queen.`
+    : `Once you ✕ the squares that clash, ${where} has only one place left for its queen.`;
+  return { cells: [cell], text };
+}
 
 const queens = {
   id: "queens",
@@ -184,26 +265,23 @@ const queens = {
     : state),
   canUndo: (state) => Boolean(state.history?.length),
   isWon: (state) => queensPlaced(state.regions, state.size, state.marks),
-  // First a queen in the wrong place, then a ✕ over a queen's square, then the next queen
-  // a player could work out.
+  // First a queen in the wrong place, then a ✕ over a queen's square, then the next step
+  // towards the next queen (see nextQueenHint).
   hint(state) {
-    const { size, regions, answer, marks } = state;
+    const { answer, marks } = state;
     const wrong = marks.findIndex((mark, i) => mark === QUEEN && !answer.includes(i));
     if (wrong !== -1) return wrong;
-    const covered = answer.find((cell) => marks[cell] === CROSS);
+    const covered = answer.find((cell) => marks[cell] === CROSS || marks[cell] === AUTO_CROSS);
     if (covered !== undefined) return covered;
-    const { order } = solveByLogic(regions, size);
-    return order.find((cell) => marks[cell] !== QUEEN) ?? null;
+    const next = nextQueenHint(state);
+    if (!next) return null;
+    return next.cells.length === 1 ? next.cells[0] : next.cells;
   },
-  hintText(state, index, { regionLetters = false } = {}) {
-    if (!state.answer.includes(index)) return "That queen doesn't belong there.";
-    if (state.marks[index] === CROSS) return "A queen goes under that ✕.";
-    // Explain the step: which row, column or region had only this square left.
-    const reason = solveByLogic(state.regions, state.size).reasons[index];
-    if (!reason) return "A queen goes in the glowing square.";
-    const where = reason.kind !== "region" ? `${reason.kind} ${reason.which + 1}`
-      : regionLetters ? regionName(reason.which, true) : `the ${regionName(reason.which, false)}`;
-    return `Once you ✕ the squares that clash, ${where} has only one place left for its queen.`;
+  hintText(state, hint, { regionLetters = false } = {}) {
+    const index = [hint].flat()[0];
+    if (state.marks[index] === QUEEN && !state.answer.includes(index)) return "That queen doesn't belong there.";
+    if (state.answer.includes(index) && [CROSS, AUTO_CROSS].includes(state.marks[index])) return "A queen goes under that ✕.";
+    return nextQueenHint(state, regionLetters)?.text ?? "A queen goes in the glowing square.";
   },
   feel(before, after, index) {
     const mark = after.marks[index];

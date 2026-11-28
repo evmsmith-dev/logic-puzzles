@@ -301,3 +301,30 @@ test.describe("on a narrow phone", () => {
     await expect(page.locator("#board-area")).toHaveClass(/is-scrolling/);
   });
 });
+
+test("Hard hints: Sliding Tiles has one, and a hint's message never covers its glowing squares", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "sliding-tiles", "hard");
+  await expect(page.locator("#hint-btn")).toBeVisible();
+  await page.locator("#hint-btn").click();
+  await expect(page.locator("#board .is-hint")).toHaveCount(1);
+  await expect(page.locator("#toast")).toContainText("into place");
+
+  await page.locator("#game-back-btn").click();
+  await page.locator('[data-puzzle="minesweeper"] [data-level="hard"]').click();
+  await page.locator('[data-play="minesweeper"]').click();
+  await expect(page.locator("#game")).toBeVisible();
+  for (let i = 0; i < 6; i++) {
+    await page.locator("#hint-btn").click();
+    await page.clock.runFor(400);
+    const toast = await page.locator("#toast").evaluate((el) => el.getBoundingClientRect().toJSON());
+    const cells = await page.locator("#board .is-hint").evaluateAll((list) => list.map((el) => el.getBoundingClientRect().toJSON()));
+    expect(cells.length).toBeGreaterThan(0);
+    for (const box of cells) {
+      const overlap = box.bottom > toast.top && box.top < toast.bottom && box.right > toast.left && box.left < toast.right;
+      expect(overlap, "message covers a glowing square").toBe(false);
+    }
+    // Dig the hinted square and go again.
+    await page.locator("#board .is-hint").first().click();
+  }
+});
