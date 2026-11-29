@@ -279,6 +279,15 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* A hint glows until the next move. */
 .cell.is-hint { outline: 4px solid var(--accent); outline-offset: -4px; animation: hint-pulse 1s ease-in-out infinite; }
 @keyframes hint-pulse { 50% { outline-color: transparent; } }
+/* Lights Out: a yellow glow vanishes on a lit (yellow) square, so lit squares get a dark one,
+   and every hinted light also gets a pulsing ring in the middle that shows on either color. */
+.light.is-on.is-hint { outline-color: #1f2350; }
+.light.is-hint::after {
+  content: ""; position: absolute; inset: 28%; border-radius: 50%;
+  border: 4px solid var(--accent); animation: hint-ring 1s ease-in-out infinite;
+}
+.light.is-on.is-hint::after { border-color: #1f2350; }
+@keyframes hint-ring { 50% { transform: scale(0.7); opacity: 0.5; } }
 .board.is-finished .cell { cursor: default; }
 
 .game-controls { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; padding-top: 6px; }
