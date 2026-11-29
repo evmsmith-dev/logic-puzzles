@@ -328,3 +328,26 @@ test("Hard hints: Sliding Tiles has one, and a hint's message never covers its g
     await page.locator("#board .is-hint").first().click();
   }
 });
+
+test("Lights Out: the hint shows on a lit square too, not just a dark one", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await h.openApp(page);
+  await h.play(page, "lights-out", "hard");
+  for (const wantLit of [true, false]) {
+    for (let i = 0; i < 30; i++) {
+      await page.locator("#hint-btn").click();
+      if ((await page.locator("#board .is-hint").evaluate((el) => el.classList.contains("is-on"))) === wantLit) break;
+      await page.locator("#board .is-hint").click();
+    }
+    const look = await page.locator("#board .is-hint").evaluate((el) => {
+      const cell = getComputedStyle(el);
+      const ring = getComputedStyle(el, "::after");
+      return { lit: el.classList.contains("is-on"), outline: cell.outlineColor, background: cell.backgroundColor, ring: ring.borderTopColor, ringShown: ring.content !== "none" };
+    });
+    expect(look.lit).toBe(wantLit);
+    expect(look.ringShown).toBe(true);
+    expect(look.outline).not.toBe(look.background);
+    expect(look.ring).not.toBe(look.background);
+    await page.locator("#board .is-hint").click();
+  }
+});
