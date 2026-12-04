@@ -446,3 +446,30 @@ for (const theme of ["light", "dark"]) test(`Nonogram (${theme} theme): hints ar
     expect(wrong.outline).not.toBe(wrong.background);
   }
 });
+
+test("updating on a day the old four were already finished keeps that day (and the streak)", async ({ page }) => {
+  // Before this update: no Nonogram yet, and today's old set (with Queens) already done.
+  const four = { "lights-out": { time: 1 }, "sliding-tiles": { time: 1 }, minesweeper: { time: 1 }, queens: { time: 1 } };
+  const daily = { "2026-10-31": four, "2026-11-01": four, "2026-11-02": four, [h.TODAY]: four };
+  await h.openApp(page, { storage: { daily, firstSeen: { queens: "2026-10-01" } } });
+  await expect(page.locator("#daily-streak")).toHaveText("🔥 4-day streak");
+  await expect(page.locator("#daily-status")).toContainText("All done for today");
+  await expect(page.locator("#daily-share-btn")).toBeVisible();
+});
+
+test("Nonogram: dragging from a ✕ marks empty squares ✕", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "nonogram", "medium");
+  await h.tapCell(page, 8);
+  await h.tapCell(page, 8); // filled → ✕
+  await expect(page.locator('#board [data-index="8"]')).toHaveText("✕");
+  const center = async (i) => {
+    const box = await page.locator(`#board [data-index="${i}"]`).boundingBox();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  await page.mouse.move(...(await center(8)));
+  await page.mouse.down();
+  for (const i of [9, 10]) await page.mouse.move(...(await center(i)), { steps: 3 });
+  await page.mouse.up();
+  for (const i of [8, 9, 10]) await expect(page.locator(`#board [data-index="${i}"]`)).toHaveText("✕");
+});

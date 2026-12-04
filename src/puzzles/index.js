@@ -401,7 +401,8 @@ const nonogram = {
   sizes: Object.fromEntries(Object.entries(NONOGRAM_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
   rules: [
     "The numbers beside each row and above each column are the lengths of its filled blocks, in order. Blocks have at least one empty square between them.",
-    "Tap a square to fill it, again to mark it ✕ (empty), and a third time to clear it. Drag to fill or mark several in a line.",
+    "Tap a square to fill it, again to mark it ✕ (empty), and a third time to clear it.",
+    "Drag from an empty square to fill a line, from a ✕ to mark more ✕, or from a filled square to clear.",
     "A clue fades when its line matches. Fill every right square and a picture appears.",
     "Every puzzle can be solved by logic, one row or column at a time — tap 💡 Hint to see how.",
   ],
@@ -415,11 +416,13 @@ const nonogram = {
     marks[index] = NONO_MARK_NEXT[marks[index]];
     return { state: { ...state, marks, history: [...state.history, state.marks] }, moved: 1 };
   },
-  // Dragging paints what a tap on the first square would do, onto squares that looked like the
-  // first square did (so a drag that fills doesn't wipe out ✕ marks, and the other way round).
-  paintValue: (state, start) => NONO_MARK_NEXT[state.marks[start]],
+  // Dragging works from the first square: from an empty square it fills empty squares, from a ✕
+  // it marks empty squares ✕, and from a filled square it clears filled squares. It never
+  // changes a different kind of mark, so a fill drag doesn't wipe out ✕s.
+  paintValue: (state, start) => ({ [NONO_EMPTY]: NONO_FILLED, [NONO_CROSS]: NONO_CROSS, [NONO_FILLED]: NONO_EMPTY })[state.marks[start]],
   paint(state, index, { first = false, value, from }) {
-    if (state.marks[index] !== from || from === value) return state;
+    const target = from === NONO_FILLED ? NONO_FILLED : NONO_EMPTY; // which squares a drag changes
+    if (state.marks[index] !== target || state.marks[index] === value) return state;
     const marks = state.marks.slice();
     marks[index] = value;
     return { ...state, marks, history: first ? [...state.history, state.marks] : state.history };
@@ -445,10 +448,11 @@ const nonogram = {
     if (next.wrong === "cross") return "The glowing square should be filled, not ✕.";
     const { kind, n } = next.line;
     const clue = (kind === "row" ? state.clues.rows[n] : state.clues.cols[n]).join(" ") || "0";
-    const what = next.fill ? "filled" : "empty — mark them ✕";
     const one = next.cells.length === 1;
+    const what = next.fill ? "filled"
+      : `empty — tap ${one ? "it" : "each"} twice to mark ✕${one ? "" : ", or drag from a ✕"}`;
     return `Look at ${kind} ${n + 1} (${clue}): however its blocks fit with what's there, `
-      + `the glowing square${one ? " is" : "s are"} always ${one ? what.replace("them", "it") : what}.`;
+      + `the glowing square${one ? " is" : "s are"} always ${what}.`;
   },
   feel(before, after, index) {
     const mark = after.marks[index];

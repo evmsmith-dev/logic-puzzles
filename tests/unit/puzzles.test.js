@@ -553,10 +553,21 @@ for (const level of LEVELS) {
   });
 }
 
+test("Nonogram: over the daily rotation, every Medium picture comes up as a daily puzzle", () => {
+  const shown = new Set();
+  for (let i = 0; i < 200; i++) {
+    const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+    if (dailyRotation(day).some((p) => p.id === "nonogram")) shown.add(createNonogram("medium", day).name);
+  }
+  assert.equal(shown.size, PICTURES[8].length);
+});
+
 test("Nonogram: daily puzzles are pictures taken in turn; other puzzles are sometimes patterns", () => {
-  const days = ["2026-12-01", "2026-12-02", "2026-12-03"].map((day) => createNonogram("medium", day));
+  const playDays = Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10))
+    .filter((day) => dailyRotation(day).some((p) => p.id === "nonogram"));
+  const days = playDays.map((day) => createNonogram("medium", day));
   assert.ok(days.every((p) => p.name));
-  assert.equal(new Set(days.map((p) => p.name)).size, 3, "a different picture each day");
+  assert.equal(new Set(days.map((p) => p.name)).size, days.length, "a different picture each day it's played");
   const names = Array.from({ length: 60 }, (_, i) => createNonogram("easy", `x-${i}`).name);
   assert.ok(names.some((name) => name === null), "some patterns");
   assert.ok(names.filter(Boolean).length > 30, "mostly pictures");
@@ -577,6 +588,19 @@ test("Nonogram: tap cycles fill → ✕ → empty; drags paint and undo in one s
   dragged = nonogram.paint(dragged, 3, { value, from: 0 });
   assert.deepEqual(dragged.marks.slice(1, 4), [FILLED, FILLED, NONO_CROSS]);
   assert.deepEqual(nonogram.undo(dragged).marks, withCross.marks);
+  // From a ✕, a drag marks empty squares ✕ (leaving filled ones); from a filled square, it clears.
+  const crossValue = nonogram.paintValue(withCross, 3);
+  assert.equal(crossValue, NONO_CROSS);
+  let crossed = nonogram.paint(dragged, 4, { first: true, value: crossValue, from: NONO_CROSS });
+  crossed = nonogram.paint(crossed, 2, { value: crossValue, from: NONO_CROSS });
+  assert.equal(crossed.marks[4], NONO_CROSS);
+  assert.equal(crossed.marks[2], FILLED);
+  const clearValue = nonogram.paintValue(dragged, 1);
+  assert.equal(clearValue, 0);
+  let cleared = nonogram.paint(dragged, 1, { first: true, value: clearValue, from: FILLED });
+  cleared = nonogram.paint(cleared, 3, { value: clearValue, from: FILLED });
+  assert.equal(cleared.marks[1], 0);
+  assert.equal(cleared.marks[3], NONO_CROSS, "a clearing drag leaves ✕ alone");
   // A wrong fill is pointed out before anything else.
   const wrong = start.solution.findIndex((v) => !v);
   const bad = { ...start, marks: start.marks.map((m, i) => (i === wrong ? FILLED : m)) };

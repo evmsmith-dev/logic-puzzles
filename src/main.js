@@ -52,10 +52,14 @@ function noteNewPuzzles() {
  */
 function dailyIds(day) {
   const rotationSince = app.firstSeen.nonogram;
-  if (rotationSince && day >= rotationSince) return dailyRotation(day).map((puzzle) => puzzle.id);
-  return DAILY_PUZZLES
+  const old = () => DAILY_PUZZLES
+    .filter((puzzle) => puzzle.id !== "nonogram")
     .filter((puzzle) => !puzzle.addedLater || (app.firstSeen[puzzle.id] && app.firstSeen[puzzle.id] <= day))
     .map((puzzle) => puzzle.id);
+  if (!rotationSince || day < rotationSince) return old();
+  // On the day of the update, a player who had already finished the old set keeps it.
+  if (day === rotationSince && old().every((id) => app.daily[day]?.[id])) return old();
+  return dailyRotation(day).map((puzzle) => puzzle.id);
 }
 
 /** Today's daily puzzles. */
