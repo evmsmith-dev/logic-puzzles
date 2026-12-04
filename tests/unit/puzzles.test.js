@@ -5,7 +5,9 @@ import { MINESWEEPER_LEVELS, countMines, createMinesweeper, isCleared, open, sol
 import { PEG_LEVELS, allJumps, applyJump, canFinish, createPegJump, fullBoard, goodJump, holeAt, holeCount, legalJumps, pegsLeft, rating, rowCol, startHoles } from "../../src/puzzles/peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clash, clashingQueens, countSolutions, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, touching } from "../../src/puzzles/queens.js";
 import { createSlidingTiles, isSolvable, isSolved as tilesInOrder, slide, solveSmall, solvedBoard } from "../../src/puzzles/sliding-tiles.js";
-import { DAILY_PUZZLES, PUZZLES } from "../../src/puzzles/index.js";
+import { DAILY_PUZZLES, PUZZLES, dailyRotation } from "../../src/puzzles/index.js";
+import { PICTURES } from "../../src/puzzles/nonogram-pictures.js";
+import { CROSS as NONO_CROSS, FILLED, clueOf, cluesFor, createNonogram, nextNonogramHint, parsePicture, solveLine, solvedByLines } from "../../src/puzzles/nonogram.js";
 
 const LEVELS = ["easy", "medium", "hard"];
 
@@ -215,13 +217,13 @@ test("Queens: undo takes back taps and whole drags", () => {
   assert.deepEqual(queens.undo(queens.undo(two)).marks, start.marks);
   assert.ok(!queens.canUndo(start));
   // A drag over three squares is one undo step.
-  let dragged = queens.paintCross(start, 1, { first: true });
-  dragged = queens.paintCross(dragged, 2);
-  dragged = queens.paintCross(dragged, 3);
+  let dragged = queens.paint(start, 1, { first: true });
+  dragged = queens.paint(dragged, 2);
+  dragged = queens.paint(dragged, 3);
   assert.deepEqual([1, 2, 3].map((i) => dragged.marks[i]), [CROSS, CROSS, CROSS]);
   assert.deepEqual(queens.undo(dragged).marks, start.marks);
   // Dragging over a queen leaves it alone.
-  assert.equal(queens.paintCross(one, 0), one);
+  assert.equal(queens.paint(one, 0), one);
 });
 
 test("Queens: auto-✕ marks what a queen rules out, and clears it again with the queen", () => {
@@ -403,7 +405,7 @@ test("Peg Jump: stuck with pegs left ends the round with a rating, and hints say
 test("Peg Jump stays out of the daily set", () => {
   assert.equal(pegJump.daily, false);
   assert.ok(!DAILY_PUZZLES.includes(pegJump));
-  assert.equal(DAILY_PUZZLES.length, 4);
+  assert.equal(DAILY_PUZZLES.length, 5, "the five that take turns in the daily set");
 });
 
 // ---------- Moves through the shared puzzle interface ----------
@@ -492,3 +494,110 @@ for (const level of ["medium", "hard"]) {
     }
   });
 }
+
+// ---------- Nonogram ----------
+
+const nonogram = PUZZLES.find((puzzle) => puzzle.id === "nonogram");
+
+test("Nonogram: clues and line logic", () => {
+  assert.deepEqual(clueOf([1, 1, 0, 1, 0, 0, 1, 1, 1]), [2, 1, 3]);
+  assert.deepEqual(clueOf([0, 0, 0]), []);
+  // A 4 in 5 squares: the middle three are always filled.
+  assert.deepEqual(solveLine([4], [-1, -1, -1, -1, -1]), [-1, 1, 1, 1, -1]);
+  // 2 1 in 4 squares fits only one way.
+  assert.deepEqual(solveLine([2, 1], [-1, -1, -1, -1]), [1, 1, 0, 1]);
+  // Nothing filled: everything is empty.
+  assert.deepEqual(solveLine([], [-1, -1, -1]), [0, 0, 0]);
+  // A known filled square pins a 1 next to it; impossible lines give null.
+  assert.deepEqual(solveLine([1], [-1, 1, -1]), [0, 1, 0]);
+  assert.equal(solveLine([3], [-1, 0, -1]), null);
+});
+
+test("Nonogram: every hand-drawn picture has one answer that logic alone finds", () => {
+  for (const [size, pictures] of Object.entries(PICTURES)) {
+    const names = new Set();
+    for (const picture of pictures) {
+      assert.equal(picture.rows.length, Number(size), picture.name);
+      assert.ok(picture.rows.every((row) => row.length === Number(size)), picture.name);
+      assert.ok(solvedByLines(parsePicture(picture.rows), Number(size)), `${size}×${size} ${picture.name}`);
+      names.add(picture.name);
+    }
+    assert.equal(names.size, pictures.length, "no picture twice in a size");
+    assert.ok(pictures.length >= 12);
+  }
+});
+
+for (const level of LEVELS) {
+  test(`Nonogram ${level}: puzzles are seeded, solvable by logic, and following hints solves them`, () => {
+    for (let i = 0; i < 25; i++) {
+      const state = nonogram.create(level, `n-${i}`);
+      assert.deepEqual(nonogram.create(level, `n-${i}`).solution, state.solution);
+      assert.ok(solvedByLines(state.solution, state.size));
+      assert.deepEqual(state.clues, cluesFor(state.solution, state.size));
+      let current = state;
+      let hints = 0;
+      while (!nonogram.isWon(current) && hints++ < 200) {
+        const hint = nonogram.hint(current);
+        const cells = [hint].flat();
+        const next = nextNonogramHint(current);
+        assert.match(nonogram.hintText(current), /(row|column) \d+ \(/, "every hint names its line and clue");
+        const marks = current.marks.slice();
+        for (const cell of cells) {
+          assert.equal(Boolean(current.solution[cell]), next.fill, "a hint is always right");
+          marks[cell] = next.fill ? FILLED : NONO_CROSS;
+        }
+        current = { ...current, marks };
+      }
+      assert.ok(nonogram.isWon(current), `${level} n-${i}`);
+    }
+  });
+}
+
+test("Nonogram: daily puzzles are pictures taken in turn; other puzzles are sometimes patterns", () => {
+  const days = ["2026-12-01", "2026-12-02", "2026-12-03"].map((day) => createNonogram("medium", day));
+  assert.ok(days.every((p) => p.name));
+  assert.equal(new Set(days.map((p) => p.name)).size, 3, "a different picture each day");
+  const names = Array.from({ length: 60 }, (_, i) => createNonogram("easy", `x-${i}`).name);
+  assert.ok(names.some((name) => name === null), "some patterns");
+  assert.ok(names.filter(Boolean).length > 30, "mostly pictures");
+});
+
+test("Nonogram: tap cycles fill → ✕ → empty; drags paint and undo in one step; hints catch wrong marks first", () => {
+  const start = nonogram.create("easy", "taps");
+  const filled = nonogram.tap(start, 0).state;
+  assert.equal(filled.marks[0], FILLED);
+  assert.equal(nonogram.tap(filled, 0).state.marks[0], NONO_CROSS);
+  assert.equal(nonogram.tap(nonogram.tap(filled, 0).state, 0).state.marks[0], 0);
+  // A drag that starts on an empty square fills the empty squares it passes, not ✕ ones.
+  const value = nonogram.paintValue(start, 1);
+  assert.equal(value, FILLED);
+  const withCross = { ...start, marks: start.marks.map((m, i) => (i === 3 ? NONO_CROSS : m)) };
+  let dragged = nonogram.paint(withCross, 1, { first: true, value, from: 0 });
+  dragged = nonogram.paint(dragged, 2, { value, from: 0 });
+  dragged = nonogram.paint(dragged, 3, { value, from: 0 });
+  assert.deepEqual(dragged.marks.slice(1, 4), [FILLED, FILLED, NONO_CROSS]);
+  assert.deepEqual(nonogram.undo(dragged).marks, withCross.marks);
+  // A wrong fill is pointed out before anything else.
+  const wrong = start.solution.findIndex((v) => !v);
+  const bad = { ...start, marks: start.marks.map((m, i) => (i === wrong ? FILLED : m)) };
+  assert.equal(nonogram.hint(bad), wrong);
+  assert.match(nonogram.hintText(bad), /shouldn't be filled/);
+  // Winning names the picture.
+  const solved = { ...start, marks: start.solution.map((v) => (v ? FILLED : 0)) };
+  assert.ok(nonogram.isWon(solved));
+  assert.match(nonogram.winText(solved), start.name ? /You drew/ : /complete/);
+});
+
+test("the daily set rotates: four of the five each day, each sitting out one day in five", () => {
+  const sitsOut = new Map();
+  for (let i = 0; i < 10; i++) {
+    const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+    const set = dailyRotation(day);
+    assert.equal(set.length, 4);
+    assert.deepEqual(dailyRotation(day), set, "the same for everyone");
+    const out = DAILY_PUZZLES.find((p) => !set.includes(p));
+    sitsOut.set(out.id, (sitsOut.get(out.id) ?? 0) + 1);
+    assert.ok(!set.some((p) => p.id === "peg-jump"));
+  }
+  assert.deepEqual([...sitsOut.values()], [2, 2, 2, 2, 2], "each sits out twice in ten days");
+});

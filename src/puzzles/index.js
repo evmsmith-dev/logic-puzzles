@@ -5,6 +5,7 @@
 // out, so a game in progress can be saved as JSON and restored after the app closes.
 import { LIGHTS_OUT_LEVELS, createLightsOut, isSolved as lightsOff, press, solve } from "./lights-out.js";
 import { MINESWEEPER_LEVELS, provedSafe, around, createMinesweeper, isCleared, open } from "./minesweeper.js";
+import { CROSS as NONO_CROSS, EMPTY as NONO_EMPTY, FILLED as NONO_FILLED, NONOGRAM_LEVELS, clueOf, createNonogram, nextNonogramHint } from "./nonogram.js";
 import { PEG_LEVELS, applyJump, createPegJump, fullBoard, goodJump, has, holeCount, legalJumps, pegsLeft, rating, rowCol } from "./peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clashingQueens, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, withAutoCrosses } from "./queens.js";
 import { SLIDING_LEVELS, createSlidingTiles, nextStep, isSolved as tilesInOrder, slide, solveSmall } from "./sliding-tiles.js";
@@ -253,13 +254,16 @@ const queens = {
     marks = autoCross ? withAutoCrosses(state.regions, state.size, marks) : marks.map((m) => (m === AUTO_CROSS ? 0 : m));
     return { state: { ...state, marks, history: [...(state.history ?? []), state.marks] }, moved: 1 };
   },
-  /** Drag-to-mark: the first square of a drag saves an undo step, the rest join it. */
-  paintCross(state, index, { first = false } = {}) {
+  // Drag to mark: dragging across squares marks the empty ones ✕. The first square of a drag
+  // saves an undo step; the rest join it.
+  paintValue: () => CROSS,
+  paint(state, index, { first = false } = {}) {
     if (![0, AUTO_CROSS].includes(state.marks[index])) return state;
     const marks = state.marks.slice();
     marks[index] = CROSS;
     return { ...state, marks, history: first ? [...(state.history ?? []), state.marks] : state.history };
   },
+  paintFeel: () => ({ sound: "cross", haptic: "tap" }),
   undo: (state) => (state.history?.length
     ? { ...state, marks: state.history.at(-1), history: state.history.slice(0, -1) }
     : state),
@@ -374,13 +378,133 @@ const pegJump = {
   cellCount: (state) => holeCount(state.rows),
   place(state, index) {
     const [row, col] = rowCol(index);
-    return { row: row + 1, col: state.rows - row + 2 * col };
+    return { row: row + 1, col: state.rows - row + 2 * col, span: 2 };
   },
   look: { gap: 6, cap: 84, pad: 24 },
 };
 
-export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, pegJump];
+const NONO_MARK_NEXT = { [NONO_EMPTY]: NONO_FILLED, [NONO_FILLED]: NONO_CROSS, [NONO_CROSS]: NONO_EMPTY };
 
-/** The puzzles in the daily set. */
+/** True when the player's filled squares in a line match its clue (the clue then fades). */
+function nonoLineDone(state, kind, n) {
+  const { size, marks, clues } = state;
+  const line = Array.from({ length: size }, (_, x) => marks[kind === "row" ? n * size + x : x * size + n] === NONO_FILLED ? 1 : 0);
+  return clueOf(line).join() === (kind === "row" ? clues.rows[n] : clues.cols[n]).join();
+}
+
+const nonogram = {
+  id: "nonogram",
+  name: "Nonogram",
+  emoji: "🖼️",
+  tagline: "Fill squares from the clues to reveal a picture",
+  addedLater: true,
+  sizes: Object.fromEntries(Object.entries(NONOGRAM_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  rules: [
+    "The numbers beside each row and above each column are the lengths of its filled blocks, in order. Blocks have at least one empty square between them.",
+    "Tap a square to fill it, again to mark it ✕ (empty), and a third time to clear it. Drag to fill or mark several in a line.",
+    "A clue fades when its line matches. Fill every right square and a picture appears.",
+    "Every puzzle can be solved by logic, one row or column at a time — tap 💡 Hint to see how.",
+  ],
+  create(level, seed) {
+    const { size, solution, clues, name, emoji } = createNonogram(level, seed);
+    return { size, solution, clues, name, emoji, marks: new Array(size * size).fill(NONO_EMPTY), history: [], par: null };
+  },
+  restart: (state) => ({ ...state, marks: new Array(state.size * state.size).fill(NONO_EMPTY), history: [] }),
+  tap(state, index) {
+    const marks = state.marks.slice();
+    marks[index] = NONO_MARK_NEXT[marks[index]];
+    return { state: { ...state, marks, history: [...state.history, state.marks] }, moved: 1 };
+  },
+  // Dragging paints what a tap on the first square would do, onto squares that looked like the
+  // first square did (so a drag that fills doesn't wipe out ✕ marks, and the other way round).
+  paintValue: (state, start) => NONO_MARK_NEXT[state.marks[start]],
+  paint(state, index, { first = false, value, from }) {
+    if (state.marks[index] !== from || from === value) return state;
+    const marks = state.marks.slice();
+    marks[index] = value;
+    return { ...state, marks, history: first ? [...state.history, state.marks] : state.history };
+  },
+  paintFeel: (value) => ({ sound: value === NONO_FILLED ? "fill" : value === NONO_CROSS ? "cross" : "clear", haptic: "tap" }),
+  undo: (state) => (state.history.length ? { ...state, marks: state.history.at(-1), history: state.history.slice(0, -1) } : state),
+  canUndo: (state) => state.history.length > 0,
+  isWon: (state) => state.marks.every((mark, i) => (mark === NONO_FILLED) === (state.solution[i] === 1)),
+  winText: (state) => (state.name ? `You drew ${state.name}! ${state.emoji}` : "Pattern complete!"),
+  /** The finished picture, small, for the result card (so the pop-up doesn't hide the reveal). */
+  resultArt: (state) => `<span class="nono-art" style="--n:${state.size}">${
+    state.solution.map((v) => `<i${v ? ' class="on"' : ""}></i>`).join("")}</span>`,
+  // A wrong square first, then the row or column where logic shows the most new squares.
+  hint(state) {
+    const next = nextNonogramHint(state);
+    if (!next) return null;
+    return next.cells.length === 1 ? next.cells[0] : next.cells;
+  },
+  hintText(state) {
+    const next = nextNonogramHint(state);
+    if (!next) return "Nothing left to work out.";
+    if (next.wrong === "filled") return "The glowing square shouldn't be filled — tap it to change it.";
+    if (next.wrong === "cross") return "The glowing square should be filled, not ✕.";
+    const { kind, n } = next.line;
+    const clue = (kind === "row" ? state.clues.rows[n] : state.clues.cols[n]).join(" ") || "0";
+    const what = next.fill ? "filled" : "empty — mark them ✕";
+    const one = next.cells.length === 1;
+    return `Look at ${kind} ${n + 1} (${clue}): however its blocks fit with what's there, `
+      + `the glowing square${one ? " is" : "s are"} always ${one ? what.replace("them", "it") : what}.`;
+  },
+  feel(before, after, index) {
+    const mark = after.marks[index];
+    return { sound: mark === NONO_FILLED ? "fill" : mark === NONO_CROSS ? "cross" : "clear", haptic: mark === NONO_EMPTY ? null : "tap" };
+  },
+  counter: (state) => ["Filled", `${state.marks.filter((m) => m === NONO_FILLED).length}/${state.solution.filter(Boolean).length}`],
+  showMoves: false,
+  // Squares sit below and right of the clues. In grid units, the clues take room for their numbers.
+  grid(state) {
+    const longest = (list) => Math.max(1, ...list.map((clue) => clue.length));
+    const clueW = Math.ceil(longest(state.clues.rows) * 0.62 + 0.3);
+    const clueH = Math.ceil(longest(state.clues.cols) * 0.6 + 0.2);
+    return [state.size + clueW, state.size + clueH];
+  },
+  cellCount: (state) => state.size * state.size,
+  boardVars(state) {
+    const [cols, rows] = nonogram.grid(state);
+    return { "--n": state.size, "--clue-w": cols - state.size, "--clue-h": rows - state.size };
+  },
+  place: (state, index) => ({ row: Math.floor(index / state.size) + 2, col: (index % state.size) + 2 }),
+  /** The clue numbers, drawn beside and above the squares. */
+  extras(state, { hint }) {
+    const next = hint === null ? null : nextNonogramHint(state);
+    const hinted = next?.line;
+    const items = [];
+    for (const kind of ["row", "column"]) {
+      for (let n = 0; n < state.size; n++) {
+        const clue = kind === "row" ? state.clues.rows[n] : state.clues.cols[n];
+        const done = nonoLineDone(state, kind, n);
+        const isHint = hinted && hinted.kind === kind && hinted.n === n;
+        items.push({
+          row: kind === "row" ? n + 2 : 1,
+          col: kind === "row" ? 1 : n + 2,
+          className: `clue clue-${kind}${done ? " is-done" : ""}${isHint ? " is-hint" : ""}`,
+          html: (clue.length ? clue : [0]).map((v) => `<span>${v}</span>`).join(""),
+          label: `${kind} ${n + 1} clue: ${clue.join(" ") || "0"}${done ? ", done" : ""}`,
+        });
+      }
+    }
+    return items;
+  },
+  look: { gap: 0, cap: 56, min: 22 },
+};
+
+export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, pegJump];
+
+/** The puzzles that take turns in the daily set. */
 export const DAILY_PUZZLES = PUZZLES.filter((puzzle) => puzzle.daily !== false);
+
+/**
+ * The daily set for a day ("YYYY-MM-DD"): all but one of the daily puzzles, taking turns to sit
+ * out, so each one rests one day in five. The same for everyone.
+ */
+export function dailyRotation(day) {
+  const [y, m, d] = day.split("-").map(Number);
+  const rest = Math.floor(Date.UTC(y, m - 1, d) / 86_400_000) % DAILY_PUZZLES.length;
+  return DAILY_PUZZLES.filter((_, i) => i !== rest);
+}
 export const puzzleById = (id) => PUZZLES.find((puzzle) => puzzle.id === id);

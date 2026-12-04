@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createQueens } from "../../src/puzzles/queens.js";
+import { createNonogram } from "../../src/puzzles/nonogram.js";
 import { solve as solveLights } from "../../src/puzzles/lights-out.js";
 import * as h from "./helpers.js";
 
@@ -265,7 +266,7 @@ test("the daily share includes a link to the game", async ({ page }) => {
     navigator.share = async ({ text }) => { window.shared = text; };
   });
   const done = { time: 60_000, moves: 10 };
-  const daily = { [h.TODAY]: { "lights-out": done, "sliding-tiles": done, minesweeper: done, queens: done } };
+  const daily = { [h.TODAY]: { "sliding-tiles": done, minesweeper: done, queens: done, nonogram: done } };
   await h.openApp(page, { storage: { daily } });
   await page.locator("#daily-share-btn").click();
   const text = await page.evaluate(() => window.shared);
@@ -349,5 +350,99 @@ test("Lights Out: the hint shows on a lit square too, not just a dark one", asyn
     expect(look.outline).not.toBe(look.background);
     expect(look.ring).not.toBe(look.background);
     await page.locator("#board .is-hint").click();
+  }
+});
+
+// ---------- Nonogram ----------
+
+/** The Nonogram being played, rebuilt from its saved seed. */
+async function currentNonogram(page) {
+  const { level, seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  return createNonogram(level, seed);
+}
+
+test("Nonogram: clues show, lines fade when they match, and filling the picture solves it", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "nonogram", "easy");
+  await expect(h.cells(page)).toHaveCount(25);
+  await expect(page.locator("#board .clue")).toHaveCount(10);
+  const puzzle = await currentNonogram(page);
+  await expect(page.locator("#board .clue-row").first()).toHaveText(puzzle.clues.rows[0].join("") || "0");
+  // Fill row 1 and its clue fades.
+  const row1 = [0, 1, 2, 3, 4].filter((c) => puzzle.solution[c]);
+  for (const cell of row1) await h.tapCell(page, cell);
+  if (row1.length) await expect(page.locator("#board .clue-row").first()).toHaveClass(/is-done/);
+  // A tap cycles: filled → ✕ → empty.
+  const empty = puzzle.solution.findIndex((v, i) => !v && i >= 5);
+  await h.tapCell(page, empty);
+  await expect(page.locator(`#board [data-index="${empty}"]`)).toHaveClass(/is-filled/);
+  await h.tapCell(page, empty);
+  await expect(page.locator(`#board [data-index="${empty}"]`)).toHaveText("✕");
+  for (const [i, v] of puzzle.solution.entries()) if (v && i >= 5) await h.tapCell(page, i);
+  await h.expectSolved(page, "Nonogram solved!");
+  if (puzzle.name) await expect(page.locator("#result-text")).toContainText(`You drew ${puzzle.name}`);
+});
+
+test("Nonogram: dragging fills a line of squares in one undo step", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "nonogram", "medium");
+  const center = async (i) => {
+    const box = await page.locator(`#board [data-index="${i}"]`).boundingBox();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  await page.mouse.move(...(await center(8)));
+  await page.mouse.down();
+  for (const i of [9, 10, 11]) await page.mouse.move(...(await center(i)), { steps: 3 });
+  await page.mouse.up();
+  for (const i of [8, 9, 10, 11]) await expect(page.locator(`#board [data-index="${i}"]`)).toHaveClass(/is-filled/);
+  await page.locator("#undo-btn").click();
+  for (const i of [8, 9, 10, 11]) await expect(page.locator(`#board [data-index="${i}"]`)).not.toHaveClass(/is-filled/);
+});
+
+for (const theme of ["light", "dark"]) test(`Nonogram (${theme} theme): hints are easy to see on empty and filled squares, and light up their clue`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  {
+    await h.openApp(page, { storage: { theme } });
+    await h.play(page, "nonogram", "hard");
+    // On a fresh board the hint shows squares to fill, in one row or column, and its clue.
+    await page.locator("#hint-btn").click();
+    const hinted = page.locator("#board .nono.is-hint"); // the squares (the clue lights up separately)
+    expect(await hinted.count()).toBeGreaterThan(0);
+    await expect(page.locator("#board .clue.is-hint")).toHaveCount(1);
+    await expect(page.locator("#toast")).toContainText(/Look at (row|column) \d+/);
+    const looks = await hinted.evaluateAll((list) => list.map((el) => {
+      const cell = getComputedStyle(el);
+      const mark = getComputedStyle(el, "::after");
+      return { outline: cell.outlineColor, width: cell.outlineWidth, background: cell.backgroundColor, mark: mark.content };
+    }));
+    for (const look of looks) {
+      expect(look.outline).toBe("rgb(255, 109, 0)"); // orange, not the yellow used elsewhere
+      expect(look.outline).not.toBe(look.background);
+      expect(look.width).toBe("3px");
+      expect(look.mark).not.toBe("none"); // a preview of what goes there
+    }
+    const clue = await page.locator("#board .clue.is-hint").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { background: style.backgroundColor, color: style.color };
+    });
+    expect(clue.background).not.toBe(clue.color);
+    expect(clue.background).not.toBe("rgba(0, 0, 0, 0)");
+    // A wrongly filled square is pointed out, and its outline shows against the dark fill.
+    const puzzle = await currentNonogram(page);
+    await page.locator("#game-back-btn").click();
+    await page.evaluate((solution) => {
+      const saved = JSON.parse(localStorage.getItem("logicPuzzles_current"));
+      saved.state.marks[solution.findIndex((v) => !v)] = 1;
+      localStorage.setItem("logicPuzzles_current", JSON.stringify(saved));
+    }, puzzle.solution);
+    await page.reload();
+    await page.locator("#continue-btn").click();
+    await page.locator("#hint-btn").click();
+    await expect(page.locator("#toast")).toContainText("shouldn't be filled");
+    const wrong = await page.locator("#board .nono.is-hint").evaluate((el) => ({
+      filled: el.classList.contains("is-filled"), outline: getComputedStyle(el).outlineColor, background: getComputedStyle(el).backgroundColor,
+    }));
+    expect(wrong.filled).toBe(true);
+    expect(wrong.outline).not.toBe(wrong.background);
   }
 });

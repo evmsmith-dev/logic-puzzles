@@ -105,6 +105,11 @@ const noteFreq = (root, step) => root * 2 ** ((PENTATONIC[((step % 5) + 5) % 5] 
 // ---------- Sound effects ----------
 
 const SOUNDS = {
+  // Nonogram: a soft, muted tap as a square fills in.
+  fill: () => {
+    tone({ freq: 330, decay: 0.07, gain: 0.14, type: "triangle", filter: 1400 });
+    noise({ decay: 0.03, gain: 0.08, freq: 1200, q: 1 });
+  },
   // Lights Out: a soft pluck, higher for rows nearer the top.
   light: ({ row = 0 }) => tone({ freq: noteFreq(392, 6 - row), type: "triangle", decay: 0.35, gain: 0.22, filter: 2400 }),
   // Sliding Tiles: a wooden clack.
