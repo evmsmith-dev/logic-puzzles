@@ -294,9 +294,17 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   display: flex; gap: 0.35em; font-weight: 800; color: var(--text); border-radius: 6px;
   font-size: max(11px, calc(var(--cell) * 0.42)); line-height: 1.05;
 }
-.clue-row { align-items: center; justify-content: flex-end; padding-right: 6px; }
+.clue-row { align-items: center; justify-content: flex-end; padding-right: 6px; gap: 0.55em; }
 .clue-column { flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.1em; padding-bottom: 4px; }
 .clue.is-done { opacity: 0.35; }
+/* Line examples in the Nonogram rules. */
+.rule-clue {
+  display: inline-flex; gap: 0.6em; padding: 0 6px; border-radius: 6px; vertical-align: baseline;
+  background: var(--bg); font-weight: 800; white-space: nowrap;
+}
+.rule-strip { display: inline-flex; gap: 2px; vertical-align: middle; margin: 0 2px; }
+.rule-strip i { width: 13px; height: 13px; border-radius: 2px; border: 1.5px solid var(--nono-thick); background: var(--card); }
+.rule-strip i.on { background: var(--nono-fill); border-color: var(--nono-fill); }
 /* Hints: an orange outline shows on empty and filled squares in both themes, and the square
    previews what goes there — a block to fill, or a ✕. The hinted line's clue turns yellow. */
 .board-nonogram .nono.is-hint { outline: 3px solid #ff6d00; outline-offset: -3px; z-index: 1; animation: none; } /* steady; the preview inside pulses */

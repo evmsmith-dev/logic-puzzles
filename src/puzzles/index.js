@@ -392,6 +392,13 @@ function nonoLineDone(state, kind, n) {
   return clueOf(line).join() === (kind === "row" ? clues.rows[n] : clues.cols[n]).join();
 }
 
+/** A clue as it looks beside the board, with space between its numbers, for the rules. */
+const clueChip = (text) => `<span class="rule-clue">${text.split(" ").map((n) => `<b>${n}</b>`).join("")}</span>`;
+
+/** A little picture of a line for the rules: "#" filled, "." empty. */
+const strip = (pattern) => `<span class="rule-strip" aria-label="${pattern.replace(/#/g, "filled ").replace(/\./g, "empty ").trim()}">${
+  [...pattern].map((ch) => `<i${ch === "#" ? ' class="on"' : ""}></i>`).join("")}</span>`;
+
 const nonogram = {
   id: "nonogram",
   name: "Nonogram",
@@ -400,7 +407,10 @@ const nonogram = {
   addedLater: true,
   sizes: Object.fromEntries(Object.entries(NONOGRAM_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
   rules: [
-    "The numbers beside each row and above each column are the lengths of its filled blocks, in order. Blocks have at least one empty square between them.",
+    "The numbers beside each row and above each column tell you which squares in that line are filled.",
+    `Each number is one <strong>block</strong>: that many filled squares side by side, with no gap. A row with the clue ${clueChip("3")} has one block of 3 ${strip("..###")}.`,
+    `More than one number means more than one block, in the same order: left to right for a row, top to bottom for a column. There's always at least one empty square between blocks. ${clueChip("1 1")} means two single squares (not eleven!) ${strip("#.#..")} or ${strip(".#..#")}, and ${clueChip("2 1")} means a block of 2, a gap, then 1 ${strip("##.#.")}.`,
+    `${clueChip("0")} means the whole line is empty. A clue never tells you where the blocks start: working that out is the puzzle.`,
     "Tap a square to fill it, again to mark it ✕ (empty), and a third time to clear it.",
     "Drag from an empty square to fill a line, from a ✕ to mark more ✕, or from a filled square to clear.",
     "A clue fades when its line matches. Fill every right square and a picture appears.",
@@ -447,7 +457,7 @@ const nonogram = {
     if (next.wrong === "filled") return "The glowing square shouldn't be filled — tap it to change it.";
     if (next.wrong === "cross") return "The glowing square should be filled, not ✕.";
     const { kind, n } = next.line;
-    const clue = (kind === "row" ? state.clues.rows[n] : state.clues.cols[n]).join(" ") || "0";
+    const clue = (kind === "row" ? state.clues.rows[n] : state.clues.cols[n]).join("\u00a0") || "0"; // kept on one line
     const one = next.cells.length === 1;
     const what = next.fill ? "filled"
       : `empty — tap ${one ? "it" : "each"} twice to mark ✕${one ? "" : ", or drag from a ✕"}`;
@@ -463,7 +473,7 @@ const nonogram = {
   // Squares sit below and right of the clues. In grid units, the clues take room for their numbers.
   grid(state) {
     const longest = (list) => Math.max(1, ...list.map((clue) => clue.length));
-    const clueW = Math.ceil(longest(state.clues.rows) * 0.62 + 0.3);
+    const clueW = Math.ceil(longest(state.clues.rows) * 0.72 + 0.3);
     const clueH = Math.ceil(longest(state.clues.cols) * 0.6 + 0.2);
     return [state.size + clueW, state.size + clueH];
   },
