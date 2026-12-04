@@ -37,7 +37,7 @@ const lightsOut = {
   hint: (state) => solve(state.board, state.size)?.[0] ?? null,
   feel: (before, after, index) => ({ sound: "light", haptic: "tap", detail: { row: Math.floor(index / after.size) } }),
   grid: (state) => [state.size, state.size],
-  look: { gap: 8, cap: 110 },
+  look: { gap: 8 },
 };
 
 const slidingTiles = {
@@ -75,7 +75,7 @@ const slidingTiles = {
   },
   feel: () => ({ sound: "slide", haptic: "tap" }),
   grid: (state) => [state.size, state.size],
-  look: { gap: 8, cap: 110 },
+  look: { gap: 8 },
 };
 
 const minesweeper = {
@@ -164,7 +164,7 @@ const minesweeper = {
   minesLeft: (state) => state.mines.filter(Boolean).length - state.flags.filter(Boolean).length,
   counter: (state) => ["Mines left", minesweeper.minesLeft(state)],
   grid: (state) => [state.cols, state.rows],
-  look: { gap: 3, cap: 56, min: 34 }, // big boards scroll rather than shrink squares below 34px
+  look: { gap: 3, min: 34, turnable: true }, // big boards scroll rather than shrink squares below 34px
 };
 
 // Region colors, in the order of the --q0 … --q7 colors in styles.css (for hints and labels).
@@ -298,7 +298,7 @@ const queens = {
   counter: (state) => ["Queens", `${state.marks.filter((mark) => mark === QUEEN).length}/${state.size}`],
   clashes: (state) => clashingQueens(state.regions, state.size, state.marks),
   grid: (state) => [state.size, state.size],
-  look: { gap: 0, cap: 72 },
+  look: { gap: 0 },
 };
 
 const pegJump = {
@@ -380,7 +380,7 @@ const pegJump = {
     const [row, col] = rowCol(index);
     return { row: row + 1, col: state.rows - row + 2 * col, span: 2 };
   },
-  look: { gap: 6, cap: 84, pad: 24 },
+  look: { gap: 6, pad: 24 },
 };
 
 const NONO_MARK_NEXT = { [NONO_EMPTY]: NONO_FILLED, [NONO_FILLED]: NONO_CROSS, [NONO_CROSS]: NONO_EMPTY };
@@ -473,8 +473,9 @@ const nonogram = {
   // Squares sit below and right of the clues. In grid units, the clues take room for their numbers.
   grid(state) {
     const longest = (list) => Math.max(1, ...list.map((clue) => clue.length));
-    const clueW = Math.ceil(longest(state.clues.rows) * 0.72 + 0.3);
-    const clueH = Math.ceil(longest(state.clues.cols) * 0.6 + 0.2);
+    // Fractions of a square: a single-number clue doesn't need a whole square's room.
+    const clueW = Math.round((longest(state.clues.rows) * 0.72 + 0.3) * 10) / 10;
+    const clueH = Math.round((longest(state.clues.cols) * 0.6 + 0.25) * 10) / 10;
     return [state.size + clueW, state.size + clueH];
   },
   cellCount: (state) => state.size * state.size,
@@ -504,7 +505,7 @@ const nonogram = {
     }
     return items;
   },
-  look: { gap: 0, cap: 56, min: 22 },
+  look: { gap: 0, min: 22 },
 };
 
 export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, pegJump];

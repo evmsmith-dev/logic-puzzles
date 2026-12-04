@@ -488,3 +488,48 @@ test("Nonogram rules explain clues with examples, including that 1 1 isn't eleve
   });
   expect(gap).toBeGreaterThan(5);
 });
+
+// ---------- Fitting the screen ----------
+
+const SCREENS = { "small phone": [320, 568], phone: [412, 915], "phone sideways": [800, 360], "small phone sideways": [568, 320], "tablet sideways": [1024, 768] };
+for (const [name, [width, height]] of Object.entries(SCREENS)) {
+  test(`every puzzle fits a ${name} (${width}×${height}) with nothing cut off`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await h.openApp(page);
+    for (const id of ["lights-out", "sliding-tiles", "minesweeper", "queens", "nonogram", "peg-jump"]) {
+      await h.play(page, id, "hard");
+      const fit = await page.evaluate(() => {
+        const off = [...document.querySelectorAll("#game .control:not([hidden]), #game .game-header, #game .game-status")]
+          .some((el) => { const r = el.getBoundingClientRect(); return r.bottom > innerHeight + 1 || r.right > innerWidth + 1 || r.top < -1 || r.left < -1; });
+        const area = document.getElementById("board-area").getBoundingClientRect();
+        const board = document.getElementById("board").getBoundingClientRect();
+        const cell = document.querySelector("#board [data-index]").getBoundingClientRect().width;
+        // Peg Jump keeps a margin (--pad) around the holes for its wooden triangle.
+        const pad = 2 * (parseFloat(getComputedStyle(document.getElementById("board")).getPropertyValue("--pad")) || 0);
+        return { off, cell, fills: Math.max((board.width + pad) / area.width, (board.height + pad) / area.height) };
+      });
+      expect(fit.off, `${id}: controls on screen`).toBe(false);
+      expect(fit.cell, `${id}: squares big enough to tap`).toBeGreaterThanOrEqual(22);
+      expect(fit.fills, `${id}: board fills its space`).toBeGreaterThan(0.85);
+      await page.locator("#game-back-btn").click();
+    }
+  });
+}
+
+test("held sideways, the controls sit beside the board and a tall Minesweeper board turns to fit", async ({ page }) => {
+  await page.setViewportSize({ width: 915, height: 412 });
+  await h.openApp(page);
+  await h.play(page, "minesweeper", "medium");
+  const layout = await page.evaluate(() => ({
+    controlsRight: document.querySelector(".game-controls").getBoundingClientRect().right,
+    boardLeft: document.getElementById("board").getBoundingClientRect().left,
+    turned: document.getElementById("board").dataset.turned,
+    scrolling: document.getElementById("board-area").classList.contains("is-scrolling"),
+  }));
+  expect(layout.controlsRight).toBeLessThan(layout.boardLeft);
+  expect(layout.turned).toBe("true");
+  expect(layout.scrolling).toBe(false);
+  // Turned back upright, it's 9 wide again.
+  await page.setViewportSize({ width: 412, height: 915 });
+  await expect(page.locator("#board")).not.toHaveAttribute("data-turned", "true");
+});

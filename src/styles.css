@@ -215,6 +215,11 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 /* Minesweeper */
 .board-minesweeper .cell { border-radius: 6px; font-size: calc(var(--cell) * 0.55); }
+/* Turned on its side (see fitBoard): each board row becomes a screen column. */
+.board[data-turned] {
+  grid-template-columns: none; grid-auto-flow: column;
+  grid-template-rows: repeat(var(--cols), var(--cell, 48px)); grid-auto-columns: var(--cell, 48px);
+}
 .mine { background: var(--hidden); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.15); }
 .mine:not(.is-open):active { background: var(--hidden-hi); }
 .mine.is-open { background: var(--open); box-shadow: none; cursor: default; }
@@ -438,6 +443,42 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .game-title h2 { font-size: 1.6rem; }
   .status-item { font-size: 1.15rem; }
   .control { font-size: 1.1rem; min-height: 54px; }
+}
+
+/* ---------- The game on wide screens: phones held sideways, tablets in landscape, desktops ----------
+   Header, timer and buttons move into a column on the left, so the board gets the full height
+   instead of a strip between them. */
+@media (orientation: landscape) and (min-aspect-ratio: 5/4) {
+  :root { --side: clamp(180px, 30vw, 300px); }
+  #game.screen {
+    max-width: 1200px; height: 100dvh;
+    display: grid; grid-template-columns: var(--side) 1fr; column-gap: 16px;
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-areas: "header board" "status board" ". board" "controls board";
+    padding-top: calc(8px + env(safe-area-inset-top));
+  }
+  #game .game-header { grid-area: header; }
+  #game .game-status { grid-area: status; margin: 8px 0 0; }
+  #game .board-area { grid-area: board; padding: 0; }
+  #game .game-controls { grid-area: controls; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #game .control { max-width: none; }
+  /* Messages sit in the left column, where they can't cover the board. */
+  .toast {
+    left: calc(max(0px, (100vw - 1200px) / 2) + max(16px, env(safe-area-inset-left)) + var(--side) / 2);
+    max-width: calc(var(--side) - 8px);
+  }
+}
+/* Short landscape phones: tighter header and smaller buttons, so everything fits. */
+@media (orientation: landscape) and (min-aspect-ratio: 5/4) and (max-height: 500px) {
+  #game .game-title h2 { font-size: 1.1rem; }
+  #game .game-level { font-size: 0.85rem; }
+  #game .icon-button { width: 40px; height: 40px; }
+  #game .status-item { padding: 2px 10px; font-size: 0.95rem; }
+  #game .control { min-height: 40px; padding: 4px; font-size: 0.95rem; }
+}
+/* Tall narrow phones: a little less side padding gives the board more width. */
+@media (orientation: portrait) and (max-width: 520px) {
+  #game.screen { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
