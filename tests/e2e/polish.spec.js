@@ -473,3 +473,18 @@ test("Nonogram: dragging from a ✕ marks empty squares ✕", async ({ page }) =
   await page.mouse.up();
   for (const i of [8, 9, 10]) await expect(page.locator(`#board [data-index="${i}"]`)).toHaveText("✕");
 });
+
+test("Nonogram rules explain clues with examples, including that 1 1 isn't eleven", async ({ page }) => {
+  await h.openApp(page, { help: true });
+  await h.play(page, "nonogram", "easy");
+  const rules = page.locator("#help-body");
+  await expect(rules).toContainText("not eleven");
+  await expect(rules.locator(".rule-clue")).toHaveCount(4);
+  await expect(rules.locator(".rule-strip")).toHaveCount(4);
+  // The two numbers of "1 1" are drawn apart, not run together.
+  const gap = await rules.locator(".rule-clue").nth(1).evaluate((el) => {
+    const [a, b] = el.querySelectorAll("b");
+    return b.getBoundingClientRect().left - a.getBoundingClientRect().right;
+  });
+  expect(gap).toBeGreaterThan(5);
+});
