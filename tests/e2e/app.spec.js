@@ -8,7 +8,7 @@ import * as h from "./helpers.js";
 test("first visit: Home lists the puzzles, and each puzzle's rules show the first time it's opened", async ({ page }) => {
   await h.openApp(page, { help: true });
   await expect(page.locator("#help-overlay")).toBeHidden(); // no wall of rules on Home
-  await expect(page.locator(".puzzle-card")).toHaveCount(5);
+  await expect(page.locator(".puzzle-card")).toHaveCount(6);
   await expect(page.locator(".daily-item")).toHaveCount(4);
   await expect(page.locator("#daily-status")).toContainText("0 of 4 done");
 
@@ -79,8 +79,8 @@ test("Sliding Tiles: a hint lights up the next tile, and a hinted solve doesn't 
 });
 
 test("Minesweeper daily: clearing the board marks it done; finishing all four starts a streak", async ({ page }) => {
-  // The other three daily puzzles are already done today.
-  const done = { "lights-out": { time: 30_000, moves: 7 }, "sliding-tiles": { time: 90_000, moves: 60 }, queens: { time: 60_000, moves: 20 } };
+  // The other three daily puzzles today (Sliding Tiles, Queens, Nonogram) are already done.
+  const done = { "sliding-tiles": { time: 90_000, moves: 60 }, queens: { time: 60_000, moves: 20 }, nonogram: { time: 60_000, moves: 30 } };
   await h.openApp(page, { storage: { daily: { [h.TODAY]: done } } });
   await expect(page.locator("#daily-status")).toContainText("3 of 4 done");
   await page.locator('[data-daily="minesweeper"]').click();
@@ -144,12 +144,16 @@ test("Queens: queen then ✕ on a tap, clashing queens turn red, and placing eve
   await expect(page.locator("#result-stats")).toContainText("Time");
 });
 
-test("Queens: an old three-puzzle streak survives the update, and today needs Queens too", async ({ page }) => {
+test("an old three-puzzle streak survives the updates, and today needs today's rotating set", async ({ page }) => {
   const three = { "lights-out": { time: 1 }, "sliding-tiles": { time: 1 }, minesweeper: { time: 1 } };
   const daily = { "2026-11-01": three, "2026-11-02": three, [h.TODAY]: three };
   await h.openApp(page, { storage: { daily } });
   await expect(page.locator("#daily-streak")).toHaveText("🔥 2-day streak");
-  await expect(page.locator("#daily-status")).toContainText("3 of 4 done");
+  // Today's set is Sliding Tiles, Minesweeper, Queens and Nonogram: two of them are done.
+  await expect(page.locator(".daily-item")).toHaveCount(4);
+  await expect(page.locator('[data-daily="lights-out"]')).toHaveCount(0);
+  await expect(page.locator('[data-daily="nonogram"]')).toHaveCount(1);
+  await expect(page.locator("#daily-status")).toContainText("2 of 4 done");
   await expect(page.locator("#daily-share-btn")).toBeHidden();
 });
 

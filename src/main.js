@@ -1,6 +1,6 @@
 // Logic Puzzles: Home, the game screen, pop-ups and saving. The puzzles themselves are in
 // src/puzzles (pure logic); this file wires them to the page.
-import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, puzzleById } from "./puzzles/index.js";
+import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, puzzleById } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { dateKey, newSeed } from "./lib/random.js";
 import { KEYS, readJson, writeJson } from "./storage.js";
@@ -46,10 +46,24 @@ function noteNewPuzzles() {
   if (changed) writeJson("firstSeen", app.firstSeen);
 }
 
-/** The puzzles in the daily set on `day`. */
-const dailyIds = (day) => DAILY_PUZZLES
-  .filter((puzzle) => !puzzle.addedLater || (app.firstSeen[puzzle.id] && app.firstSeen[puzzle.id] <= day))
-  .map((puzzle) => puzzle.id);
+/**
+ * The puzzles in the daily set on `day`. Since Nonogram arrived the set rotates (see
+ * dailyRotation); days before that keep the set they had, so older streaks still count.
+ */
+function dailyIds(day) {
+  const rotationSince = app.firstSeen.nonogram;
+  const old = () => DAILY_PUZZLES
+    .filter((puzzle) => puzzle.id !== "nonogram")
+    .filter((puzzle) => !puzzle.addedLater || (app.firstSeen[puzzle.id] && app.firstSeen[puzzle.id] <= day))
+    .map((puzzle) => puzzle.id);
+  if (!rotationSince || day < rotationSince) return old();
+  // On the day of the update, a player who had already finished the old set keeps it.
+  if (day === rotationSince && old().every((id) => app.daily[day]?.[id])) return old();
+  return dailyRotation(day).map((puzzle) => puzzle.id);
+}
+
+/** Today's daily puzzles. */
+const dailyToday = () => dailyIds(dateKey()).map(puzzleById);
 
 // ---------- Home ----------
 
@@ -61,12 +75,13 @@ const shortDate = (key) => {
 function renderHome() {
   const today = dateKey();
   const done = app.daily[today] || {};
-  const finished = DAILY_PUZZLES.filter((puzzle) => done[puzzle.id]).length;
+  const todays = dailyToday();
+  const finished = todays.filter((puzzle) => done[puzzle.id]).length;
   byId("daily-date").textContent = shortDate(today);
-  byId("daily-status").textContent = finished === DAILY_PUZZLES.length
+  byId("daily-status").textContent = finished === todays.length
     ? "All done for today — come back tomorrow for new ones!"
-    : `The same ${inWords(DAILY_PUZZLES.length)} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles for everyone today. ${finished} of ${DAILY_PUZZLES.length} done.`;
-  byId("daily-list").innerHTML = DAILY_PUZZLES.map((puzzle) => {
+    : `The same ${inWords(todays.length)} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles for everyone today. ${finished} of ${todays.length} done.`;
+  byId("daily-list").innerHTML = todays.map((puzzle) => {
     const result = done[puzzle.id];
     return `<button type="button" class="daily-item${result ? " is-done" : ""}" data-daily="${puzzle.id}">
       <span class="daily-emoji" aria-hidden="true">${puzzle.emoji}</span>
@@ -77,7 +92,7 @@ function renderHome() {
   const { streak, freezes } = streakInfo(app.daily, today, dailyIds);
   byId("daily-streak").textContent = streak
     ? `🔥 ${streak}-day streak${freezes ? ` · 🧊 ${freezes} freeze${freezes > 1 ? "s" : ""}` : ""}`
-    : `Finish all ${inWords(DAILY_PUZZLES.length)} to start a streak`;
+    : `Finish all ${inWords(todays.length)} to start a streak`;
   byId("daily-share-btn").hidden = !dayComplete(app.daily, today, dailyIds);
 
   byId("puzzle-list").innerHTML = PUZZLES.map((puzzle) => {
@@ -375,15 +390,16 @@ function finishGame(won) {
   ].filter(Boolean);
   const bestNote = newBest.time && !setting("relaxed") ? "A new best time!" : game.hinted ? "Solved with a hint — hints don't count toward your best time." : "";
   const today = dateKey();
-  const remaining = DAILY_PUZZLES.filter((p) => !app.daily[today]?.[p.id]);
+  const remaining = dailyToday().filter((p) => !app.daily[today]?.[p.id]);
   let text = [puzzle.winText?.(game.state), bestNote].filter(Boolean).join(" ");
   if (game.daily) {
     text = remaining.length
       ? `${bestNote ? `${bestNote} ` : ""}${remaining.length} more daily puzzle${remaining.length > 1 ? "s" : ""} to go.`
-      : `That's all ${inWords(DAILY_PUZZLES.length)} for today! 🔥 ${dailyStreak(app.daily, today, dailyIds)}-day streak.`;
+      : `That's all ${inWords(dailyToday().length)} for today! 🔥 ${dailyStreak(app.daily, today, dailyIds)}-day streak.`;
   }
   showResult({
     emoji: "🎉",
+    art: puzzle.resultArt?.(game.state) ?? null,
     title: `${puzzle.name} solved!`,
     text,
     stats,
@@ -413,8 +429,10 @@ function restartGame() {
 
 let resultActions = null;
 
-function showResult({ emoji, title, text, stats, primary, secondary }) {
-  byId("result-emoji").textContent = emoji;
+function showResult({ emoji, title, text, stats, primary, secondary, art = null }) {
+  // A picture of the finished board (Nonogram) takes the place of the emoji.
+  if (art) byId("result-emoji").innerHTML = art;
+  else byId("result-emoji").textContent = emoji;
   byId("result-title").textContent = title;
   byId("result-text").textContent = text;
   byId("result-text").hidden = !text;
@@ -474,8 +492,8 @@ function showHelp(puzzleId = null, { onClose = null } = {}) {
     <section class="help-section">
       <h3>📅 Daily puzzles</h3>
       <ul>
-        <li>Every day there's one ${LEVEL_NAMES[DAILY_LEVEL]} ${listNames(DAILY_PUZZLES)} puzzle — the same for everyone.</li>
-        <li>Finish all ${inWords(DAILY_PUZZLES.length)} to keep your streak going. New puzzles arrive at midnight.</li>
+        <li>Every day there are ${inWords(dailyToday().length)} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles, the same for everyone. ${listNames(DAILY_PUZZLES)} take turns: each one sits out one day in ${inWords(DAILY_PUZZLES.length)}.</li>
+        <li>Finish all of them to keep your streak going. New puzzles arrive at midnight.</li>
         <li>🧊 Every ${FREEZE_EVERY} days in a row earns a freeze (you can hold ${MAX_FREEZES}). If you miss a day, a freeze saves your streak.</li>
         <li>💡 Hints are there if you're stuck, but a puzzle solved with a hint doesn't set a best time.</li>
       </ul>
@@ -556,7 +574,7 @@ function celebrate() {
 
 async function shareDaily() {
   const today = dateKey();
-  const lines = DAILY_PUZZLES.map((puzzle) => {
+  const lines = dailyToday().map((puzzle) => {
     const result = app.daily[today]?.[puzzle.id];
     return `${puzzle.emoji} ${result ? formatTime(result.time) : "—"}${result?.hinted ? " (hint)" : ""}`;
   });
@@ -586,23 +604,21 @@ function wireBoard() {
   const board = byId("board");
   let pressTimer = null;
   let longPressed = false;
-  let drag = null; // Queens: { pointerId, start, active, saved, painted }
+  let drag = null; // { pointerId, start, active, saved, painted, value, from }
   let dragged = false;
 
-  // Queens: dragging across squares marks them ✕. The whole drag is one undo step.
+  // Puzzles with paint() (Queens, Nonogram): dragging across squares marks them all, as the
+  // puzzle decides. The whole drag is one undo step.
   const paint = (index) => {
-    const queens = puzzleById("queens");
+    const puzzle = puzzleById(app.game.puzzleId);
     drag.painted.add(index);
-    const next = queens.paintCross(app.game.state, index, { first: !drag.saved });
+    const next = puzzle.paint(app.game.state, index, { first: !drag.saved, value: drag.value, from: drag.from });
     if (next === app.game.state) return;
     if (!drag.saved) app.game.moves += 1;
     drag.saved = true;
     app.game.state = next;
-    feedback({ sound: "cross", haptic: "tap" });
-    app.hint = null;
-    hideHintToast();
-    drawBoard();
-    saveGame();
+    feedback(puzzle.paintFeel(drag.value));
+    afterMove(0); // redraws and saves, and a drag can finish the puzzle
   };
   board.addEventListener("pointermove", (event) => {
     if (!drag || event.pointerId !== drag.pointerId || !app.game || app.game.finished) return;
@@ -630,8 +646,13 @@ function wireBoard() {
     const cell = event.target.closest("[data-index]");
     longPressed = false;
     dragged = false;
-    if (cell && app.game?.puzzleId === "queens" && !app.game.finished) {
-      drag = { pointerId: event.pointerId, start: Number(cell.dataset.index), active: false, saved: false, painted: new Set() };
+    const puzzle = app.game && puzzleById(app.game.puzzleId);
+    if (cell && puzzle?.paint && !app.game.finished) {
+      const start = Number(cell.dataset.index);
+      drag = {
+        pointerId: event.pointerId, start, active: false, saved: false, painted: new Set(),
+        value: puzzle.paintValue(app.game.state, start), from: app.game.state.marks[start],
+      };
     }
     if (!cell || app.game?.puzzleId !== "minesweeper") return;
     clearTimeout(pressTimer);

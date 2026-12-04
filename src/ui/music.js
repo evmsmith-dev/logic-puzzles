@@ -125,6 +125,7 @@ export const PUZZLE_MUSIC = {
   minesweeper: { style: "lofi", root: 293.66 }, // D
   queens: { style: "lofi", root: 196.0 }, // G
   "peg-jump": { style: "marimba", root: 220.0 }, // A
+  nonogram: { style: "lofi", root: 246.94 }, // B
 };
 
 /** The style and key for a puzzle, given the "Music style" setting (mix, lofi or marimba). */

@@ -78,7 +78,25 @@ function pegCell(state, i) {
   return { className: `cell peg${target ? " is-target" : ""}`, label: `Empty hole${target ? ", can land here" : ""}, ${where}`, text: "" };
 }
 
-const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell };
+function nonoCell(state, i, { hinted }) {
+  const { size, marks, solution } = state;
+  const row = Math.floor(i / size);
+  const col = i % size;
+  const mark = marks[i];
+  // Thicker lines every 5 squares make counting easier.
+  const lines = `${col % 5 === 4 && col < size - 1 ? " b5r" : ""}${row % 5 === 4 && row < size - 1 ? " b5b" : ""}`;
+  // A hinted square previews what goes there: a filled block, or a ✕.
+  let preview = "";
+  if (hinted.has(i)) preview = mark === 1 && !solution[i] ? " hint-wrong" : solution[i] ? " hint-fill" : " hint-cross";
+  const names = ["Empty", "Filled", "Marked ✕"];
+  return {
+    className: `cell nono${mark === 1 ? " is-filled" : ""}${mark === 2 ? " is-cross" : ""}${lines}${preview}`,
+    label: `${names[mark]}, row ${row + 1}, column ${col + 1}`,
+    text: mark === 2 ? "✕" : "",
+  };
+}
+
+const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell };
 
 const cellsOf = (boardEl) => boardEl.querySelectorAll(":scope > [data-index]");
 
@@ -94,9 +112,11 @@ export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = 
   const hinted = new Set(hint === null ? [] : [hint].flat());
   const clashes = puzzle.clashes?.(state) ?? new Set();
   boardEl.className = `board board-${puzzleId}${finished ? " is-finished" : ""}`;
-  boardEl.style.setProperty("--cols", puzzle.place ? cols * 2 : cols); // place() uses half-width columns
+  boardEl.style.setProperty("--cols", puzzle.place && !puzzle.boardVars ? cols * 2 : cols); // Peg Jump uses half-width columns
+  for (const [name, value] of Object.entries(puzzle.boardVars?.(state) ?? {})) boardEl.style.setProperty(name, value);
+  const extras = puzzle.extras?.(state, { hint }) ?? [];
 
-  const shape = `${puzzleId}:${cols}x${rows}:${count}`;
+  const shape = `${puzzleId}:${cols}x${rows}:${count}:${extras.length}`;
   if (boardEl.dataset.shape !== shape) {
     boardEl.dataset.shape = shape;
     const buttons = [];
@@ -107,16 +127,24 @@ export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = 
       if (puzzle.place) {
         const spot = puzzle.place(state, i);
         button.style.gridRow = spot.row;
-        button.style.gridColumn = `${spot.col} / span 2`;
+        button.style.gridColumn = spot.span ? `${spot.col} / span ${spot.span}` : spot.col;
       }
       buttons.push(button);
     }
-    boardEl.replaceChildren(...buttons);
+    // Things drawn around the squares that aren't squares (Nonogram's clues).
+    const decorations = extras.map(({ row, col }) => {
+      const el = document.createElement("div");
+      el.style.gridRow = row;
+      el.style.gridColumn = col;
+      el.setAttribute("role", "note");
+      return el;
+    });
+    boardEl.replaceChildren(...buttons, ...decorations);
   }
 
   const buttons = cellsOf(boardEl);
   for (let i = 0; i < count; i++) {
-    const { className, label, text, letter = null } = draw(state, i, { finished, clashes, regionLetters });
+    const { className, label, text, letter = null } = draw(state, i, { finished, clashes, regionLetters, hinted });
     const button = buttons[i];
     const fullClass = className + (hinted.has(i) ? " is-hint" : "");
     // A placed square says where it is; others get their row and column.
@@ -128,6 +156,13 @@ export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = 
     else delete button.dataset.letter;
     button.disabled = finished;
   }
+  const decorations = boardEl.querySelectorAll(":scope > [role=note]");
+  extras.forEach(({ className, html, label }, i) => {
+    const el = decorations[i];
+    if (el.className !== className) el.className = className;
+    if (el.innerHTML !== html) el.innerHTML = html;
+    if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
+  });
 }
 
 // ---------- Move animations ----------
