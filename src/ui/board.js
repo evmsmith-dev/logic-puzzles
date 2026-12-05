@@ -138,9 +138,12 @@ function zipCell(state, i, { hinted }) {
   const head = at === path.length - 1;
   // A hint on a square the line hasn't reached previews it with a dot; one on the line marks where to back up to.
   const preview = hinted.has(i) && at === -1 ? " hint-next" : "";
+  // Once the line reaches the last number, any squares it skipped are marked so they're easy to see.
+  const last = Math.max(...Object.values(numbers));
+  const missed = at === -1 && numbers[path[path.length - 1]] === last ? " is-missed" : "";
   return {
-    className: `cell zipc${at !== -1 ? " is-on" : ""}${head ? " is-head" : ""}${number !== undefined ? " has-num" : ""}${preview}`,
-    label: `${number !== undefined ? `Number ${number}` : "Square"}${at !== -1 ? ", on the line" : ""}${head ? " (end)" : ""}, row ${Math.floor(i / size) + 1}, column ${(i % size) + 1}`,
+    className: `cell zipc${at !== -1 ? " is-on" : ""}${head ? " is-head" : ""}${number !== undefined ? " has-num" : ""}${preview}${missed}`,
+    label: `${number !== undefined ? `Number ${number}` : "Square"}${at !== -1 ? ", on the line" : missed ? ", missed by the line" : ""}${head ? " (end)" : ""}, row ${Math.floor(i / size) + 1}, column ${(i % size) + 1}`,
     text: number !== undefined ? String(number) : "",
   };
 }

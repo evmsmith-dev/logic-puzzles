@@ -767,3 +767,19 @@ test("Zip: numbers must come in order, a wrong turn is pointed out, and tapping 
   }
   assert.deepEqual(zipPuzzle.undo(state).path, solution.slice(0, 5));
 });
+
+test("Zip: a line that reaches the last number but skips squares is called out (the board from a player's screenshot)", () => {
+  // 5×5: 1 at row 4 col 2, 2 at row 2 col 1, … 8 at the top right.
+  const numbers = { 16: 1, 5: 2, 24: 3, 13: 4, 18: 5, 7: 6, 9: 7, 4: 8 };
+  const solution = [16, 11, 6, 1, 0, 5, 10, 15, 20, 21, 22, 23, 24, 19, 14, 13, 18, 17, 12, 7, 2, 3, 8, 9, 4];
+  assert.deepEqual(findPaths(5, numbers, 3), [solution], "that board has exactly one answer");
+  // The player's line: every number in order, but the top-left four squares skipped.
+  const path = [16, 11, 6, 5, 10, 15, 20, 21, 22, 23, 24, 19, 14, 13, 18, 17, 12, 7, 8, 9, 4];
+  const state = { size: 5, numbers, solution, path, history: [] };
+  assert.ok(!zipPuzzle.isWon(state));
+  assert.equal(zipPuzzle.hint(state), 6, "back up to the square after which the line went wrong");
+  assert.match(zipPuzzle.hintText(state), /reached 8 but missed 4 squares — it has to go through every one/);
+  const before = { ...state, path: path.slice(0, -1) };
+  assert.match(zipPuzzle.notice(before, state), /every square — 4 are still empty/);
+  assert.equal(zipPuzzle.notice(before, before), null);
+});

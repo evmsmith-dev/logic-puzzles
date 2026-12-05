@@ -196,7 +196,13 @@ export function nextZipHint({ size, numbers, solution, path }) {
   const wrong = path.findIndex((cell, i) => cell !== solution[i]);
   if (wrong !== -1) {
     const keep = path[wrong - 1];
-    return { cells: [keep], kind: "back", text: "Your line goes the wrong way after the glowing square — tap it to back up to there." };
+    const missed = size * size - path.length;
+    const last = Math.max(...Object.values(numbers));
+    // The line reached the last number but left squares empty: say so, as that's easy to miss.
+    const why = numbers[path[path.length - 1]] === last && missed
+      ? `Your line reached ${last} but missed ${missed} square${missed === 1 ? "" : "s"} — it has to go through every one. `
+      : "";
+    return { cells: [keep], kind: "back", text: `${why}Your line goes the wrong way after the glowing square — tap it to back up to there.` };
   }
   if (path.length >= solution.length) return null;
   const head = path[path.length - 1];

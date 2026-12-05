@@ -411,6 +411,14 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 :root[data-theme="dark"] .zipc.has-num { color: #1f2350; }
 .board-zip { grid-template-rows: repeat(var(--cols), var(--cell)); } /* explicit rows, so the line can span them */
 .zip-line { z-index: 0; pointer-events: none; }
+/* Squares on the line get a light tint, so empty ones stand out; skipped ones get marked. */
+.zipc.is-on { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+/* Dashed red, so they don't look like a hint's solid orange outline. */
+.zipc.is-missed { outline: 2px dashed #ef5350; outline-offset: -6px; background: color-mix(in srgb, #ef5350 12%, transparent); }
+.zipc.is-missed:not(.has-num)::after {
+  content: "?"; position: absolute; inset: 0; display: grid; place-items: center;
+  color: #ef5350; font-weight: 900; font-size: calc(var(--cell) * 0.4);
+}
 .zip-line svg { width: 100%; height: 100%; display: block; }
 .zip-line polyline { fill: none; stroke: var(--primary); stroke-width: 0.42; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
 .zip-line circle { fill: var(--primary); }
