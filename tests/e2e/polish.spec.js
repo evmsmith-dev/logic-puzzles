@@ -122,7 +122,7 @@ test("Peg Jump ending with pegs left feels neutral, not like losing", async ({ p
   await page.clock.runFor(600);
   await page.locator("#result-secondary").click(); // Start over
   await page.locator("#game-back-btn").click();
-  await expect(page.locator('[data-puzzle="peg-jump"] .puzzle-best')).toHaveText(`Best finish: ${left} pegs`);
+  await expect(page.locator('[data-puzzle="peg-jump"] .puzzle-best')).toContainText(`Best finish: ${left} pegs`);
 });
 
 test("a jumping peg hops and the jumped peg pops off when motion is allowed", async ({ page }) => {
@@ -315,8 +315,9 @@ test("Hard hints: Sliding Tiles has one, and a hint's message never covers its g
   await expect(page.locator("#toast")).toContainText("into place");
 
   await page.locator("#game-back-btn").click();
-  await page.locator('[data-puzzle="minesweeper"] [data-level="hard"]').click();
-  await page.locator('[data-play="minesweeper"]').click();
+  await h.openLevels(page, "minesweeper");
+  await page.locator('#level-overlay [data-level="hard"]').click();
+  await page.locator("#level-play").click();
   await expect(page.locator("#game")).toBeVisible();
   for (let i = 0; i < 6; i++) {
     await page.locator("#hint-btn").click();
@@ -657,4 +658,63 @@ for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["mines
       await page.locator("#board .cell.is-hint").first().click();
     }
   }
+});
+
+// ---------- Home ----------
+
+for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on about one screen on a ${width}×${height} phone, with all 8 puzzles in a grid`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await h.openApp(page, { storage: { stats: { "lights-out": { easy: { solved: 2, bestTime: 42_000, bestMoves: 5 } } } } });
+  const layout = await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll(".puzzle-tile")].map((t) => t.getBoundingClientRect());
+    const daily = [...document.querySelectorAll(".daily-item")].map((t) => t.getBoundingClientRect());
+    return {
+      pageHeight: document.documentElement.scrollHeight / innerHeight,
+      columns: new Set(tiles.map((t) => Math.round(t.left))).size,
+      dailyRows: new Set(daily.map((t) => Math.round(t.top))).size,
+      smallest: Math.min(...tiles.map((t) => t.height), ...daily.map((t) => t.height)),
+      firstTileTop: tiles[0].top / innerHeight,
+    };
+  });
+  expect(layout.columns).toBe(2);
+  expect(layout.dailyRows).toBe(1);
+  expect(layout.smallest).toBeGreaterThanOrEqual(48); // big enough to tap
+  expect(layout.firstTileTop).toBeLessThan(0.75); // puzzles start on the first screen
+  expect(layout.pageHeight).toBeLessThan(1.6);
+  await expect(page.locator('[data-puzzle="lights-out"] .puzzle-best')).toHaveText("Easy · Best 0:42");
+});
+
+test("the level panel shows each level's best, remembers the choice, and plays it", async ({ page }) => {
+  await h.openApp(page, { storage: { stats: { queens: { medium: { solved: 3, bestTime: 95_000, bestMoves: 20 } } } } });
+  await h.openLevels(page, "queens");
+  await expect(page.locator("#level-title")).toHaveText("Queens");
+  await expect(page.locator("#level-overlay .level-choice")).toHaveCount(3);
+  await expect(page.locator('#level-overlay [data-level="easy"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('#level-overlay [data-level="medium"] .level-best')).toHaveText("Best 1:35 · 3 solved");
+  await page.locator('#level-overlay [data-level="medium"]').click();
+  await expect(page.locator("#level-play")).toHaveText("Play Medium");
+  await expect(page.locator('[data-puzzle="queens"] .puzzle-best')).toContainText("Medium");
+  await page.locator("#level-play").click();
+  await expect(page.locator("#game")).toBeVisible();
+  await expect(page.locator("#game-level")).toContainText("Medium");
+  // Back closes nothing extra: one Back from the game returns Home.
+  await page.goBack();
+  await expect(page.locator("#home")).toBeVisible();
+  await expect(page.locator("#level-overlay")).toBeHidden();
+});
+
+test("the level panel closes with ✕, the backdrop, or the phone's Back, and How to play opens the rules", async ({ page }) => {
+  await h.openApp(page);
+  await h.openLevels(page, "zip");
+  await page.locator("#level-overlay .overlay-close").click();
+  await expect(page.locator("#level-overlay")).toBeHidden();
+  await h.openLevels(page, "zip");
+  await page.goBack();
+  await expect(page.locator("#level-overlay")).toBeHidden();
+  await expect(page.locator("#home")).toBeVisible();
+  await h.openLevels(page, "zip");
+  await page.locator("#level-rules").click();
+  await expect(page.locator("#help-overlay")).toBeVisible();
+  await expect(page.locator("#level-overlay")).toBeHidden();
+  await expect(page.locator("#help-title")).toHaveText("How to play Zip");
 });

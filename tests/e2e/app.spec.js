@@ -8,7 +8,7 @@ import * as h from "./helpers.js";
 test("first visit: Home lists the puzzles, and each puzzle's rules show the first time it's opened", async ({ page }) => {
   await h.openApp(page, { help: true });
   await expect(page.locator("#help-overlay")).toBeHidden(); // no wall of rules on Home
-  await expect(page.locator(".puzzle-card")).toHaveCount(8);
+  await expect(page.locator(".puzzle-tile")).toHaveCount(8);
   await expect(page.locator(".daily-item")).toHaveCount(4);
   await expect(page.locator("#daily-status")).toContainText("0 of 4 done");
 
@@ -60,7 +60,9 @@ test("Lights Out: solving it shows the result, and the best time appears on Home
   await page.locator("#result-secondary").click(); // Home
   await expect(page.locator("#home")).toBeVisible();
   await expect(page.locator('[data-puzzle="lights-out"] .puzzle-best')).toContainText("Best 0:1");
-  await expect(page.locator('[data-puzzle="lights-out"] .puzzle-best')).toContainText("1 solved");
+  await h.openLevels(page, "lights-out");
+  await expect(page.locator('#level-overlay [data-level="easy"] .level-best')).toContainText("1 solved");
+  await page.locator("#level-overlay .overlay-close").click();
 });
 
 test("Sliding Tiles: a hint lights up the next tile, and a hinted solve doesn't set a best time", async ({ page }) => {
@@ -266,12 +268,14 @@ test("starting another puzzle asks before replacing one in progress", async ({ p
   await h.tapCell(page, 0);
   await page.locator("#game-back-btn").click();
   await expect(page.locator("#home")).toBeVisible();
-  await page.locator('[data-play="sliding-tiles"]').click();
+  await h.openLevels(page, "sliding-tiles");
+  await page.locator("#level-play").click();
   await expect(page.locator("#confirm-overlay")).toBeVisible();
   await page.locator("#confirm-cancel").click();
   await expect(page.locator("#home")).toBeVisible();
   await expect(page.locator("#continue-btn")).toContainText("Lights Out");
-  await page.locator('[data-play="sliding-tiles"]').click();
+  await h.openLevels(page, "sliding-tiles");
+  await page.locator("#level-play").click();
   await page.locator("#confirm-ok").click();
   await expect(page.locator("#game-name")).toContainText("Sliding Tiles");
 });
