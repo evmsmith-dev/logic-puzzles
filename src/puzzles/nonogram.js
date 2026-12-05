@@ -154,9 +154,12 @@ export const solvedByLines = (solution, size) => {
 /** Parses a picture drawn with "#" (filled) and "." (empty). */
 export const parsePicture = (rows) => rows.join("").split("").map((ch) => (ch === "#" ? 1 : 0));
 
-/** A random shape, mirrored left to right so it looks designed, that logic can solve. */
+/**
+ * A random shape, mirrored left to right so it looks designed, that logic can solve, or null if
+ * none turns up in a reasonable number of tries.
+ */
 function randomPattern(size, random) {
-  for (;;) {
+  for (let tries = 0; tries < 400; tries++) {
     let grid = Array.from({ length: size * size }, () => (random() < 0.58 ? 1 : 0));
     // Smooth into blobs: a square follows the majority of its neighbors.
     for (let pass = 0; pass < 2; pass++) {
@@ -182,8 +185,15 @@ function randomPattern(size, random) {
     }
     const filled = grid.filter(Boolean).length;
     if (filled < size * size * 0.35 || filled > size * size * 0.75) continue;
+    // Skip dull shapes, like a couple of full rows: the clues should vary, and some line should
+    // have more than one block.
+    const { rows, cols } = cluesFor(grid, size);
+    const distinct = (list) => new Set(list.map((clue) => clue.join())).size;
+    if (distinct(rows) < Math.ceil(size * 0.5) || distinct(cols) < Math.ceil(size * 0.5)) continue;
+    if (![...rows, ...cols].some((clue) => clue.length > 1)) continue;
     if (solvedByLines(grid, size)) return grid;
   }
+  return null;
 }
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -205,10 +215,11 @@ export function createNonogram(level, seed) {
     // dailyRotation), so every picture gets its turn.
     const turns = index - Math.floor((index + 1) / 5);
     picture = pictures[turns % pictures.length];
-  } else if (random() < 0.8) {
-    picture = pictures[randomInt(random, pictures.length)];
   }
-  const solution = picture ? parsePicture(picture.rows) : randomPattern(size, random);
+  // Mostly pictures; sometimes a generated pattern, or a picture if no good pattern turns up.
+  const pattern = !day && random() >= 0.8 ? randomPattern(size, random) : null;
+  picture ??= pattern ? null : pictures[randomInt(random, pictures.length)];
+  const solution = picture ? parsePicture(picture.rows) : pattern;
   return {
     size,
     solution,

@@ -230,15 +230,27 @@ export function animateMove(boardEl, puzzleId, before, after) {
   }
 }
 
+// On a big screen a board stops growing at about this size, so a 4×4 board on a desktop
+// doesn't get comically large.
+const MAX_BOARD = 720;
+
 /** Sizes squares to fill the space available, so the board is as big as the screen allows. */
 export function fitBoard(areaEl, boardEl, puzzleId, state) {
   const puzzle = puzzleById(puzzleId);
-  const [cols, rows] = puzzle.grid(state);
-  const { gap, cap, pad = 0, min = 24 } = puzzle.look;
-  const width = areaEl.clientWidth - 2 * pad;
-  const height = areaEl.clientHeight - 2 * pad;
+  let [cols, rows] = puzzle.grid(state);
+  const { gap, pad = 0, min = 24, turnable = false } = puzzle.look;
+  // A tall board on a wide screen (Minesweeper on a phone held sideways) is turned on its side:
+  // the CSS lays the squares out column by column, which swaps rows and columns on screen.
+  const turned = turnable && rows > cols && areaEl.clientWidth > areaEl.clientHeight;
+  if (turned) [cols, rows] = [rows, cols];
+  if (turned) boardEl.dataset.turned = "true";
+  else delete boardEl.dataset.turned;
+  const width = Math.min(areaEl.clientWidth, MAX_BOARD) - 2 * pad;
+  const height = Math.min(areaEl.clientHeight, MAX_BOARD) - 2 * pad;
+  // Grid sizes can be fractional (Nonogram's clues), so count only the gaps between whole squares.
+  const fit = (space, count) => (space - gap * Math.max(0, Math.ceil(count) - 1)) / count;
   // Below `min` the squares get too small to tap; the board then scrolls instead.
-  const cell = Math.max(min, Math.min(cap, Math.floor(Math.min((width - gap * (cols - 1)) / cols, (height - gap * (rows - 1)) / rows))));
+  const cell = Math.max(min, Math.floor(Math.min(fit(width, cols), fit(height, rows))));
   areaEl.classList.toggle("is-scrolling", cell * cols + gap * (cols - 1) > width || cell * rows + gap * (rows - 1) > height);
   boardEl.style.setProperty("--cell", `${cell}px`);
   boardEl.style.setProperty("--gap", `${gap}px`);
