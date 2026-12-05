@@ -21,8 +21,9 @@ export async function openApp(page, { help = false, storage = {} } = {}) {
 }
 
 export async function play(page, puzzleId, level = "easy") {
-  await page.locator(`[data-puzzle="${puzzleId}"] [data-level="${level}"]`).click();
-  await page.locator(`[data-play="${puzzleId}"]`).click();
+  await openLevels(page, puzzleId);
+  await page.locator(`#level-overlay [data-level="${level}"]`).click();
+  await page.locator("#level-play").click();
   await expect(page.locator("#game")).toBeVisible();
 }
 
@@ -46,4 +47,10 @@ export async function expectSolved(page, title) {
   await page.clock.runFor(600); // the result pop-up appears after a moment
   await expect(page.locator("#result-overlay")).toBeVisible();
   await expect(page.locator("#result-title")).toHaveText(title);
+}
+
+/** Taps a puzzle's tile on Home, which opens its level panel. */
+export async function openLevels(page, puzzleId) {
+  await page.locator(`#puzzle-list [data-puzzle="${puzzleId}"]`).click();
+  await expect(page.locator("#level-overlay")).toBeVisible();
 }

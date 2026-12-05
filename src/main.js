@@ -87,13 +87,12 @@ function renderHome() {
   const done = app.daily[today] || {};
   const todays = dailyToday();
   const finished = todays.filter((puzzle) => done[puzzle.id]).length;
-  byId("daily-date").textContent = shortDate(today);
-  byId("daily-status").textContent = finished === todays.length
-    ? "All done for today — come back tomorrow for new ones!"
-    : `The same ${inWords(todays.length)} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles for everyone today. ${finished} of ${todays.length} done.`;
+  byId("daily-date").textContent = `· ${shortDate(today)}`;
+  byId("daily-status").textContent = finished === todays.length ? "All done for today 🎉" : `${finished} of ${todays.length} done`;
   byId("daily-list").innerHTML = todays.map((puzzle) => {
     const result = done[puzzle.id];
-    return `<button type="button" class="daily-item${result ? " is-done" : ""}" data-daily="${puzzle.id}">
+    const label = `${puzzle.name}, today's ${LEVEL_NAMES[DAILY_LEVEL]} puzzle${result ? `, solved in ${formatTime(result.time)}` : ""}`;
+    return `<button type="button" class="daily-item${result ? " is-done" : ""}" data-daily="${puzzle.id}" aria-label="${label}">
       <span class="daily-emoji" aria-hidden="true">${puzzle.emoji}</span>
       <span class="daily-name">${puzzle.name}</span>
       <span class="daily-result">${result ? `✓ ${formatTime(result.time)}` : "Play"}</span>
@@ -105,28 +104,15 @@ function renderHome() {
     : `Finish all ${inWords(todays.length)} to start a streak`;
   byId("daily-share-btn").hidden = !dayComplete(app.daily, today, dailyIds);
 
+  // One tile per puzzle; tapping it opens the level panel (showLevels).
   byId("puzzle-list").innerHTML = PUZZLES.map((puzzle) => {
     const level = app.levels[puzzle.id] || "easy";
-    const best = app.stats[puzzle.id]?.[level];
-    let bestText = best?.bestTime != null
-      ? `Best ${formatTime(best.bestTime)} · ${best.solved} solved`
-      : best?.solved ? `${best.solved} solved` : "Not solved yet";
-    // Peg Jump: before a one-peg finish, show the best finish so far.
-    if (!best?.solved && best?.bestScore != null) bestText = `Best finish: ${best.bestScore} pegs`;
-    return `<article class="puzzle-card" data-puzzle="${puzzle.id}">
-      <div class="puzzle-card-head">
-        <span class="puzzle-emoji" aria-hidden="true">${puzzle.emoji}</span>
-        <div><h3>${puzzle.name}</h3><p class="puzzle-tagline">${puzzle.tagline}</p></div>
-      </div>
-      <div class="segmented level-picker" role="group" aria-label="${puzzle.name} level">
-        ${LEVELS.map((value) => `<button type="button" class="level-btn" data-level="${value}" aria-pressed="${value === level}">
-          ${LEVEL_NAMES[value]}<small>${puzzle.sizes[value]}</small></button>`).join("")}
-      </div>
-      <div class="puzzle-card-foot">
-        <span class="puzzle-best">${bestText}</span>
-        <button type="button" class="play-btn" data-play="${puzzle.id}">Play</button>
-      </div>
-    </article>`;
+    const best = bestText(puzzle.id, level);
+    return `<button type="button" class="puzzle-tile" data-puzzle="${puzzle.id}" aria-label="${puzzle.name}: ${LEVEL_NAMES[level]}${best ? `, ${best}` : ""}">
+      <span class="puzzle-emoji" aria-hidden="true">${puzzle.emoji}</span>
+      <span class="puzzle-name">${puzzle.name}</span>
+      <span class="puzzle-best">${LEVEL_NAMES[level]}${best ? ` · ${best}` : ""}</span>
+    </button>`;
   }).join("");
 
   const saved = readJson(KEYS.current, null);
@@ -139,6 +125,55 @@ function renderHome() {
       <span class="continue-text"><strong>Continue</strong> ${label}</span>
       <span class="continue-time">${formatTime(saved.elapsed)} ›</span>`;
   }
+}
+
+/** A short best result for a puzzle and level ("Best 0:42", "3 solved", "Best finish: 2 pegs"), or "". */
+function bestText(puzzleId, level, { long = false } = {}) {
+  const best = app.stats[puzzleId]?.[level];
+  if (best?.bestTime != null) return `Best ${formatTime(best.bestTime)}${long ? ` · ${best.solved} solved` : ""}`;
+  if (best?.solved) return `${best.solved} solved`;
+  if (best?.bestScore != null) return `Best finish: ${best.bestScore} pegs`; // Peg Jump before a one-peg finish
+  return "";
+}
+
+// ---------- Choosing a level ----------
+
+let levelPuzzle = null; // the puzzle the level panel is for
+
+/** Opens the level panel for a puzzle: its three levels with their best results, and Play. */
+function showLevels(puzzleId) {
+  const puzzle = puzzleById(puzzleId);
+  levelPuzzle = puzzleId;
+  byId("level-emoji").textContent = puzzle.emoji;
+  byId("level-title").textContent = puzzle.name;
+  byId("level-tagline").textContent = puzzle.tagline;
+  drawLevelChoices();
+  openOverlay("level-overlay", { focus: "#level-play" });
+}
+
+function drawLevelChoices() {
+  const puzzle = puzzleById(levelPuzzle);
+  const chosen = app.levels[levelPuzzle] || "easy";
+  byId("level-choices").innerHTML = LEVELS.map((level) => {
+    const best = bestText(levelPuzzle, level, { long: true });
+    return `<button type="button" class="level-choice" data-level="${level}" aria-pressed="${level === chosen}">
+      <span class="level-name">${LEVEL_NAMES[level]}</span>
+      <span class="level-size">${puzzle.sizes[level]}</span>
+      <span class="level-best">${best || "Not played yet"}</span>
+    </button>`;
+  }).join("");
+  byId("level-play").dataset.play = levelPuzzle;
+  byId("level-play").textContent = `Play ${LEVEL_NAMES[chosen]}`;
+}
+
+/** Closes the top pop-up, then runs `action` once it has closed (so history stays in step). */
+function afterClosing(action) {
+  const onClosed = () => {
+    removeEventListener("popstate", onClosed);
+    setTimeout(action, 0);
+  };
+  addEventListener("popstate", onClosed);
+  closeTop();
 }
 
 // ---------- The game ----------
@@ -744,17 +779,25 @@ function init() {
   wireSettings();
 
   byId("puzzle-list").addEventListener("click", (event) => {
-    const levelBtn = event.target.closest("[data-level]");
-    if (levelBtn) {
-      const id = levelBtn.closest("[data-puzzle]").dataset.puzzle;
-      app.levels = { ...app.levels, [id]: levelBtn.dataset.level };
-      writeJson("levels", app.levels);
-      renderHome();
-      document.querySelector(`[data-puzzle="${id}"] [data-level="${levelBtn.dataset.level}"]`)?.focus();
-      return;
-    }
-    const play = event.target.closest("[data-play]");
-    if (play) startNewFromHome(play.dataset.play, app.levels[play.dataset.play] || "easy");
+    const tile = event.target.closest("[data-puzzle]");
+    if (tile) showLevels(tile.dataset.puzzle);
+  });
+  byId("level-choices").addEventListener("click", (event) => {
+    const choice = event.target.closest("[data-level]");
+    if (!choice) return;
+    app.levels = { ...app.levels, [levelPuzzle]: choice.dataset.level };
+    writeJson("levels", app.levels);
+    drawLevelChoices();
+    renderHome();
+    byId("level-choices").querySelector(`[data-level="${choice.dataset.level}"]`)?.focus();
+  });
+  byId("level-play").addEventListener("click", () => {
+    const id = levelPuzzle;
+    afterClosing(() => startNewFromHome(id, app.levels[id] || "easy"));
+  });
+  byId("level-rules").addEventListener("click", () => {
+    const id = levelPuzzle;
+    afterClosing(() => showHelp(id));
   });
   byId("daily-list").addEventListener("click", (event) => {
     const item = event.target.closest("[data-daily]");

@@ -39,16 +39,18 @@
 
     <section class="daily-card" aria-labelledby="daily-title">
       <div class="daily-head">
-        <h2 id="daily-title">Today's puzzles</h2>
-        <span id="daily-date" class="daily-date"></span>
+        <h2 id="daily-title">Today <span id="daily-date" class="daily-date"></span></h2>
+        <span id="daily-status" class="daily-progress"></span>
       </div>
-      <p id="daily-status" class="daily-status"></p>
       <div id="daily-list" class="daily-list"></div>
       <div class="daily-foot">
         <span id="daily-streak" class="daily-streak"></span>
-        <button type="button" id="daily-share-btn" class="link-button" hidden>Share</button>
+        <button type="button" id="daily-share-btn" class="daily-share" hidden>Share</button>
       </div>
     </section>
+
+    <h2 class="section-title">All puzzles</h2>
+    <div id="puzzle-list" class="puzzle-grid"></div>
 
     <section id="install-card" class="install-card" aria-labelledby="install-title" hidden>
       <span class="install-emoji" aria-hidden="true">📲</span>
@@ -58,12 +60,10 @@
       </div>
       <div class="install-actions">
         <button type="button" id="install-btn" class="primary">Install</button>
-        <button type="button" id="install-later" class="link-button">Not now</button>
+        <button type="button" id="install-later" class="secondary-button">Not now</button>
       </div>
     </section>
 
-    <h2 class="section-title">Play any time</h2>
-    <div id="puzzle-list" class="puzzle-list"></div>
     <p class="home-foot"><button type="button" id="help-btn" class="link-button">How to play</button></p>
   </main>
 
@@ -93,6 +93,24 @@
       <button type="button" id="new-btn" class="control">✨ New</button>
     </div>
   </main>
+
+  <!-- ==================== Choose a level (a panel from the bottom on phones) ==================== -->
+  <div id="level-overlay" class="overlay sheet" hidden>
+    <div class="overlay-backdrop" data-close></div>
+    <div class="overlay-card sheet-card" role="dialog" aria-modal="true" aria-labelledby="level-title">
+      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <div class="sheet-head">
+        <span id="level-emoji" class="sheet-emoji" aria-hidden="true"></span>
+        <div>
+          <h2 id="level-title"></h2>
+          <p id="level-tagline" class="sheet-tagline"></p>
+        </div>
+      </div>
+      <div id="level-choices" class="level-choices" role="group" aria-label="Level"></div>
+      <button type="button" id="level-play" class="play-big">Play</button>
+      <button type="button" id="level-rules" class="link-button sheet-rules">How to play</button>
+    </div>
+  </div>
 
   <!-- ==================== How to play ==================== -->
   <div id="help-overlay" class="overlay" hidden>
