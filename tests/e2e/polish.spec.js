@@ -658,3 +658,22 @@ for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["mines
     }
   }
 });
+
+test("Zip: reaching the last number with squares left marks the empty squares and says so", async ({ page }) => {
+  const numbers = { 16: 1, 5: 2, 24: 3, 13: 4, 18: 5, 7: 6, 9: 7, 4: 8 };
+  const solution = [16, 11, 6, 1, 0, 5, 10, 15, 20, 21, 22, 23, 24, 19, 14, 13, 18, 17, 12, 7, 2, 3, 8, 9, 4];
+  const path = [16, 11, 6, 5, 10, 15, 20, 21, 22, 23, 24, 19, 14, 13, 18, 17, 12, 7, 8, 9];
+  const current = { puzzleId: "zip", level: "easy", seed: "x", state: { size: 5, numbers, solution, path, history: [] }, moves: 5, elapsed: 1000, hinted: false, daily: null, finished: false };
+  await h.openApp(page, { storage: { current } });
+  await page.locator("#continue-btn").click();
+  await expect(page.locator("#board .zipc.is-missed")).toHaveCount(0);
+  await h.tapCell(page, 4); // onto 8
+  await expect(page.locator("#board .zipc.is-missed")).toHaveCount(4);
+  await expect(page.locator("#toast")).toContainText("4 are still empty");
+  await page.locator("#hint-btn").click();
+  await expect(page.locator("#toast")).toContainText("missed 4 squares");
+  await expect(page.locator("#board .zipc.is-hint")).toHaveAttribute("data-index", "6");
+  // Backing up clears the marks.
+  await h.tapCell(page, 6);
+  await expect(page.locator("#board .zipc.is-missed")).toHaveCount(0);
+});

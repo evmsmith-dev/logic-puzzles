@@ -720,6 +720,15 @@ const zip = {
   canUndo: (state) => state.history.length > 0,
   isWon: (state) => state.path.length === state.size * state.size && state.numbers[state.path[state.path.length - 1]] === zipLast(state),
   winText: () => "Every square, in order!",
+  /** A message after a move: reaching the last number with squares left over isn't a win. */
+  notice(before, after) {
+    const missed = after.size * after.size - after.path.length;
+    const end = after.path[after.path.length - 1];
+    if (missed && after.numbers[end] === zipLast(after) && end !== before.path[before.path.length - 1]) {
+      return `Almost! The line must go through every square — ${missed} ${missed === 1 ? "is" : "are"} still empty (marked).`;
+    }
+    return null;
+  },
   hint: (state) => {
     const next = nextZipHint(state);
     return next ? next.cells[0] : null;
