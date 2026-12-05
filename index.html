@@ -112,11 +112,22 @@
     </div>
   </div>
 
-  <!-- ==================== How to play ==================== -->
-  <div id="help-overlay" class="overlay" hidden>
+  <!-- ==================== How to play: every game ==================== -->
+  <div id="guide-overlay" class="overlay" hidden>
     <div class="overlay-backdrop" data-close></div>
-    <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="guide-title">
       <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <h2 id="guide-title">How to play</h2>
+      <div id="guide-body" class="help-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== How to play: one game ==================== -->
+  <div id="help-overlay" class="overlay" hidden>
+    <div class="overlay-backdrop" data-close-all></div>
+    <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <button type="button" class="overlay-close" data-close-all aria-label="Close">✕</button>
+      <button type="button" id="help-back" class="help-back" data-close hidden>‹ All games</button>
       <h2 id="help-title">How to play</h2>
       <div id="help-body" class="help-body"></div>
     </div>
