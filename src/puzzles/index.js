@@ -476,7 +476,13 @@ const nonogram = {
   grid(state) {
     const longest = (list) => Math.max(1, ...list.map((clue) => clue.length));
     // Fractions of a square: a single-number clue doesn't need a whole square's room.
-    const clueW = Math.round((longest(state.clues.rows) * 0.72 + 0.3) * 10) / 10;
+    // Row clues sit side by side, so their room is measured from the digits and gaps they need
+    // (a wide digit like 3 is about 0.26 of a square, a gap 0.22, plus a little padding) — no more.
+    const rowWidth = (clue) => {
+      const numbers = clue.length ? clue : [0];
+      return numbers.join("").length * 0.26 + (numbers.length - 1) * 0.22 + 0.12;
+    };
+    const clueW = Math.round(Math.max(0.4, ...state.clues.rows.map(rowWidth)) * 10) / 10;
     const clueH = Math.round((longest(state.clues.cols) * 0.6 + 0.25) * 10) / 10;
     return [state.size + clueW, state.size + clueH];
   },
