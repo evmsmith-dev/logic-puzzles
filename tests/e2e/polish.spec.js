@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { createQueens } from "../../src/puzzles/queens.js";
 import { createNonogram } from "../../src/puzzles/nonogram.js";
+import { createCode } from "../../src/puzzles/codebreaker.js";
+import { createZip } from "../../src/puzzles/zip.js";
+import { dailyRotation, firstDailyRotation } from "../../src/puzzles/index.js";
 import { solve as solveLights } from "../../src/puzzles/lights-out.js";
 import * as h from "./helpers.js";
 
@@ -266,7 +269,7 @@ test("the daily share includes a link to the game", async ({ page }) => {
     navigator.share = async ({ text }) => { window.shared = text; };
   });
   const done = { time: 60_000, moves: 10 };
-  const daily = { [h.TODAY]: { "sliding-tiles": done, minesweeper: done, queens: done, nonogram: done } };
+  const daily = { [h.TODAY]: { zip: done, "lights-out": done, "sliding-tiles": done, minesweeper: done } };
   await h.openApp(page, { storage: { daily } });
   await page.locator("#daily-share-btn").click();
   const text = await page.evaluate(() => window.shared);
@@ -532,4 +535,126 @@ test("held sideways, the controls sit beside the board and a tall Minesweeper bo
   // Turned back upright, it's 9 wide again.
   await page.setViewportSize({ width: 412, height: 915 });
   await expect(page.locator("#board")).not.toHaveAttribute("data-turned", "true");
+});
+
+// ---------- Code Breaker and Zip ----------
+
+test("Code Breaker: tap colors, check, see the answer pegs, and crack the code", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "codebreaker", "easy");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const code = createCode("easy", seed);
+  const palette = 8 * 4;
+  const check = palette + 6;
+  await expect(page.locator("#game-moves")).toHaveText("1/8");
+  // A first guess with the code backwards: every color right, so 4 ○ (or some ● where it matches).
+  for (const color of [...code].reverse()) await h.tapCell(page, palette + color);
+  await h.tapCell(page, check);
+  const exact = code.filter((c, i) => c === [...code].reverse()[i]).length;
+  await expect(page.locator("#board .code-answer").first().locator("i.exact")).toHaveCount(exact);
+  await expect(page.locator("#board .code-answer").first().locator("i.near")).toHaveCount(4 - exact);
+  await expect(page.locator("#game-moves")).toHaveText("2/8");
+  for (const color of code) await h.tapCell(page, palette + color);
+  await h.tapCell(page, check);
+  await h.expectSolved(page, "Code Breaker solved!");
+  await expect(page.locator("#result-text")).toContainText("Cracked in 2 guesses");
+});
+
+for (const theme of ["light", "dark"]) test(`Code Breaker (${theme}): a hint previews pegs with an outline that shows on every color`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await h.openApp(page, { storage: { theme } });
+  await h.play(page, "codebreaker", "medium");
+  await page.locator("#hint-btn").click();
+  // The hint's words sit in the empty rows under the guess, where they cover nothing.
+  await expect(page.locator("#board .code-hint-text.is-visible")).toContainText("guess");
+  await expect(page.locator("#toast")).not.toHaveClass(/is-visible/);
+  const pegs = page.locator("#board .peg-slot.is-hint");
+  await expect(pegs).toHaveCount(4);
+  for (const look of await pegs.evaluateAll((list) => list.map((el) => ({ ghost: el.classList.contains("is-ghost"), outline: getComputedStyle(el).outlineColor, background: getComputedStyle(el).backgroundColor, symbol: el.textContent })))) {
+    expect(look.ghost).toBe(true);
+    expect(look.outline).toBe("rgb(255, 109, 0)");
+    expect(look.outline).not.toBe(look.background);
+    expect(look.symbol.length).toBeGreaterThan(0); // the color's symbol shows too
+  }
+});
+
+test("Zip: drag the line through every square in order to solve it; tapping the line backs up", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "zip", "easy");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { solution, numbers } = createZip("easy", seed);
+  await expect(page.locator("#board .zipc.has-num")).toHaveCount(Object.keys(numbers).length);
+  await expect(page.locator("#game-moves")).toHaveText("1/25");
+  const center = async (i) => {
+    const box = await page.locator(`#board [data-index="${i}"]`).boundingBox();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  // Draw the first ten squares, then tap back on the fifth.
+  await page.mouse.move(...(await center(solution[0])));
+  await page.mouse.down();
+  for (const cell of solution.slice(1, 10)) await page.mouse.move(...(await center(cell)), { steps: 3 });
+  await page.mouse.up();
+  await expect(page.locator("#game-moves")).toHaveText("10/25");
+  await h.tapCell(page, solution[4]);
+  await expect(page.locator("#game-moves")).toHaveText("5/25");
+  await page.mouse.move(...(await center(solution[4])));
+  await page.mouse.down();
+  for (const cell of solution.slice(5)) await page.mouse.move(...(await center(cell)), { steps: 3 });
+  await page.mouse.up();
+  await h.expectSolved(page, "Zip solved!");
+});
+
+for (const theme of ["light", "dark"]) test(`Zip (${theme}): a hint shows the next square clearly, and a wrong turn says where to back up to`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await h.openApp(page, { storage: { theme } });
+  await h.play(page, "zip", "medium");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { solution, size, numbers } = createZip("medium", seed);
+  await page.locator("#hint-btn").click();
+  await expect(page.locator("#toast")).toContainText("Go to the glowing square next.");
+  const hinted = page.locator("#board .zipc.is-hint");
+  await expect(hinted).toHaveAttribute("data-index", String(solution[1]));
+  const look = await hinted.evaluate((el) => ({ outline: getComputedStyle(el).outlineColor, width: getComputedStyle(el).outlineWidth, dot: getComputedStyle(el, "::after").content }));
+  expect(look.outline).toBe("rgb(255, 109, 0)");
+  expect(look.width).toBe("3px");
+  expect(look.dot).not.toBe("none");
+  // Take a wrong first step, if there is one, and the hint says to back up.
+  const start = solution[0];
+  const wrong = [start - size, start + size, start - 1, start + 1].find((c) => c >= 0 && c < size * size && c !== solution[1] && Math.abs((c % size) - (start % size)) <= 1 && numbers[c] === undefined);
+  if (wrong !== undefined) {
+    await h.tapCell(page, wrong);
+    await page.locator("#hint-btn").click();
+    await expect(page.locator("#toast")).toContainText("wrong way");
+    await expect(page.locator("#board .zipc.is-hint")).toHaveAttribute("data-index", String(start));
+  }
+});
+
+test("the daily set is today's four of seven, and days from the first rotation still count for the streak", async ({ page }) => {
+  const done = { time: 1 };
+  const setOn = (rotation, day) => Object.fromEntries(rotation(day).map((p) => [p.id, done]));
+  const daily = { "2026-11-01": setOn(firstDailyRotation, "2026-11-01"), "2026-11-02": setOn(firstDailyRotation, "2026-11-02") };
+  await h.openApp(page, { storage: { daily, firstSeen: { queens: "2026-10-01", nonogram: "2026-10-20" } } });
+  await expect(page.locator("#daily-streak")).toHaveText("🔥 2-day streak");
+  const today = dailyRotation(h.TODAY).map((p) => p.id);
+  await expect(page.locator(".daily-item")).toHaveCount(4);
+  for (const id of today) await expect(page.locator(`[data-daily="${id}"]`)).toHaveCount(1);
+});
+
+for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["minesweeper", "queens", "zip"]) test(`held sideways (${width}×${height}), ${id} hint messages never cover the buttons, the timer or a glowing square`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  {
+    await h.openApp(page);
+    await h.play(page, id, "hard");
+    for (let k = 0; k < 3; k++) {
+      await page.locator("#hint-btn").click();
+      await page.clock.runFor(400);
+      const covers = await page.evaluate(() => {
+        const t = document.getElementById("toast").getBoundingClientRect();
+        return [...document.querySelectorAll("#game .control:not([hidden]), #game .status-item, #board .is-hint")]
+          .some((el) => { const r = el.getBoundingClientRect(); return r.bottom > t.top + 1 && r.top < t.bottom - 1 && r.right > t.left && r.left < t.right; });
+      });
+      expect(covers, `${id}: message covers something`).toBe(false);
+      await page.locator("#board .cell.is-hint").first().click();
+    }
+  }
 });

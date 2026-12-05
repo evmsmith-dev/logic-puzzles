@@ -1,5 +1,6 @@
 // Hand-drawn pictures for Nonogram, by board size. "#" is filled, "." empty. Every picture
-// is checked by the tests to have exactly one answer that line logic alone can find.
+// is checked by the tests to have exactly one answer that line logic alone can find. No list may
+// be a multiple of 7 long (the daily set repeats every 7 days; see createNonogram).
 
 export const PICTURES = {
   5: [
@@ -17,6 +18,7 @@ export const PICTURES = {
     { name: "a music note", emoji: "🎵", rows: ["..##.", "..#.#", "..#..", "###..", "###.."] },
     { name: "a diamond", emoji: "💎", rows: ["..#..", ".###.", "#####", ".###.", "..#.."] },
     { name: "an umbrella", emoji: "☂️", rows: [".###.", "#####", "..#..", "..#..", ".##.."] },
+    { name: "a sun", emoji: "☀️", rows: ["#.#.#", ".###.", "#####", ".###.", "#.#.#"] },
   ],
   8: [
     { name: "a heart", emoji: "❤️", rows: [".##..##.", "########", "########", "########", ".######.", "..####..", "...##...", "........"] },

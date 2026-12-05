@@ -323,6 +323,66 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 .clue.is-hint { background: var(--accent); color: #1f2350; opacity: 1; box-shadow: 0 0 0 2px #1f2350; }
 
+/* Code Breaker: guess rows with answer pegs on the right, then the colors, then Check. */
+.board-codebreaker {
+  grid-template-columns: repeat(var(--g), var(--cell));
+  grid-template-rows: repeat(var(--guess-rows), var(--cell)) calc(var(--cell) * 0.4) repeat(var(--palette-rows), var(--cell)) var(--cell);
+}
+.peg-slot, .peg-pick { border-radius: 50%; font-size: calc(var(--cell) * 0.42); font-weight: 900; line-height: 1; }
+.peg-slot.is-later { background: transparent; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--muted) 25%, transparent); transform: scale(0.7); }
+.peg-slot.is-empty { background: var(--card); box-shadow: inset 0 0 0 2px var(--muted); transform: scale(0.85); }
+.peg-slot.is-current { outline: 2px dashed color-mix(in srgb, var(--muted) 60%, transparent); outline-offset: 2px; }
+.peg-slot.is-ghost { opacity: 0.55; transform: scale(0.85); }
+.peg-pick.is-used { opacity: 0.3; }
+.pc0 { background: #e53935; color: #fff; } .pc1 { background: #fb8c00; color: #fff; }
+.pc2 { background: #fdd835; color: #3e2f00; } .pc3 { background: #43a047; color: #fff; }
+.pc4 { background: #1e88e5; color: #fff; } .pc5 { background: #8e24aa; color: #fff; }
+.pc6 { background: #f48fb1; color: #5a1030; } .pc7 { background: #8d6e63; color: #fff; }
+.code-check { border-radius: 14px; font-weight: 800; font-size: max(15px, calc(var(--cell) * 0.36)); background: var(--card); color: var(--muted); }
+.code-check.is-ready { background: var(--accent); color: #1f2350; }
+.code-answer { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 3px; padding: 4px; }
+.code-answer i { width: calc(var(--cell) * 0.22); height: calc(var(--cell) * 0.22); border-radius: 50%; }
+.code-answer i.exact { background: var(--text); }
+.code-answer i.near { box-shadow: inset 0 0 0 2px var(--text); }
+.code-answer .nothing { color: var(--muted); font-weight: 800; }
+.code-hint-text { display: none; align-items: flex-start; justify-content: center; padding: 6px 4px; z-index: 2; }
+.code-hint-text.is-visible { display: flex; }
+.code-hint-text p {
+  margin: 0; background: #1f2350; color: #fff; border-radius: 16px; padding: 10px 14px;
+  font-weight: 600; line-height: 1.35; text-align: center; box-shadow: var(--shadow);
+  font-size: max(14px, calc(var(--cell) * 0.26));
+}
+/* Hinted pegs and colors: a steady orange ring that shows on every color, in both themes. */
+.board-codebreaker .cell.is-hint { outline: 3px solid #ff6d00; outline-offset: 2px; animation: none; z-index: 1; }
+.board-codebreaker .peg-slot.is-ghost.is-hint { opacity: 0.8; animation: hint-ring 1s ease-in-out infinite; }
+
+/* Zip: the line is drawn under see-through squares; numbers sit in dark circles on top. */
+.board-zip { position: relative; background: var(--card); border-radius: 12px; overflow: hidden; touch-action: none; }
+.zipc {
+  position: relative; z-index: 1; isolation: isolate; border-radius: 0; background: transparent;
+  border: 1px solid color-mix(in srgb, var(--muted) 22%, transparent);
+  font-weight: 900; font-size: calc(var(--cell) * 0.4); color: #fff;
+}
+.zipc.has-num::before {
+  content: ""; position: absolute; inset: 16%; border-radius: 50%; background: #1f2350; z-index: -1;
+  box-shadow: 0 0 0 2px var(--card);
+}
+:root[data-theme="dark"] .zipc.has-num::before { background: #e8eaff; }
+:root[data-theme="dark"] .zipc.has-num { color: #1f2350; }
+.board-zip { grid-template-rows: repeat(var(--cols), var(--cell)); } /* explicit rows, so the line can span them */
+.zip-line { z-index: 0; pointer-events: none; }
+.zip-line svg { width: 100%; height: 100%; display: block; }
+.zip-line polyline { fill: none; stroke: var(--primary); stroke-width: 0.42; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+.zip-line circle { fill: var(--primary); }
+/* Hints: steady orange outline; the next square also shows a pulsing dot. */
+.board-zip .zipc.is-hint { outline: 3px solid #ff6d00; outline-offset: -3px; animation: none; z-index: 2; }
+.zipc.hint-next::after {
+  content: ""; position: absolute; inset: 34%; border-radius: 50%; background: #ff6d00;
+  animation: hint-ring 1s ease-in-out infinite;
+}
+/* On a numbered square, a ring around the number instead, so the number stays readable. */
+.zipc.hint-next.has-num::after { inset: 8%; background: transparent; border: 3px solid #ff6d00; }
+
 /* A hint glows until the next move. */
 .cell.is-hint { outline: 4px solid var(--accent); outline-offset: -4px; animation: hint-pulse 1s ease-in-out infinite; }
 @keyframes hint-pulse { 50% { outline-color: transparent; } }
@@ -466,7 +526,10 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .toast {
     left: calc(max(0px, (100vw - 1200px) / 2) + max(16px, env(safe-area-inset-left)) + var(--side) / 2);
     max-width: calc(var(--side) - 8px);
+    /* Under the timer, above the buttons (main.js sets the exact top). */
+    top: 50%; bottom: auto; transform: translate(-50%, 10px);
   }
+  .toast.is-visible { transform: translate(-50%, 0); }
 }
 /* Short landscape phones: tighter header and smaller buttons, so everything fits. */
 @media (orientation: landscape) and (min-aspect-ratio: 5/4) and (max-height: 500px) {
@@ -475,6 +538,8 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #game .icon-button { width: 40px; height: 40px; }
   #game .status-item { padding: 2px 10px; font-size: 0.95rem; }
   #game .control { min-height: 40px; padding: 4px; font-size: 0.95rem; }
+  #game .game-level { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .toast { font-size: 0.82rem; line-height: 1.25; padding: 8px 10px; }
 }
 /* Tall narrow phones: a little less side padding gives the board more width. */
 @media (orientation: portrait) and (max-width: 520px) {

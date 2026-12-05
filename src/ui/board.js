@@ -96,7 +96,56 @@ function nonoCell(state, i, { hinted }) {
   };
 }
 
-const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell };
+const PEG_NAMES = ["red", "orange", "yellow", "green", "blue", "purple", "pink", "brown"];
+const PEG_SYMBOLS = ["♥", "▲", "★", "♣", "●", "◆", "✿", "■"];
+
+function codeCell(state, i, { hinted }) {
+  const { pegs, colors, maxGuesses, guesses, current, repeats } = state;
+  const slots = maxGuesses * pegs;
+  if (i < slots) {
+    const row = Math.floor(i / pegs);
+    const spot = i % pegs;
+    const where = `guess ${row + 1}, spot ${spot + 1}`;
+    if (row < guesses.length) {
+      const color = guesses[row].guess[spot];
+      return { className: `cell peg-slot pc${color}`, label: `${PEG_NAMES[color]}, ${where}`, text: PEG_SYMBOLS[color] };
+    }
+    if (row === guesses.length && guesses.at(-1)?.exact !== pegs) {
+      const color = current[spot];
+      if (color !== null) return { className: `cell peg-slot is-current pc${color}`, label: `${PEG_NAMES[color]}, ${where} (tap to take out)`, text: PEG_SYMBOLS[color] };
+      // A hint can preview the color that should go here.
+      const preview = hinted.has(i) ? puzzleById("codebreaker").hintPreview(state, spot) : null;
+      if (preview !== null && preview !== undefined) {
+        return { className: `cell peg-slot is-current is-ghost pc${preview}`, label: `Empty, ${where}; the hint suggests ${PEG_NAMES[preview]}`, text: PEG_SYMBOLS[preview] };
+      }
+      return { className: "cell peg-slot is-current is-empty", label: `Empty, ${where}`, text: "" };
+    }
+    return { className: "cell peg-slot is-later", label: where, text: "" };
+  }
+  if (i < slots + colors) {
+    const color = i - slots;
+    const used = !repeats && current.includes(color);
+    return { className: `cell peg-pick pc${color}${used ? " is-used" : ""}`, label: `${PEG_NAMES[color]}${used ? " (already in your guess)" : ""}`, text: PEG_SYMBOLS[color] };
+  }
+  const ready = !current.includes(null);
+  return { className: `cell code-check${ready ? " is-ready" : ""}`, label: ready ? "Check this guess" : "Check (fill every spot first)", text: "Check ✓" };
+}
+
+function zipCell(state, i, { hinted }) {
+  const { size, numbers, path, solution } = state;
+  const at = path.indexOf(i);
+  const number = numbers[i];
+  const head = at === path.length - 1;
+  // A hint on a square the line hasn't reached previews it with a dot; one on the line marks where to back up to.
+  const preview = hinted.has(i) && at === -1 ? " hint-next" : "";
+  return {
+    className: `cell zipc${at !== -1 ? " is-on" : ""}${head ? " is-head" : ""}${number !== undefined ? " has-num" : ""}${preview}`,
+    label: `${number !== undefined ? `Number ${number}` : "Square"}${at !== -1 ? ", on the line" : ""}${head ? " (end)" : ""}, row ${Math.floor(i / size) + 1}, column ${(i % size) + 1}`,
+    text: number !== undefined ? String(number) : "",
+  };
+}
+
+const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell, codebreaker: codeCell, zip: zipCell };
 
 const cellsOf = (boardEl) => boardEl.querySelectorAll(":scope > [data-index]");
 
@@ -157,8 +206,11 @@ export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = 
     button.disabled = finished;
   }
   const decorations = boardEl.querySelectorAll(":scope > [role=note]");
-  extras.forEach(({ className, html, label }, i) => {
+  extras.forEach(({ className, html, label, row, col }, i) => {
     const el = decorations[i];
+    // Some decorations move (Code Breaker's hint text sits under the current guess).
+    if (el.style.gridRow !== String(row)) el.style.gridRow = row;
+    if (el.style.gridColumn !== String(col)) el.style.gridColumn = col;
     if (el.className !== className) el.className = className;
     if (el.innerHTML !== html) el.innerHTML = html;
     if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
