@@ -866,7 +866,7 @@ function init() {
   });
   addEventListener("pagehide", () => saveGame());
   addEventListener("resize", () => {
-    if (app.game) fitBoard(byId("board-area"), byId("board"), app.game.puzzleId, app.game.state);
+    if (app.game) drawBoard(); // a turned phone can change the board's layout, not just its size
   });
 
   renderHome();

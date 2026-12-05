@@ -737,3 +737,49 @@ test("Zip: reaching the last number with squares left marks the empty squares an
   await h.tapCell(page, 6);
   await expect(page.locator("#board .zipc.is-missed")).toHaveCount(0);
 });
+
+for (const [width, height] of [[667, 375], [568, 320], [844, 390]]) for (const level of ["easy", "hard"]) test(`Code Breaker ${level} held sideways (${width}×${height}) fits: colors and Check sit beside the guesses, no scrolling`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await h.openApp(page);
+  await h.play(page, "codebreaker", level);
+  await expect(page.locator("#board")).toHaveAttribute("data-wide", "true");
+  const fit = await page.evaluate(() => {
+    const area = document.getElementById("board-area");
+    const inView = [...document.querySelectorAll("#board .peg-pick, #board .code-check")].every((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1;
+    });
+    const guesses = document.querySelector("#board .peg-slot").getBoundingClientRect();
+    const colors = document.querySelector("#board .peg-pick").getBoundingClientRect();
+    return { scrolls: area.classList.contains("is-scrolling"), inView, beside: colors.left > guesses.right, cell: parseFloat(getComputedStyle(document.getElementById("board")).getPropertyValue("--cell")) };
+  });
+  expect(fit.scrolls).toBe(false);
+  expect(fit.inView).toBe(true);
+  expect(fit.beside).toBe(true);
+  expect(fit.cell).toBeGreaterThanOrEqual(24);
+  // Turning back upright puts the colors under the guesses again.
+  await page.setViewportSize({ width: height, height: width });
+  await expect(page.locator("#board")).not.toHaveAttribute("data-wide", "true");
+});
+
+test("Code Breaker: a hint's words never block taps on the colors", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await h.openApp(page);
+  await h.play(page, "codebreaker", "easy");
+  const pegs = 4;
+  const palette = 8 * pegs;
+  // Make guesses until the hint has to share the board with only a few empty rows.
+  for (let g = 0; g < 5; g++) {
+    for (let c = 0; c < pegs; c++) await h.tapCell(page, palette + ((g + c) % 6));
+    await h.tapCell(page, palette + 6);
+    if (await page.locator("#result-overlay").isVisible()) return; // cracked by luck
+  }
+  await page.locator("#hint-btn").click();
+  await page.clock.runFor(400);
+  const blocked = await page.evaluate((palette) => [...document.querySelectorAll("#board .peg-pick")].filter((el) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !el.contains(hit);
+  }).length, palette);
+  expect(blocked).toBe(0);
+});

@@ -604,17 +604,24 @@ const codeBreaker = {
   },
   counter: (state) => ["Guess", `${Math.min(state.guesses.length + (codeWon(state) ? 0 : 1), state.maxGuesses)}/${state.maxGuesses}`],
   showMoves: false,
-  grid(state) {
+  // Held sideways ("wide"), the colors and Check sit in two columns beside the guesses.
+  grid(state, { wide = false } = {}) {
     const cols = state.pegs + 1;
+    if (wide) return [cols + 2.4, state.maxGuesses];
     return [cols, state.maxGuesses + 0.4 + Math.ceil(state.colors / cols) + 1];
   },
   cellCount: (state) => state.maxGuesses * state.pegs + state.colors + 1,
   boardVars: (state) => ({ "--g": state.pegs + 1, "--guess-rows": state.maxGuesses, "--palette-rows": Math.ceil(state.colors / (state.pegs + 1)) }),
-  place(state, index) {
+  place(state, index, { wide = false } = {}) {
     const { pegs, colors, maxGuesses } = state;
     const cols = pegs + 1;
     const slots = maxGuesses * pegs;
     if (index < slots) return { row: Math.floor(index / pegs) + 1, col: (index % pegs) + 1 };
+    if (wide) {
+      // Column cols + 1 is a thin spacer; the colors fill the two columns after it, then Check.
+      if (index < slots + colors) return { row: Math.floor((index - slots) / 2) + 1, col: cols + 2 + ((index - slots) % 2) };
+      return { row: Math.ceil(colors / 2) + 1, col: cols + 2, span: 2 };
+    }
     if (index < slots + colors) {
       const c = index - slots;
       return { row: maxGuesses + 2 + Math.floor(c / cols), col: (c % cols) + 1 };
@@ -622,14 +629,15 @@ const codeBreaker = {
     return { row: maxGuesses + 2 + Math.ceil(colors / cols), col: 1, span: cols };
   },
   /** The hint's words go in the empty rows under the current guess, where they cover nothing. */
-  hintInBoard: (state) => state.guesses.length + 1 < state.maxGuesses,
+  // Only when at least three empty rows are free, so the words fit without spilling onto the colors.
+  hintInBoard: (state) => state.maxGuesses - state.guesses.length - 1 >= 3,
   /** The answer pegs beside each guess, and the place for a hint's words. */
   extras(state, { hint = null } = {}) {
     const below = state.guesses.length + 2;
     const showHint = hint !== null && codeBreaker.hintInBoard(state) && !codeWon(state);
     const hintBox = {
       row: `${Math.min(below, state.maxGuesses)} / ${state.maxGuesses + 1}`,
-      col: "1 / -1",
+      col: `1 / span ${state.pegs + 1}`,
       className: `code-hint-text${showHint ? " is-visible" : ""}`,
       html: showHint ? `<p>💡 ${codeHint(state).text}</p>` : "",
       label: showHint ? codeHint(state).text : "",
@@ -648,7 +656,7 @@ const codeBreaker = {
       };
     }), hintBox];
   },
-  look: { gap: 6 },
+  look: { gap: 6, wide: true },
 };
 
 // ---------- Zip ----------

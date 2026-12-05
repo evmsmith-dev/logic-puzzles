@@ -680,6 +680,80 @@ function followCodeHints(state) {
   return state;
 }
 
+/** Does exactly one thing per hint, the way a player would: tap the glowing peg, color or Check. */
+function followCodeHintsLiterally(state) {
+  const { pegs, maxGuesses } = state;
+  const palette = maxGuesses * pegs;
+  const check = palette + state.colors;
+  for (let taps = 0; taps < 300; taps++) {
+    if (codeBreaker.isWon(state) || codeBreaker.isLost(state)) return state;
+    const row = state.guesses.length * pegs;
+    const hint = [codeBreaker.hint(state)].flat();
+    const text = codeBreaker.hintText(state);
+    let tap;
+    if (/can't be|take out/.test(text)) tap = hint[0]; // the glowing peg comes out
+    else if (!state.current.includes(null)) tap = check;
+    else {
+      // Tapping a color fills the first empty spot, so the hint must say what goes there.
+      const spot = state.current.indexOf(null);
+      const color = codeBreaker.hintPreview(state, spot);
+      assert.ok(color !== null && color !== undefined, `the hint shows a color for spot ${spot + 1}: "${text}"`);
+      if (/prove spot/.test(text)) assert.ok(hint.includes(palette + color), "the proven color glows");
+      tap = palette + color;
+    }
+    const next = codeBreaker.tap(state, tap);
+    assert.equal(next.moved, 1, `the hinted tap does something: "${text}"`);
+    state = next.state;
+  }
+  assert.fail("following the hints went round in circles");
+}
+
+test("Code Breaker: every hint can be followed one tap at a time, and doing so cracks the code", () => {
+  for (const [level, games] of [["easy", 150], ["medium", 40], ["hard", 8]]) {
+    for (let i = 0; i < games; i++) {
+      const end = followCodeHintsLiterally(codeBreaker.create(level, `f${i}`));
+      assert.ok(codeBreaker.isWon(end), `${level} f${i}`);
+    }
+  }
+});
+
+test("Code Breaker: a suggested guess keeps the pegs already placed, and pegs that can't go together are pointed out", () => {
+  const state = { ...codeBreaker.create("medium", "keep"), code: [0, 0, 2, 3] };
+  const after = (taps) => taps.reduce((s, i) => codeBreaker.tap(s, i).state, state);
+  const palette = state.maxGuesses * state.pegs;
+  const check = palette + state.colors;
+  // Guess 1: red red blue blue → the answer rules things out.
+  let s = after([palette, palette, palette + 1, palette + 1, check]);
+  // Put orange in spot 1 if that's possible, and see that the suggestion keeps it.
+  s = codeBreaker.tap(s, palette + 0).state;
+  const shown = [0, 1, 2, 3].map((spot) => s.current[spot] ?? codeBreaker.hintPreview(s, spot));
+  assert.ok(possibleCodes(s, s.guesses).some((code) => code.join() === shown.join()), `${shown} fits the clues`);
+  // A full row that fits says it could be right; one that can't be the code says what to take out.
+  const fits = possibleCodes(s, s.guesses)[0];
+  let full = { ...s, current: fits };
+  assert.match(codeBreaker.hintText(full), /could be right/);
+  full = { ...s, current: [2, 2, 2, 2] };
+  assert.match(codeBreaker.hintText(full), /can't be|take out/);
+  // Each peg could be right on its own, but not all together: blue blue in spots 1–2 after
+  // "red red blue blue" scored 2 right spots means red is in spots 1–2 or blue in spots 3–4.
+  const clash = { ...s, current: [1, 1, 0, 0] };
+  assert.equal(possibleCodes(s, s.guesses).some((code) => code.join() === "1,1,0,0"), false);
+  assert.match(codeBreaker.hintText(clash), /can't be|take out the glowing/);
+});
+
+test("Code Breaker: hints share one list of codes per level, however many moves are made", () => {
+  let state = codeBreaker.create("hard", "memory");
+  const palette = state.maxGuesses * state.pegs;
+  const t = Date.now();
+  for (let i = 0; i < 40; i++) {
+    state = codeBreaker.tap(state, palette + (i % state.colors)).state;
+    codeBreaker.hintText(state);
+    if (!state.current.includes(null)) state = codeBreaker.tap(state, palette + state.colors).state;
+    if (codeBreaker.isWon(state) || codeBreaker.isLost(state)) break;
+  }
+  assert.ok(Date.now() - t < 8000, "a fresh 32,768-code list per move would be far slower");
+});
+
 for (const level of LEVELS) {
   test(`Code Breaker ${level}: following the hints cracks the code within the guesses allowed`, () => {
     for (let i = 0; i < 12; i++) {
