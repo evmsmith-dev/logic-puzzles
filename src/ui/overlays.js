@@ -28,6 +28,11 @@ export function closeTop() {
   if (stack.length) history.back();
 }
 
+/** Closes every pop-up (staying on the current screen). */
+export function closeAll() {
+  if (stack.length) history.go(-stack.length);
+}
+
 /** Closes every pop-up and leaves the game, back to Home. */
 export function backToHome() {
   const steps = stack.length + (screen === "game" ? 1 : 0);
@@ -63,7 +68,10 @@ export function initOverlays() {
     }
   });
   document.addEventListener("click", (event) => {
-    if (event.target.closest("[data-close]") && stack.length) closeTop();
+    if (!stack.length) return;
+    // [data-close-all] closes the pop-ups under it too (✕ on rules opened from the list of games).
+    if (event.target.closest("[data-close-all]")) closeAll();
+    else if (event.target.closest("[data-close]")) closeTop();
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && stack.length) closeTop();

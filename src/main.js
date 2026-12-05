@@ -1,6 +1,6 @@
 // Logic Puzzles: Home, the game screen, pop-ups and saving. The puzzles themselves are in
 // src/puzzles (pure logic); this file wires them to the page.
-import { DAILY_COUNT, DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById } from "./puzzles/index.js";
+import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { dateKey, newSeed } from "./lib/random.js";
 import { KEYS, readJson, writeJson } from "./storage.js";
@@ -8,7 +8,7 @@ import { getSettings, onSettingsChange, setting, updateSettings } from "./lib/se
 import { audioSettingsChanged, play, setMood, unlockAudio } from "./ui/audio.js";
 import { animateMove, fitBoard, renderBoard } from "./ui/board.js";
 import { buzz, hapticsAvailable } from "./ui/haptics.js";
-import { anyOpen, backToHome, closeTop, enterGame, initOverlays, openOverlay } from "./ui/overlays.js";
+import { anyOpen, backToHome, closeTop, enterGame, initOverlays, isOpen, openOverlay } from "./ui/overlays.js";
 import { initInstall } from "./ui/install.js";
 import { registerServiceWorker } from "./ui/update.js";
 
@@ -528,31 +528,52 @@ function askConfirm({ title, text, ok }) {
   });
 }
 
-/** "A, B and C" */
-function listNames(puzzles) {
-  const names = puzzles.map((puzzle) => puzzle.name);
-  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("");
+/** One game's rules. From the list of games (`fromGuide`), "‹ All games" and Back return to it. */
+function showHelp(puzzleId, { onClose = null } = {}) {
+  const puzzle = puzzleById(puzzleId);
+  const fromGuide = isOpen("guide-overlay");
+  byId("help-title").textContent = `How to play ${puzzle.name}`;
+  byId("help-back").hidden = !fromGuide;
+  byId("help-body").innerHTML = `
+    <section class="help-section">
+      <ul>${puzzle.rules.map((rule) => `<li>${rule}</li>`).join("")}</ul>
+    </section>`;
+  byId("help-body").scrollTop = 0;
+  // The list stays open underneath (for Back), but out of sight.
+  byId("guide-overlay").classList.toggle("is-covered", fromGuide);
+  openOverlay("help-overlay", {
+    focus: fromGuide ? "#help-back" : undefined,
+    onClose: () => {
+      byId("guide-overlay").classList.remove("is-covered");
+      if (fromGuide) byId("guide-body").querySelector(`[data-rules="${puzzleId}"]`)?.focus({ preventScroll: true });
+      onClose?.();
+    },
+  });
 }
 
-function showHelp(puzzleId = null, { onClose = null } = {}) {
-  const list = puzzleId ? [puzzleById(puzzleId)] : PUZZLES;
-  byId("help-title").textContent = puzzleId ? `How to play ${list[0].name}` : "How to play";
-  byId("help-body").innerHTML = list.map((puzzle) => `
-    <section class="help-section">
-      ${puzzleId ? "" : `<h3>${puzzle.emoji} ${puzzle.name}</h3>`}
-      <ul>${puzzle.rules.map((rule) => `<li>${rule}</li>`).join("")}</ul>
-    </section>`).join("") + (puzzleId ? "" : `
-    <section class="help-section">
-      <h3>📅 Daily puzzles</h3>
+/** How to play, for every game: the daily rules, then one row per game that opens its rules. */
+function showGuide() {
+  byId("guide-body").innerHTML = `
+    <section class="help-section help-daily">
+      <h3>📅 Daily puzzles &amp; streaks</h3>
       <ul>
-        <li>Every day there are ${inWords(dailyToday().length)} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles, the same for everyone. ${listNames(DAILY_PUZZLES)} take turns, so each one comes up ${inWords(DAILY_COUNT)} days in every ${inWords(DAILY_PUZZLES.length)}.</li>
-        <li>Finish all of them to keep your streak going. New puzzles arrive at midnight.</li>
-        <li>🧊 Every ${FREEZE_EVERY} days in a row earns a freeze (you can hold ${MAX_FREEZES}). If you miss a day, a freeze saves your streak.</li>
-        <li>💡 Hints are there if you're stuck, but a puzzle solved with a hint doesn't set a best time.</li>
+        <li>${cap(inWords(dailyToday().length))} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles a day, the same for everyone. Finish them all to keep your streak.</li>
+        <li>🧊 ${FREEZE_EVERY} days in a row earns a freeze (hold up to ${MAX_FREEZES}). It saves your streak if you miss a day.</li>
+        <li>💡 A puzzle solved with a hint doesn't set a best time.</li>
       </ul>
-    </section>`);
-  openOverlay("help-overlay", onClose ? { onClose } : undefined);
+    </section>
+    <h3 class="guide-heading">The games</h3>
+    <ul class="guide-list">${PUZZLES.map((puzzle) => `
+      <li><button type="button" class="guide-row" data-rules="${puzzle.id}" aria-label="${puzzle.name} rules">
+        <span class="guide-emoji" aria-hidden="true">${puzzle.emoji}</span>
+        <span class="guide-text"><strong>${puzzle.name}</strong><span>${puzzle.tagline}</span></span>
+        <span class="guide-chevron" aria-hidden="true">›</span>
+      </button></li>`).join("")}
+    </ul>`;
+  openOverlay("guide-overlay");
 }
+
+const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 // Setting switches: element id → setting name.
 const SWITCHES = {
@@ -823,7 +844,11 @@ function init() {
     if (saved && puzzleById(saved.puzzleId)) startGame(saved.puzzleId, saved.level, { daily: saved.daily, resume: saved });
   });
   byId("daily-share-btn").addEventListener("click", shareDaily);
-  byId("help-btn").addEventListener("click", () => showHelp());
+  byId("help-btn").addEventListener("click", () => showGuide());
+  byId("guide-body").addEventListener("click", (event) => {
+    const row = event.target.closest("[data-rules]");
+    if (row) showHelp(row.dataset.rules);
+  });
   byId("settings-btn").addEventListener("click", showSettings);
   document.querySelectorAll(".theme-btn").forEach((button) => button.addEventListener("click", () => {
     writeJson(KEYS.theme, button.dataset.themeValue);

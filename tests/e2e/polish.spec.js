@@ -783,3 +783,63 @@ test("Code Breaker: a hint's words never block taps on the colors", async ({ pag
   }).length, palette);
   expect(blocked).toBe(0);
 });
+
+// ---------- How to play ----------
+
+for (const [width, height, screens] of [[384, 832, 1.0], [360, 780, 1.15]]) test(`How to play for every game fits about one screen on a ${width}×${height} phone`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await h.openApp(page);
+  await page.locator("#help-btn").click();
+  await expect(page.locator("#guide-overlay")).toBeVisible();
+  await expect(page.locator("#guide-body .guide-row")).toHaveCount(8);
+  await expect(page.locator("#guide-body")).toContainText("streak");
+  await expect(page.locator("#guide-body .guide-list ul")).toHaveCount(0); // no rules until a game is picked
+  const [scroll, view] = await page.locator("#guide-body").evaluate((el) => [el.scrollHeight, el.clientHeight]);
+  expect(scroll / view).toBeLessThanOrEqual(screens + 0.01);
+});
+
+test("How to play: a game opens its rules; Back returns to the list, ✕ closes everything, and the ✕ stays in view", async ({ page }) => {
+  await page.setViewportSize({ width: 384, height: 832 });
+  await h.openApp(page);
+  await page.locator("#help-btn").click();
+  await page.locator('[data-rules="nonogram"]').click();
+  await expect(page.locator("#help-title")).toHaveText("How to play Nonogram");
+  await expect(page.locator("#help-back")).toBeVisible();
+  await expect(page.locator("#guide-overlay .overlay-card")).toBeHidden(); // the list is out of sight underneath
+  // Scrolling the long rules leaves the title and ✕ in place.
+  await page.locator("#help-body").evaluate((el) => (el.scrollTop = el.scrollHeight));
+  const close = await page.locator("#help-overlay .overlay-close").boundingBox();
+  expect(close.y).toBeGreaterThanOrEqual(0);
+  await expect(page.locator("#help-title")).toBeInViewport();
+  // The phone's Back goes back to the list, with the game it came from focused.
+  await page.goBack();
+  await expect(page.locator("#help-overlay")).toBeHidden();
+  await expect(page.locator("#guide-overlay .overlay-card")).toBeVisible();
+  await expect(page.locator('[data-rules="nonogram"]')).toBeFocused();
+  // "‹ All games" does the same.
+  await page.locator('[data-rules="zip"]').click();
+  await page.locator("#help-back").click();
+  await expect(page.locator("#guide-overlay .overlay-card")).toBeVisible();
+  // ✕ on a game's rules closes the list too.
+  await page.locator('[data-rules="queens"]').click();
+  await page.locator("#help-overlay .overlay-close").click();
+  await expect(page.locator("#help-overlay")).toBeHidden();
+  await expect(page.locator("#guide-overlay")).toBeHidden();
+  await expect(page.locator("#home")).toBeVisible();
+  // Back again stays on Home (nothing left open), and the list opens fresh.
+  await page.locator("#help-btn").click();
+  await page.goBack();
+  await expect(page.locator("#guide-overlay")).toBeHidden();
+  await expect(page.locator("#home")).toBeVisible();
+});
+
+test("a game's own rules (the ? button) have no back button and close straight back to the game", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "queens");
+  await page.locator("#game-help-btn").click();
+  await expect(page.locator("#help-title")).toHaveText("How to play Queens");
+  await expect(page.locator("#help-back")).toBeHidden();
+  await page.locator("#help-overlay .overlay-close").click();
+  await expect(page.locator("#help-overlay")).toBeHidden();
+  await expect(page.locator("#game")).toBeVisible();
+});
