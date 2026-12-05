@@ -843,3 +843,26 @@ test("a game's own rules (the ? button) have no back button and close straight b
   await expect(page.locator("#help-overlay")).toBeHidden();
   await expect(page.locator("#game")).toBeVisible();
 });
+
+test("Nonogram row clues take only the room their numbers need, and never spill past it", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await h.openApp(page);
+  for (const level of ["easy", "medium", "hard"]) {
+    await h.play(page, "nonogram", level);
+    for (let i = 0; i < 10; i++) {
+      const { spill, spare } = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll("#board .clue-row")];
+        const used = (c) => c.lastElementChild.getBoundingClientRect().right - c.firstElementChild.getBoundingClientRect().left;
+        return {
+          spill: rows.filter((c) => c.firstElementChild.getBoundingClientRect().left < c.getBoundingClientRect().left - 0.5).map((c) => c.textContent),
+          spare: Math.min(...rows.map((c) => c.getBoundingClientRect().width - used(c))) / parseFloat(getComputedStyle(document.getElementById("board")).getPropertyValue("--cell")),
+        };
+      });
+      expect(spill, level).toEqual([]);
+      expect(spare, `${level}: the widest clue has little room to spare`).toBeLessThan(0.5);
+      await page.locator("#new-btn").click();
+      if (await page.locator("#confirm-ok").isVisible()) await page.locator("#confirm-ok").click();
+    }
+    await page.goBack();
+  }
+});
