@@ -211,10 +211,9 @@ export function createNonogram(level, seed) {
   let picture = null;
   if (day) {
     const index = Math.floor(Date.UTC(+day[1], +day[2] - 1, +day[3]) / 86_400_000);
-    // Count only the days Nonogram is in the daily set (it sits out when index % 5 is 4; see
-    // dailyRotation), so every picture gets its turn.
-    const turns = index - Math.floor((index + 1) / 5);
-    picture = pictures[turns % pictures.length];
+    // The daily set repeats every 7 days, and no picture list is a multiple of 7 long (the tests
+    // check), so going by the day number still gives every picture a turn on Nonogram's days.
+    picture = pictures[index % pictures.length];
   }
   // Mostly pictures; sometimes a generated pattern, or a picture if no good pattern turns up.
   const pattern = !day && random() >= 0.8 ? randomPattern(size, random) : null;

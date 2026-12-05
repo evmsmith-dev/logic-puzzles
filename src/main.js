@@ -1,6 +1,6 @@
 // Logic Puzzles: Home, the game screen, pop-ups and saving. The puzzles themselves are in
 // src/puzzles (pure logic); this file wires them to the page.
-import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, puzzleById } from "./puzzles/index.js";
+import { DAILY_COUNT, DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { dateKey, newSeed } from "./lib/random.js";
 import { KEYS, readJson, writeJson } from "./storage.js";
@@ -51,15 +51,25 @@ function noteNewPuzzles() {
  * dailyRotation); days before that keep the set they had, so older streaks still count.
  */
 function dailyIds(day) {
-  const rotationSince = app.firstSeen.nonogram;
-  const old = () => DAILY_PUZZLES
-    .filter((puzzle) => puzzle.id !== "nonogram")
+  // The daily set has changed over time; each day keeps the set it had on this device.
+  const original = () => DAILY_PUZZLES
+    .filter((puzzle) => ["lights-out", "sliding-tiles", "minesweeper", "queens"].includes(puzzle.id))
     .filter((puzzle) => !puzzle.addedLater || (app.firstSeen[puzzle.id] && app.firstSeen[puzzle.id] <= day))
     .map((puzzle) => puzzle.id);
-  if (!rotationSince || day < rotationSince) return old();
-  // On the day of the update, a player who had already finished the old set keeps it.
-  if (day === rotationSince && old().every((id) => app.daily[day]?.[id])) return old();
-  return dailyRotation(day).map((puzzle) => puzzle.id);
+  const first = () => firstDailyRotation(day).map((puzzle) => puzzle.id);
+  const current = () => dailyRotation(day).map((puzzle) => puzzle.id);
+  const eras = [
+    { since: app.firstSeen.nonogram, ids: first },
+    { since: app.firstSeen.zip, ids: current },
+  ];
+  let ids = original;
+  for (const era of eras) {
+    if (!era.since || day < era.since) break;
+    // On the day of an update, a player who had already finished the old set keeps it.
+    const before = ids;
+    ids = day === era.since && before().every((id) => app.daily[day]?.[id]) ? before : era.ids;
+  }
+  return ids();
 }
 
 /** Today's daily puzzles. */
@@ -328,6 +338,7 @@ function showHint() {
   drawBoard();
   saveGame();
   play("hint");
+  if (puzzle.hintInBoard?.(game.state)) return; // the board shows the words itself
   // The hint stays up until the next move, so there's time to read it.
   toast(puzzle.hintText?.(game.state, index, { regionLetters: setting("regionLetters") }) ?? "Try tapping the glowing square.", {
     untilMove: true,
@@ -492,7 +503,7 @@ function showHelp(puzzleId = null, { onClose = null } = {}) {
     <section class="help-section">
       <h3>📅 Daily puzzles</h3>
       <ul>
-        <li>Every day there are ${inWords(dailyToday().length)} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles, the same for everyone. ${listNames(DAILY_PUZZLES)} take turns: each one sits out one day in ${inWords(DAILY_PUZZLES.length)}.</li>
+        <li>Every day there are ${inWords(dailyToday().length)} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles, the same for everyone. ${listNames(DAILY_PUZZLES)} take turns, so each one comes up ${inWords(DAILY_COUNT)} days in every ${inWords(DAILY_PUZZLES.length)}.</li>
         <li>Finish all of them to keep your streak going. New puzzles arrive at midnight.</li>
         <li>🧊 Every ${FREEZE_EVERY} days in a row earns a freeze (you can hold ${MAX_FREEZES}). If you miss a day, a freeze saves your streak.</li>
         <li>💡 Hints are there if you're stuck, but a puzzle solved with a hint doesn't set a best time.</li>
@@ -551,10 +562,14 @@ function toast(message, { untilMove = false, avoid = [] } = {}) {
   const el = byId("toast");
   el.textContent = message;
   // Move to the top if the message would cover any of the squares in `avoid`.
-  const atTop = avoid.some((cell) => cell.getBoundingClientRect().bottom > innerHeight * 0.5);
+  // Held sideways the message sits beside the board (see styles.css), so it never needs to move.
+  const sideways = matchMedia("(orientation: landscape) and (min-aspect-ratio: 5/4)").matches;
+  const atTop = !sideways && avoid.some((cell) => cell.getBoundingClientRect().bottom > innerHeight * 0.5);
   el.classList.toggle("at-top", atTop);
-  // At the top it sits just under the timer and counter, so they stay readable.
-  el.style.top = atTop ? `${document.querySelector("#game .game-status").getBoundingClientRect().bottom + 6}px` : "";
+  // At the top (or beside the board, held sideways) it sits just under the timer and counter,
+  // so they stay readable.
+  const underStatus = `${document.querySelector("#game .game-status").getBoundingClientRect().bottom + 6}px`;
+  el.style.top = atTop || (sideways && !byId("game").hidden) ? underStatus : "";
   el.classList.add("is-visible");
   clearTimeout(toastHandle);
   toastUntilMove = untilMove;
@@ -622,6 +637,7 @@ function wireBoard() {
   };
   board.addEventListener("pointermove", (event) => {
     if (!drag || event.pointerId !== drag.pointerId || !app.game || app.game.finished) return;
+    const tracing = puzzleById(app.game.puzzleId).traces; // Zip: draw square by square, back and forth
     if (event.pointerType === "mouse" && event.buttons === 0) {
       endDrag(); // the button was let go outside the board
       return;
@@ -635,7 +651,8 @@ function wireBoard() {
       dragged = true;
       paint(drag.start);
     }
-    if (!drag.painted.has(index)) paint(index);
+    if (tracing ? index !== drag.last : !drag.painted.has(index)) paint(index);
+    drag.last = index;
   });
   const endDrag = () => { drag = null; };
   // A drag can end anywhere, even off the board.
@@ -651,7 +668,7 @@ function wireBoard() {
       const start = Number(cell.dataset.index);
       drag = {
         pointerId: event.pointerId, start, active: false, saved: false, painted: new Set(),
-        value: puzzle.paintValue(app.game.state, start), from: app.game.state.marks[start],
+        value: puzzle.paintValue(app.game.state, start), from: app.game.state.marks?.[start], // Zip has no marks
       };
     }
     if (!cell || app.game?.puzzleId !== "minesweeper") return;

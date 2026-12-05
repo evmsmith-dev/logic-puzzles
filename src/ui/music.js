@@ -126,6 +126,8 @@ export const PUZZLE_MUSIC = {
   queens: { style: "lofi", root: 196.0 }, // G
   "peg-jump": { style: "marimba", root: 220.0 }, // A
   nonogram: { style: "lofi", root: 246.94 }, // B
+  codebreaker: { style: "lofi", root: 311.13 }, // E♭
+  zip: { style: "marimba", root: 207.65 }, // A♭
 };
 
 /** The style and key for a puzzle, given the "Music style" setting (mix, lofi or marimba). */

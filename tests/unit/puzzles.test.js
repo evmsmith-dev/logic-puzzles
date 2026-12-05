@@ -5,7 +5,9 @@ import { MINESWEEPER_LEVELS, countMines, createMinesweeper, isCleared, open, sol
 import { PEG_LEVELS, allJumps, applyJump, canFinish, createPegJump, fullBoard, goodJump, holeAt, holeCount, legalJumps, pegsLeft, rating, rowCol, startHoles } from "../../src/puzzles/peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clash, clashingQueens, countSolutions, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, touching } from "../../src/puzzles/queens.js";
 import { createSlidingTiles, isSolvable, isSolved as tilesInOrder, slide, solveSmall, solvedBoard } from "../../src/puzzles/sliding-tiles.js";
-import { DAILY_PUZZLES, PUZZLES, dailyRotation } from "../../src/puzzles/index.js";
+import { DAILY_PUZZLES, PUZZLES, dailyRotation, firstDailyRotation } from "../../src/puzzles/index.js";
+import { CODE_LEVELS, createCode, possibleCodes, score } from "../../src/puzzles/codebreaker.js";
+import { ZIP_LEVELS, createZip, findPaths } from "../../src/puzzles/zip.js";
 import { PICTURES } from "../../src/puzzles/nonogram-pictures.js";
 import { CROSS as NONO_CROSS, FILLED, clueOf, cluesFor, createNonogram, nextNonogramHint, parsePicture, solveLine, solvedByLines } from "../../src/puzzles/nonogram.js";
 
@@ -405,7 +407,7 @@ test("Peg Jump: stuck with pegs left ends the round with a rating, and hints say
 test("Peg Jump stays out of the daily set", () => {
   assert.equal(pegJump.daily, false);
   assert.ok(!DAILY_PUZZLES.includes(pegJump));
-  assert.equal(DAILY_PUZZLES.length, 5, "the five that take turns in the daily set");
+  assert.equal(DAILY_PUZZLES.length, 7, "the seven that take turns in the daily set");
 });
 
 // ---------- Moves through the shared puzzle interface ----------
@@ -612,16 +614,156 @@ test("Nonogram: tap cycles fill → ✕ → empty; drags paint and undo in one s
   assert.match(nonogram.winText(solved), start.name ? /You drew/ : /complete/);
 });
 
-test("the daily set rotates: four of the five each day, each sitting out one day in five", () => {
-  const sitsOut = new Map();
-  for (let i = 0; i < 10; i++) {
+test("the daily set rotates: four of the seven each day, each coming up 4 days in 7", () => {
+  const counts = new Map();
+  for (let i = 0; i < 14; i++) {
     const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
     const set = dailyRotation(day);
     assert.equal(set.length, 4);
+    assert.equal(new Set(set).size, 4, "no puzzle twice in a day");
     assert.deepEqual(dailyRotation(day), set, "the same for everyone");
-    const out = DAILY_PUZZLES.find((p) => !set.includes(p));
-    sitsOut.set(out.id, (sitsOut.get(out.id) ?? 0) + 1);
     assert.ok(!set.some((p) => p.id === "peg-jump"));
+    for (const p of set) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
   }
-  assert.deepEqual([...sitsOut.values()], [2, 2, 2, 2, 2], "each sits out twice in ten days");
+  assert.equal(counts.size, 7);
+  assert.deepEqual([...counts.values()], [8, 8, 8, 8, 8, 8, 8], "each comes up 8 times in 14 days");
+});
+
+test("the first rotation (four of five) is kept for streaks from those days", () => {
+  const set = firstDailyRotation("2026-12-04");
+  assert.equal(set.length, 4);
+  assert.ok(set.every((p) => !["codebreaker", "zip", "peg-jump"].includes(p.id)));
+});
+
+test("no Nonogram picture list is a multiple of 7 long, so every daily picture gets a turn", () => {
+  for (const pictures of Object.values(PICTURES)) assert.notEqual(pictures.length % 7, 0);
+});
+
+// ---------- Code Breaker ----------
+
+const codeBreaker = PUZZLES.find((puzzle) => puzzle.id === "codebreaker");
+
+test("Code Breaker: scoring counts right spots and right colors in wrong spots", () => {
+  assert.deepEqual(score([0, 1, 2, 3], [0, 1, 2, 3]), { exact: 4, near: 0 });
+  assert.deepEqual(score([0, 1, 2, 3], [3, 2, 1, 0]), { exact: 0, near: 4 });
+  assert.deepEqual(score([0, 0, 1, 1], [1, 0, 2, 0]), { exact: 1, near: 2 });
+  assert.deepEqual(score([4, 4, 4, 4], [0, 1, 2, 3]), { exact: 0, near: 0 });
+  assert.deepEqual(score([0, 0, 0, 1], [0, 1, 1, 1]), { exact: 2, near: 0 });
+});
+
+/** Plays Code Breaker by doing what each hint says, through the real tap interface. */
+function followCodeHints(state) {
+  const { pegs, maxGuesses } = state;
+  const palette = maxGuesses * pegs;
+  const check = palette + state.colors;
+  let hints = 0;
+  while (!codeBreaker.isWon(state) && !codeBreaker.isLost(state) && hints++ < 200) {
+    const hint = [codeBreaker.hint(state)].flat();
+    const text = codeBreaker.hintText(state);
+    assert.ok(text.length > 20);
+    const row = state.guesses.length * pegs;
+    const preview = hint.filter((i) => i >= row && i < row + pegs).map((i) => [i - row, codeBreaker.hintPreview(state, i - row)]);
+    if (/can't be/.test(text)) {
+      // Take out the peg the hint says is wrong.
+      state = codeBreaker.tap(state, hint[0]).state;
+      continue;
+    }
+    // Fill the guess with the previewed colors (keeping any it doesn't mention), then check.
+    const target = state.current.slice();
+    for (const [spot, color] of preview) if (color !== null && color !== undefined) target[spot] = color;
+    for (let spot = 0; spot < pegs; spot++) if (state.current[spot] !== null) state = codeBreaker.tap(state, row + spot).state;
+    const possible = possibleCodes(state, state.guesses);
+    const filler = possible.find((code) => target.every((c, i) => c === null || code[i] === c)) ?? possible[0];
+    for (let spot = 0; spot < pegs; spot++) state = codeBreaker.tap(state, palette + (target[spot] ?? filler[spot])).state;
+    state = codeBreaker.tap(state, check).state;
+  }
+  return state;
+}
+
+for (const level of LEVELS) {
+  test(`Code Breaker ${level}: following the hints cracks the code within the guesses allowed`, () => {
+    for (let i = 0; i < 12; i++) {
+      const start = codeBreaker.create(level, `cb-${i}`);
+      assert.deepEqual(codeBreaker.create(level, `cb-${i}`).code, start.code, "seeded");
+      assert.equal(start.code.length, CODE_LEVELS[level].pegs);
+      if (!CODE_LEVELS[level].repeats) assert.equal(new Set(start.code).size, start.code.length, "Easy codes use each color once");
+      const end = followCodeHints(start);
+      assert.ok(codeBreaker.isWon(end), `${level} cb-${i}: cracked in ${end.guesses.length}`);
+    }
+  });
+}
+
+test("Code Breaker: taps fill left to right, a filled peg taps out, Easy blocks repeats, and a wrong color is pointed out", () => {
+  let state = codeBreaker.create("easy", "taps");
+  const palette = state.maxGuesses * state.pegs;
+  state = codeBreaker.tap(state, palette + 2).state;
+  state = codeBreaker.tap(state, palette + 4).state;
+  assert.deepEqual(state.current, [2, 4, null, null]);
+  assert.equal(codeBreaker.tap(state, palette + 2).moved, 0, "no repeats on Easy");
+  state = codeBreaker.tap(state, 0).state;
+  assert.deepEqual(state.current, [null, 4, null, null]);
+  assert.deepEqual(codeBreaker.undo(state).current, [2, 4, null, null]);
+  // After a guess with no right colors, putting one of those colors in is called out.
+  const code = state.code;
+  const none = [0, 1, 2, 3, 4, 5].filter((c) => !code.includes(c));
+  if (none.length >= 2) {
+    const guess = [...none, ...code].slice(0, 4);
+    let s = codeBreaker.restart(state);
+    for (const c of guess) s = codeBreaker.tap(s, palette + c).state;
+    s = codeBreaker.tap(s, palette + s.colors).state;
+    s = codeBreaker.tap(s, palette + none[0]).state;
+    assert.match(codeBreaker.hintText(s), /can't be/);
+  }
+});
+
+// ---------- Zip ----------
+
+const zipPuzzle = PUZZLES.find((puzzle) => puzzle.id === "zip");
+
+for (const level of LEVELS) {
+  test(`Zip ${level}: one answer, and following the hints draws it`, () => {
+    for (let i = 0; i < 12; i++) {
+      const start = zipPuzzle.create(level, `zip-${i}`);
+      const { size } = ZIP_LEVELS[level];
+      assert.equal(start.size, size);
+      assert.deepEqual(zipPuzzle.create(level, `zip-${i}`).numbers, start.numbers, "seeded");
+      const paths = findPaths(size, start.numbers, 3);
+      assert.equal(paths.length, 1, "exactly one path fits");
+      assert.deepEqual(paths[0], start.solution);
+      let state = start;
+      let hints = 0;
+      while (!zipPuzzle.isWon(state) && hints++ < 100) {
+        const cell = zipPuzzle.hint(state);
+        assert.match(zipPuzzle.hintText(state), /Go to the glowing square next\. \w+/);
+        state = zipPuzzle.tap(state, cell).state;
+      }
+      assert.ok(zipPuzzle.isWon(state));
+    }
+  });
+}
+
+test("Zip: numbers must come in order, a wrong turn is pointed out, and tapping the line backs up", () => {
+  const start = zipPuzzle.create("medium", "rules");
+  const { size, solution, numbers } = start;
+  const stepTo = (s, target) => zipPuzzle.tap(s, target).state;
+  // The line can't pass a number out of order: a hand-made 3×3 with 1 top-left, 2 top-right, 3 bottom-right.
+  const tiny = { size: 3, numbers: { 0: 1, 2: 2, 8: 3 }, solution: [0, 1, 2, 5, 4, 3, 6, 7, 8], path: [0], history: [] };
+  assert.deepEqual(stepTo(stepTo(tiny, 3), 6).path, [0, 3, 6]);
+  assert.deepEqual(stepTo(stepTo(stepTo(tiny, 3), 6), 7).path, [0, 3, 6, 7]);
+  assert.equal(zipPuzzle.tap(stepTo(stepTo(stepTo(tiny, 3), 6), 7), 8).moved, 0, "3 before 2 isn't allowed");
+  // Follow the solution a few steps, then take a wrong turn if there is one.
+  let state = start;
+  for (let k = 1; k < 6; k++) state = stepTo(state, solution[k]);
+  assert.equal(state.path.length, 6);
+  const head = state.path[5];
+  const wrong = [head - size, head + size, head - 1, head + 1].find((c) => c >= 0 && c < size * size && c !== solution[6] && !state.path.includes(c) && Math.abs((c % size) - (head % size)) <= 1 && numbers[c] === undefined);
+  if (wrong !== undefined) {
+    const off = stepTo(state, wrong);
+    assert.equal(off.path.length, 7);
+    assert.match(zipPuzzle.hintText(off), /wrong way/);
+    assert.equal(zipPuzzle.hint(off), solution[5]);
+    // Tapping the glowing square backs the line up to it.
+    assert.deepEqual(stepTo(off, solution[5]).path, solution.slice(0, 6));
+  }
+  assert.deepEqual(zipPuzzle.undo(state).path, solution.slice(0, 5));
 });

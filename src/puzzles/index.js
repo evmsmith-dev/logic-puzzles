@@ -6,6 +6,8 @@
 import { LIGHTS_OUT_LEVELS, createLightsOut, isSolved as lightsOff, press, solve } from "./lights-out.js";
 import { MINESWEEPER_LEVELS, provedSafe, around, createMinesweeper, isCleared, open } from "./minesweeper.js";
 import { CROSS as NONO_CROSS, EMPTY as NONO_EMPTY, FILLED as NONO_FILLED, NONOGRAM_LEVELS, clueOf, createNonogram, nextNonogramHint } from "./nonogram.js";
+import { CODE_LEVELS, PEG_COLORS, createCode, nextCodeHint, score } from "./codebreaker.js";
+import { ZIP_LEVELS, createZip, nextZipHint } from "./zip.js";
 import { PEG_LEVELS, applyJump, createPegJump, fullBoard, goodJump, has, holeCount, legalJumps, pegsLeft, rating, rowCol } from "./peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clashingQueens, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, withAutoCrosses } from "./queens.js";
 import { SLIDING_LEVELS, createSlidingTiles, nextStep, isSolved as tilesInOrder, slide, solveSmall } from "./sliding-tiles.js";
@@ -508,18 +510,270 @@ const nonogram = {
   look: { gap: 0, min: 22 },
 };
 
-export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, pegJump];
+// ---------- Code Breaker ----------
+
+const codeHints = new WeakMap(); // hints are worked out once per state
+const codeHint = (state) => {
+  if (!codeHints.has(state)) codeHints.set(state, nextCodeHint(state, state.guesses, state.current));
+  return codeHints.get(state);
+};
+const codeWon = (state) => state.guesses.at(-1)?.exact === state.pegs;
+const colorWord = (c) => `${PEG_COLORS[c].symbol} ${PEG_COLORS[c].name}`;
+
+const codeBreaker = {
+  id: "codebreaker",
+  name: "Code Breaker",
+  emoji: "🔐",
+  tagline: "Crack the secret color code",
+  addedLater: true,
+  sizes: { easy: "4 pegs · 6 colors", medium: "4 pegs · repeats", hard: "5 pegs · 8 colors" },
+  rules: [
+    "There's a secret code of colored pegs. Work it out in as few guesses as you can.",
+    "Tap colors to fill your guess, left to right (tap a peg in your guess to take it out), then tap <strong>Check</strong>.",
+    "Beside each guess, a <strong>●</strong> means one peg is the right color in the right spot. A <strong>○</strong> means one peg is a right color but in the wrong spot. They don't say which pegs — that's for you to work out.",
+    "Easy codes use each color once. On Medium and Hard a color can appear more than once. Every color has its own symbol too.",
+    "Tap 💡 Hint to see what your clues prove so far, or a good next guess.",
+  ],
+  create(level, seed) {
+    const { pegs, colors, repeats, guesses } = CODE_LEVELS[level];
+    return { pegs, colors, repeats, maxGuesses: guesses, code: createCode(level, seed), guesses: [], current: new Array(pegs).fill(null), history: [], par: null };
+  },
+  restart: (state) => ({ ...state, guesses: [], current: new Array(state.pegs).fill(null), history: [] }),
+  // Squares: the guess rows (row by row), then the color buttons, then Check.
+  tap(state, index) {
+    const { pegs, colors, maxGuesses, current } = state;
+    const slots = maxGuesses * pegs;
+    const none = { state, moved: 0 };
+    if (codeWon(state) || state.guesses.length >= maxGuesses) return none;
+    const edit = (next) => ({ state: { ...state, current: next, history: [...state.history, current] }, moved: 1 });
+    if (index < slots) {
+      // A peg in the guess being made: take it out.
+      const spot = index % pegs;
+      if (Math.floor(index / pegs) !== state.guesses.length || current[spot] === null) return none;
+      const next = current.slice();
+      next[spot] = null;
+      return edit(next);
+    }
+    if (index < slots + colors) {
+      const color = index - slots;
+      const spot = current.indexOf(null);
+      if (spot === -1 || (!state.repeats && current.includes(color))) return none;
+      const next = current.slice();
+      next[spot] = color;
+      return edit(next);
+    }
+    if (current.includes(null)) return none;
+    const result = score(current, state.code);
+    return {
+      state: { ...state, guesses: [...state.guesses, { guess: current, ...result }], current: new Array(pegs).fill(null), history: [] },
+      moved: 1,
+    };
+  },
+  undo: (state) => (state.history.length ? { ...state, current: state.history.at(-1), history: state.history.slice(0, -1) } : state),
+  canUndo: (state) => state.history.length > 0,
+  isWon: codeWon,
+  isLost: (state) => !codeWon(state) && state.guesses.length >= state.maxGuesses,
+  winText: (state) => `Cracked in ${state.guesses.length} guess${state.guesses.length === 1 ? "" : "es"}!`,
+  lostResult: (state) => ({
+    emoji: "🔒",
+    title: "Out of guesses",
+    text: `The code stays secret. Start over to try the same code again with ${state.maxGuesses} fresh guesses — 💡 Hint can show what your clues prove.`,
+    undo: false,
+    sound: "finish",
+    haptic: "finish",
+  }),
+  /** The squares a hint lights up: guess pegs (with a preview of the color) and color buttons. */
+  hint(state) {
+    if (codeWon(state)) return null;
+    const hint = codeHint(state);
+    const row = state.guesses.length * state.pegs;
+    const palette = state.maxGuesses * state.pegs;
+    if (hint.code) return hint.code.map((_, spot) => row + spot);
+    return hint.kind === "known" ? [row + hint.spot, palette + hint.color] : [row + hint.spot];
+  },
+  hintText: (state) => codeHint(state).text,
+  /** The color a hinted guess peg should show as a preview, if any. */
+  hintPreview(state, spot) {
+    const hint = codeHint(state);
+    if (hint.code) return hint.code[spot];
+    return hint.kind === "known" && hint.spot === spot ? hint.color : null;
+  },
+  feel(before, after, index) {
+    if (after.guesses.length > before.guesses.length) return { sound: "queen", haptic: "tap" };
+    return index >= before.maxGuesses * before.pegs ? { sound: "pick", haptic: "tap" } : { sound: "clear", haptic: null };
+  },
+  counter: (state) => ["Guess", `${Math.min(state.guesses.length + (codeWon(state) ? 0 : 1), state.maxGuesses)}/${state.maxGuesses}`],
+  showMoves: false,
+  grid(state) {
+    const cols = state.pegs + 1;
+    return [cols, state.maxGuesses + 0.4 + Math.ceil(state.colors / cols) + 1];
+  },
+  cellCount: (state) => state.maxGuesses * state.pegs + state.colors + 1,
+  boardVars: (state) => ({ "--g": state.pegs + 1, "--guess-rows": state.maxGuesses, "--palette-rows": Math.ceil(state.colors / (state.pegs + 1)) }),
+  place(state, index) {
+    const { pegs, colors, maxGuesses } = state;
+    const cols = pegs + 1;
+    const slots = maxGuesses * pegs;
+    if (index < slots) return { row: Math.floor(index / pegs) + 1, col: (index % pegs) + 1 };
+    if (index < slots + colors) {
+      const c = index - slots;
+      return { row: maxGuesses + 2 + Math.floor(c / cols), col: (c % cols) + 1 };
+    }
+    return { row: maxGuesses + 2 + Math.ceil(colors / cols), col: 1, span: cols };
+  },
+  /** The hint's words go in the empty rows under the current guess, where they cover nothing. */
+  hintInBoard: (state) => state.guesses.length + 1 < state.maxGuesses,
+  /** The answer pegs beside each guess, and the place for a hint's words. */
+  extras(state, { hint = null } = {}) {
+    const below = state.guesses.length + 2;
+    const showHint = hint !== null && codeBreaker.hintInBoard(state) && !codeWon(state);
+    const hintBox = {
+      row: `${Math.min(below, state.maxGuesses)} / ${state.maxGuesses + 1}`,
+      col: "1 / -1",
+      className: `code-hint-text${showHint ? " is-visible" : ""}`,
+      html: showHint ? `<p>💡 ${codeHint(state).text}</p>` : "",
+      label: showHint ? codeHint(state).text : "",
+    };
+    return [...Array.from({ length: state.maxGuesses }, (_, row) => {
+      const result = state.guesses[row];
+      const dots = result
+        ? [...Array(result.exact).fill('<i class="exact"></i>'), ...Array(result.near).fill('<i class="near"></i>')].join("")
+        : "";
+      return {
+        row: row + 1,
+        col: state.pegs + 1,
+        className: `code-answer${result ? "" : " is-empty"}`,
+        html: dots || (result ? '<span class="nothing">–</span>' : ""),
+        label: result ? `Guess ${row + 1}: ${result.exact} right spot, ${result.near} wrong spot` : `Guess ${row + 1}`,
+      };
+    }), hintBox];
+  },
+  look: { gap: 6 },
+};
+
+// ---------- Zip ----------
+
+const zipLast = (state) => Math.max(...Object.values(state.numbers));
+
+/** The path after a tap or drag onto `index`: back up to it, or extend to it (in a straight line). */
+function zipMove(state, index) {
+  const { size, numbers, path } = state;
+  const at = path.indexOf(index);
+  if (at !== -1) return path.slice(0, at + 1);
+  const head = path[path.length - 1];
+  const [hr, hc] = [Math.floor(head / size), head % size];
+  const [r, c] = [Math.floor(index / size), index % size];
+  if (hr !== r && hc !== c) return path;
+  // Squares from the end of the line to `index`, so a quick drag that skips squares still works.
+  const steps = [];
+  const dr = Math.sign(r - hr);
+  const dc = Math.sign(c - hc);
+  for (let rr = hr + dr, cc = hc + dc; ; rr += dr, cc += dc) {
+    steps.push(rr * size + cc);
+    if (rr === r && cc === c) break;
+  }
+  const next = path.slice();
+  let expect = 1 + path.filter((cell) => numbers[cell] !== undefined).length;
+  for (const cell of steps) {
+    const number = numbers[cell];
+    if (next.includes(cell) || numbers[next[next.length - 1]] === zipLast(state)) break;
+    if (number !== undefined && number !== expect) break; // numbers must come in order
+    next.push(cell);
+    if (number !== undefined) expect++;
+  }
+  return next.length === path.length ? path : next;
+}
+
+const zip = {
+  id: "zip",
+  name: "Zip",
+  emoji: "〰️",
+  tagline: "One line through every square, in number order",
+  addedLater: true,
+  sizes: Object.fromEntries(Object.entries(ZIP_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  rules: [
+    "Draw one line that goes through <strong>every square</strong> exactly once, moving up, down, left or right (not diagonally).",
+    "The line starts at <strong>1</strong> and must pass the numbers in order — 1, 2, 3 and so on — ending on the highest number.",
+    "Drag from the end of your line to draw, or tap a square next to it. Drag or tap back onto your line to undo part of it.",
+    "Every puzzle has just one answer. Tap 💡 Hint to see the next square and why it has to come next.",
+  ],
+  create(level, seed) {
+    const { size, numbers, solution } = createZip(level, seed);
+    return { size, numbers, solution, path: [solution[0]], history: [], par: null };
+  },
+  restart: (state) => ({ ...state, path: [state.solution[0]], history: [] }),
+  tap(state, index) {
+    const path = zipMove(state, index);
+    if (path === state.path || path.length === state.path.length) return { state, moved: 0 };
+    return { state: { ...state, path, history: [...state.history, state.path] }, moved: 1 };
+  },
+  // Dragging draws the line square by square (and back over it to undo).
+  traces: true,
+  paintValue: () => null,
+  paint(state, index, { first = false } = {}) {
+    const path = zipMove(state, index);
+    if (path === state.path || path.length === state.path.length) return state;
+    return { ...state, path, history: first ? [...state.history, state.path] : state.history };
+  },
+  paintFeel: () => ({ sound: "pick", haptic: "tap" }),
+  undo: (state) => (state.history.length ? { ...state, path: state.history.at(-1), history: state.history.slice(0, -1) } : state),
+  canUndo: (state) => state.history.length > 0,
+  isWon: (state) => state.path.length === state.size * state.size && state.numbers[state.path[state.path.length - 1]] === zipLast(state),
+  winText: () => "Every square, in order!",
+  hint: (state) => {
+    const next = nextZipHint(state);
+    return next ? next.cells[0] : null;
+  },
+  hintText: (state) => nextZipHint(state)?.text ?? "Nothing left to work out.",
+  feel: (before, after) => (after.path.length > before.path.length ? { sound: "pick", haptic: "tap" } : { sound: "clear", haptic: null }),
+  counter: (state) => ["Line", `${state.path.length}/${state.size * state.size}`],
+  showMoves: false,
+  grid: (state) => [state.size, state.size],
+  // Fixed spots for the squares, so they share the grid with the line drawn under them.
+  place: (state, index) => ({ row: Math.floor(index / state.size) + 1, col: (index % state.size) + 1 }),
+  boardVars: (state) => ({ "--cols": state.size }),
+  /** The line, drawn under the squares. */
+  extras(state) {
+    const point = (cell) => `${(cell % state.size) + 0.5},${Math.floor(cell / state.size) + 0.5}`;
+    const points = state.path.map(point).join(" ");
+    return [{
+      row: "1 / -1",
+      col: "1 / -1",
+      className: "zip-line",
+      html: `<svg viewBox="0 0 ${state.size} ${state.size}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points}"/><circle cx="${point(state.path[state.path.length - 1]).split(",")[0]}" cy="${point(state.path[state.path.length - 1]).split(",")[1]}" r="0.26"/></svg>`,
+      label: `Line through ${state.path.length} of ${state.size * state.size} squares`,
+    }];
+  },
+  look: { gap: 0 },
+};
+
+export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, pegJump];
 
 /** The puzzles that take turns in the daily set. */
 export const DAILY_PUZZLES = PUZZLES.filter((puzzle) => puzzle.daily !== false);
 
+export const DAILY_COUNT = 4;
+const dayNumber = (day) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+};
+
 /**
- * The daily set for a day ("YYYY-MM-DD"): all but one of the daily puzzles, taking turns to sit
- * out, so each one rests one day in five. The same for everyone.
+ * The daily set for a day ("YYYY-MM-DD"): four of the daily puzzles, the same for everyone.
+ * The puzzles take turns in a fixed order, so each one comes up 4 days in every 7.
  */
 export function dailyRotation(day) {
-  const [y, m, d] = day.split("-").map(Number);
-  const rest = Math.floor(Date.UTC(y, m - 1, d) / 86_400_000) % DAILY_PUZZLES.length;
-  return DAILY_PUZZLES.filter((_, i) => i !== rest);
+  const start = dayNumber(day) * DAILY_COUNT;
+  return Array.from({ length: DAILY_COUNT }, (_, k) => DAILY_PUZZLES[(start + k) % DAILY_PUZZLES.length]);
+}
+
+/**
+ * The first rotation (from when Nonogram arrived until Code Breaker and Zip did): four of five,
+ * each sitting out one day in five. Kept so streaks from those days still count.
+ */
+export function firstDailyRotation(day) {
+  const pool = DAILY_PUZZLES.filter((puzzle) => !["codebreaker", "zip"].includes(puzzle.id));
+  const rest = dayNumber(day) % pool.length;
+  return pool.filter((_, i) => i !== rest);
 }
 export const puzzleById = (id) => PUZZLES.find((puzzle) => puzzle.id === id);
