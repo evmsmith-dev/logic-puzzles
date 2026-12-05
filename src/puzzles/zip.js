@@ -8,7 +8,9 @@ import { randomInt, seededRandom, shuffle } from "../lib/random.js";
 export const ZIP_LEVELS = {
   easy: { size: 5, spacing: 4, keep: 0.4 },
   medium: { size: 6, spacing: 6, keep: 0 },
-  hard: { size: 7, spacing: 9, keep: 0 },
+  // On Hard a uniqueness check may only search so long before it counts as "not sure" (and a
+  // number is added), so the odd puzzle can't take seconds to make on a phone.
+  hard: { size: 7, spacing: 9, keep: 0, budget: 12000 },
 };
 
 export function neighbors(size, i) {
@@ -47,7 +49,7 @@ function randomPath(size, random) {
  * Finds up to `limit` paths that fit the numbers, starting from `start` (a path already drawn).
  * Prunes paths that strand a square or would have to visit numbers out of order.
  */
-export function findPaths(size, numbers, limit = 2, start = null) {
+export function findPaths(size, numbers, limit = 2, start = null, budget = Infinity) {
   const total = size * size;
   const cells = Object.keys(numbers).map(Number);
   const last = Math.max(...Object.values(numbers));
@@ -60,39 +62,51 @@ export function findPaths(size, numbers, limit = 2, start = null) {
   for (const cell of path) if (numbers[cell] === nextNumber) nextNumber++;
   const found = [];
 
+  // Worked out once: this check runs at every step of the search, so it avoids making new lists.
+  const around = Array.from({ length: total }, (_, i) => neighbors(size, i));
+  const seen = new Uint32Array(total);
+  const queue = new Int32Array(total);
+  let stamp = 0;
   const stuck = (head) => {
     // Every square left must still be reachable, and have room for the line to pass through.
-    const free = [];
-    for (let i = 0; i < total; i++) if (!visited[i]) free.push(i);
-    if (!free.length) return false;
-    let deadEnds = 0;
-    for (const cell of free) {
+    let first = -1;
+    let freeCount = 0;
+    for (let cell = 0; cell < total; cell++) {
+      if (visited[cell]) continue;
+      if (first === -1) first = cell;
+      freeCount++;
       let ways = 0;
-      for (const n of neighbors(size, cell)) if (!visited[n] || n === head) ways++;
-      if (ways === 0) return true;
-      if (ways === 1 && cell !== finish) {
-        deadEnds++;
-        // A square with one way in must be the next one (its only way is from the head).
-        if (!neighbors(size, cell).includes(head) || deadEnds > 1) return true;
-      }
+      for (const n of around[cell]) if (!visited[n] || n === head) ways++;
+      // With one way or none, the line could get in but never out again: only the end can be like that.
+      if (ways === 0 || (ways === 1 && cell !== finish)) return true;
     }
+    if (first === -1) return false;
     // Connected?
-    const seen = new Set([free[0]]);
-    const queue = [free[0]];
-    while (queue.length) {
-      for (const n of neighbors(size, queue.pop())) {
-        if (!visited[n] && !seen.has(n)) {
-          seen.add(n);
-          queue.push(n);
+    stamp++;
+    seen[first] = stamp;
+    queue[0] = first;
+    let top = 1;
+    let reached = 1;
+    while (top) {
+      for (const n of around[queue[--top]]) {
+        if (!visited[n] && seen[n] !== stamp) {
+          seen[n] = stamp;
+          queue[top++] = n;
+          reached++;
         }
       }
     }
-    if (seen.size !== free.length) return true;
-    return !neighbors(size, head).some((n) => !visited[n]);
+    if (reached !== freeCount) return true;
+    return !around[head].some((n) => !visited[n]);
   };
 
+  let steps = 0;
   const walk = (head, expect) => {
     if (found.length >= limit) return;
+    if (++steps > budget) {
+      found.gaveUp = true;
+      return;
+    }
     if (path.length === total) {
       if (head === finish) found.push(path.slice());
       return;
@@ -124,22 +138,32 @@ function numbersAlong(path, indexes) {
  * Numbers are added until only one path fits them, so it can always be worked out.
  */
 export function createZip(level, seed) {
-  const { size, spacing, keep } = ZIP_LEVELS[level];
+  const { size, spacing, keep, budget = Infinity } = ZIP_LEVELS[level];
   const random = seededRandom(`zip-${level}-${seed}`);
   const path = randomPath(size, random);
   const indexes = new Set();
   for (let i = spacing + randomInt(random, 2); i < path.length - 2; i += spacing + randomInt(random, 3) - 1) indexes.add(i);
   for (;;) {
     const numbers = numbersAlong(path, indexes);
-    const paths = findPaths(size, numbers, 2);
+    const paths = findPaths(size, numbers, 2, null, budget);
     const other = paths.find((p) => p.join() !== path.join());
+    if (!other && paths.gaveUp) {
+      // Too many ways to check: add a number in the middle of the longest stretch without one.
+      const marks = [...new Set([0, path.length - 1, ...indexes])].sort((a, b) => a - b);
+      let at = 0;
+      for (let i = 1; i < marks.length; i++) if (marks[i] - marks[i - 1] > marks[at + 1] - marks[at]) at = i - 1;
+      if (marks[at + 1] - marks[at] < 2) return createZip(level, `${seed}+`); // every square numbered: start again
+      indexes.add(Math.floor((marks[at] + marks[at + 1]) / 2));
+      continue;
+    }
     if (!other) {
       // Take away every number that isn't needed for the path to stay the only one.
       // A proper seeded shuffle: sorting with a random comparator differs between browsers.
       for (const index of shuffle([...indexes].sort((x, y) => x - y), random)) {
         if (random() < keep) continue;
         indexes.delete(index);
-        if (findPaths(size, numbersAlong(path, indexes), 2).length > 1) indexes.add(index);
+        const check = findPaths(size, numbersAlong(path, indexes), 2, null, budget);
+        if (check.length > 1 || check.gaveUp) indexes.add(index);
       }
       return { size, numbers: numbersAlong(path, indexes), solution: path };
     }
@@ -196,7 +220,13 @@ export function nextZipHint({ size, numbers, solution, path }) {
   const wrong = path.findIndex((cell, i) => cell !== solution[i]);
   if (wrong !== -1) {
     const keep = path[wrong - 1];
-    return { cells: [keep], kind: "back", text: "Your line goes the wrong way after the glowing square — tap it to back up to there." };
+    const missed = size * size - path.length;
+    const last = Math.max(...Object.values(numbers));
+    // The line reached the last number but left squares empty: say so, as that's easy to miss.
+    const why = numbers[path[path.length - 1]] === last && missed
+      ? `Your line reached ${last} but missed ${missed} square${missed === 1 ? "" : "s"} — it has to go through every one. `
+      : "";
+    return { cells: [keep], kind: "back", text: `${why}Your line goes the wrong way after the glowing square — tap it to back up to there.` };
   }
   if (path.length >= solution.length) return null;
   const head = path[path.length - 1];

@@ -59,7 +59,8 @@ export function allCodes({ pegs, colors, repeats }) {
 
 const cache = new Map();
 const codesFor = (level) => {
-  const key = JSON.stringify(level);
+  // Only these settings matter (callers may pass a whole game state, which changes every move).
+  const key = `${level.pegs}-${level.colors}-${level.repeats}`;
   if (!cache.has(key)) cache.set(key, allCodes(level));
   return cache.get(key);
 };
@@ -84,14 +85,17 @@ export function createCode(level, seed) {
  * The guess that splits the codes still possible most evenly (so its answer rules out the most),
  * preferring guesses that could be the code. Large sets are sampled to keep it quick.
  */
-export function bestGuess(level, guesses) {
+export function bestGuess(level, guesses, current = []) {
   const possible = possibleCodes(level, guesses);
-  if (possible.length <= 2) return possible[0];
+  // Keep any pegs already placed, so the suggestion is exactly what the row will show.
+  const keeps = possible.filter((code) => current.every((color, spot) => color == null || code[spot] === color));
+  if (!keeps.length) return null;
+  if (keeps.length <= 2) return keeps[0];
   const sample = (list, n) => (list.length <= n ? list : Array.from({ length: n }, (_, i) => list[Math.floor((i * list.length) / n)]));
   const targets = sample(possible, 300);
   let best = null;
   let bestWorst = Infinity;
-  for (const guess of sample(possible, 150)) {
+  for (const guess of sample(keeps, 150)) {
     const groups = new Map();
     for (const code of targets) {
       const s = score(guess, code);
@@ -135,14 +139,24 @@ export function nextCodeHint(level, guesses, current) {
     return { kind: "only", code: possible[0], count: 1, text: "Only one code fits all your clues — it's shown in your guess row." };
   }
   if (guesses.length) {
-    for (let spot = 0; spot < level.pegs; spot++) {
+    // Only the next empty spot: tapping a color always fills that one, so the hint can be followed.
+    const spot = current.indexOf(null);
+    if (spot !== -1) {
       const color = possible[0][spot];
-      if (current[spot] !== color && possible.every((code) => code[spot] === color)) {
+      if (possible.every((code) => code[spot] === color)) {
         return { kind: "known", spot, color, count: possible.length, text: `Your clues prove spot ${spot + 1} is ${colorName(color)}: every code that fits has it there.` };
       }
     }
   }
-  const code = bestGuess(level, guesses);
+  const code = bestGuess(level, guesses, current);
+  if (!code) {
+    // Each peg could be right on its own, but no code has them all together.
+    const spot = current.findLastIndex((color) => color != null);
+    return { kind: "clash", spot, color: current[spot], count: possible.length, text: `No code that fits your clues has these pegs together — take out the glowing ${colorName(current[spot])} and try another color.` };
+  }
+  if (!current.includes(null)) {
+    return { kind: "try", code, count: possible.length, text: `This guess fits every clue so far, so it could be right — tap Check.` };
+  }
   const text = guesses.length
     ? `${possible.length} codes still fit your clues. Try the guess shown: it could be right, and its answer will rule out the most.`
     : "Start with a guess that tests several colors at once, like the one shown.";

@@ -138,9 +138,12 @@ function zipCell(state, i, { hinted }) {
   const head = at === path.length - 1;
   // A hint on a square the line hasn't reached previews it with a dot; one on the line marks where to back up to.
   const preview = hinted.has(i) && at === -1 ? " hint-next" : "";
+  // Once the line reaches the last number, any squares it skipped are marked so they're easy to see.
+  const last = Math.max(...Object.values(numbers));
+  const missed = at === -1 && numbers[path[path.length - 1]] === last ? " is-missed" : "";
   return {
-    className: `cell zipc${at !== -1 ? " is-on" : ""}${head ? " is-head" : ""}${number !== undefined ? " has-num" : ""}${preview}`,
-    label: `${number !== undefined ? `Number ${number}` : "Square"}${at !== -1 ? ", on the line" : ""}${head ? " (end)" : ""}, row ${Math.floor(i / size) + 1}, column ${(i % size) + 1}`,
+    className: `cell zipc${at !== -1 ? " is-on" : ""}${head ? " is-head" : ""}${number !== undefined ? " has-num" : ""}${preview}${missed}`,
+    label: `${number !== undefined ? `Number ${number}` : "Square"}${at !== -1 ? ", on the line" : missed ? ", missed by the line" : ""}${head ? " (end)" : ""}, row ${Math.floor(i / size) + 1}, column ${(i % size) + 1}`,
     text: number !== undefined ? String(number) : "",
   };
 }
@@ -153,19 +156,29 @@ const cellsOf = (boardEl) => boardEl.querySelectorAll(":scope > [data-index]");
  * Draws the board. `hint` is a square (or list of squares) to highlight; `finished` locks the
  * board. New buttons are made only when the board's shape changes.
  */
+/** Puzzles with `look.wide` get a side-by-side layout when their space is wider than tall. */
+function layoutOf(boardEl, puzzle) {
+  const area = boardEl.parentElement;
+  const wide = Boolean(puzzle.look.wide) && Boolean(area) && area.clientWidth > area.clientHeight;
+  if (wide) boardEl.dataset.wide = "true";
+  else delete boardEl.dataset.wide;
+  return { wide };
+}
+
 export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = false, regionLetters = false } = {}) {
   const puzzle = puzzleById(puzzleId);
-  const [cols, rows] = puzzle.grid(state);
+  const layout = layoutOf(boardEl, puzzle);
+  const [cols, rows] = puzzle.grid(state, layout);
   const count = puzzle.cellCount?.(state) ?? cols * rows;
   const draw = DRAW[puzzleId];
   const hinted = new Set(hint === null ? [] : [hint].flat());
   const clashes = puzzle.clashes?.(state) ?? new Set();
   boardEl.className = `board board-${puzzleId}${finished ? " is-finished" : ""}`;
   boardEl.style.setProperty("--cols", puzzle.place && !puzzle.boardVars ? cols * 2 : cols); // Peg Jump uses half-width columns
-  for (const [name, value] of Object.entries(puzzle.boardVars?.(state) ?? {})) boardEl.style.setProperty(name, value);
-  const extras = puzzle.extras?.(state, { hint }) ?? [];
+  for (const [name, value] of Object.entries(puzzle.boardVars?.(state, layout) ?? {})) boardEl.style.setProperty(name, value);
+  const extras = puzzle.extras?.(state, { hint, ...layout }) ?? [];
 
-  const shape = `${puzzleId}:${cols}x${rows}:${count}:${extras.length}`;
+  const shape = `${puzzleId}:${cols}x${rows}:${count}:${extras.length}:${layout.wide}`;
   if (boardEl.dataset.shape !== shape) {
     boardEl.dataset.shape = shape;
     const buttons = [];
@@ -174,7 +187,7 @@ export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = 
       button.type = "button";
       button.dataset.index = i;
       if (puzzle.place) {
-        const spot = puzzle.place(state, i);
+        const spot = puzzle.place(state, i, layout);
         button.style.gridRow = spot.row;
         button.style.gridColumn = spot.span ? `${spot.col} / span ${spot.span}` : spot.col;
       }
@@ -289,7 +302,7 @@ const MAX_BOARD = 720;
 /** Sizes squares to fill the space available, so the board is as big as the screen allows. */
 export function fitBoard(areaEl, boardEl, puzzleId, state) {
   const puzzle = puzzleById(puzzleId);
-  let [cols, rows] = puzzle.grid(state);
+  let [cols, rows] = puzzle.grid(state, layoutOf(boardEl, puzzle));
   const { gap, pad = 0, min = 24, turnable = false } = puzzle.look;
   // A tall board on a wide screen (Minesweeper on a phone held sideways) is turned on its side:
   // the CSS lays the squares out column by column, which swaps rows and columns on screen.

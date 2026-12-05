@@ -321,6 +321,13 @@ function tap(index) {
   feedback(puzzle.feel?.(before, state, index) ?? { haptic: "tap" });
   afterMove(moved);
   animateMove(byId("board"), game.puzzleId, before, state);
+  showNotice(puzzle, before, state);
+}
+
+/** A puzzle's message after a move, if it has one (Zip: the line skipped squares). */
+function showNotice(puzzle, before, after) {
+  const note = !app.game?.finished && puzzle.notice?.(before, after);
+  if (note) toast(note, { untilMove: true });
 }
 
 /** Plays a move's sound and vibration: { sound, haptic, detail }. */
@@ -666,9 +673,11 @@ function wireBoard() {
     if (next === app.game.state) return;
     if (!drag.saved) app.game.moves += 1;
     drag.saved = true;
+    const before = app.game.state;
     app.game.state = next;
     feedback(puzzle.paintFeel(drag.value));
     afterMove(0); // redraws and saves, and a drag can finish the puzzle
+    showNotice(puzzle, before, next);
   };
   board.addEventListener("pointermove", (event) => {
     if (!drag || event.pointerId !== drag.pointerId || !app.game || app.game.finished) return;
@@ -857,7 +866,7 @@ function init() {
   });
   addEventListener("pagehide", () => saveGame());
   addEventListener("resize", () => {
-    if (app.game) fitBoard(byId("board-area"), byId("board"), app.game.puzzleId, app.game.state);
+    if (app.game) drawBoard(); // a turned phone can change the board's layout, not just its size
   });
 
   renderHome();
