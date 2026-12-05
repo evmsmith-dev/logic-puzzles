@@ -717,6 +717,8 @@ test("the level panel closes with ✕, the backdrop, or the phone's Back, and Ho
   await expect(page.locator("#help-overlay")).toBeVisible();
   await expect(page.locator("#level-overlay")).toBeHidden();
   await expect(page.locator("#help-title")).toHaveText("How to play Zip");
+});
+
 test("Zip: reaching the last number with squares left marks the empty squares and says so", async ({ page }) => {
   const numbers = { 16: 1, 5: 2, 24: 3, 13: 4, 18: 5, 7: 6, 9: 7, 4: 8 };
   const solution = [16, 11, 6, 1, 0, 5, 10, 15, 20, 21, 22, 23, 24, 19, 14, 13, 18, 17, 12, 7, 2, 3, 8, 9, 4];
