@@ -180,6 +180,74 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .daily-streak { flex: 1; font-weight: 600; font-size: 0.85rem; line-height: 1.25; text-align: right; white-space: nowrap; }
 .daily-streak.is-tip { white-space: normal; min-width: 7em; font-size: 0.8rem; }
 
+/* Challenges: Today and the other challenges as cards in a row, swiped sideways. The next card
+   peeks in from the right; the dots under the row name the cards and jump between them. */
+.challenges { margin-bottom: 0; }
+/* Taller than it looks, so the small dots are easy to tap. */
+.challenge-dot::after { content: ""; position: absolute; inset: -8px -2px; }
+.challenge-track {
+  display: flex; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scrollbar-width: none;
+  /* The row runs to the screen's edges, so the next card peeks from the edge. */
+  margin: 0 calc(-1 * max(16px, env(safe-area-inset-right))) 0 calc(-1 * max(16px, env(safe-area-inset-left)));
+  padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  scroll-padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+}
+.challenge-track::-webkit-scrollbar { display: none; }
+.challenge-card { flex: 0 0 calc(100% - 26px); box-sizing: border-box; scroll-snap-align: center; scroll-snap-stop: always; }
+.challenge-card:first-child { scroll-snap-align: start; }
+.challenge-card:last-child { scroll-snap-align: end; }
+.challenge-track > .daily-card { display: flex; flex-direction: column; justify-content: space-between; }
+/* With only Today, there's nothing to swipe to: the card takes the whole width. */
+.challenges.is-single .challenge-card { flex-basis: 100%; }
+.challenges.is-single .challenge-dots { display: none; }
+.challenge-dots { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 6px 0 0; }
+.challenge-dot {
+  position: relative; border: 0; border-radius: 999px; height: 24px; min-width: 28px; padding: 0 6px;
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--primary-soft); color: var(--primary-dark); font-weight: 700; font-size: 0.8rem;
+}
+.challenge-dot[aria-current="true"] { background: var(--primary); color: #fff; padding: 0 10px; }
+:root[data-theme="dark"] .challenge-dot[aria-current="true"] { background: #3949ab; }
+.challenge-dot .dot-name { display: none; }
+.challenge-dot[aria-current="true"] .dot-name { display: inline; }
+.challenge-dot .dot-pip { position: absolute; top: -1px; right: -1px; width: 8px; height: 8px; border-radius: 50%; background: #ff5252; box-shadow: 0 0 0 2px var(--bg); }
+
+/* A challenge card: its own colour, the same yellow Play as Today. */
+.cc { color: #fff; border-radius: 22px; padding: 12px 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; justify-content: space-between; gap: 8px; position: relative; overflow: hidden; }
+.cc-weekly { background: linear-gradient(135deg, #00897b, #004d40); }
+.cc-event { background: linear-gradient(135deg, #2e7d32, #1b3d1f); }
+:root[data-theme="dark"] .cc { filter: brightness(0.88); }
+.cc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cc h2 { margin: 0; font-size: 0.95rem; font-weight: 600; opacity: 0.92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-tag { flex: none; font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.22); }
+.cc-tag.is-hot { background: #e53935; }
+.cc-row { display: flex; align-items: center; gap: 12px; }
+.cc-main { flex: 1; min-width: 0; }
+.cc-name { margin: 0 0 2px; font-size: 1.25rem; font-weight: 700; line-height: 1.15; }
+.cc-sub { margin: 0; font-size: 0.82rem; opacity: 0.92; line-height: 1.3; }
+.cc .daily-next { margin-top: 8px; }
+.cc-done { margin: 6px 0 0; font-weight: 700; font-size: 1rem; }
+.cc-foot > span { white-space: nowrap; }
+.cc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.82rem; font-weight: 600; }
+.game-icon.cc-art { flex: none; width: 76px; height: 76px; padding: 10px; border-radius: 16px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5); }
+.cc-art.is-mystery { position: relative; }
+.cc-art.is-mystery > :not(.cc-q) { opacity: 0.35; }
+.cc-q { position: absolute; inset: 0; display: grid; place-items: center; font-size: 2rem; font-weight: 800; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+.medals { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.medals li { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem; background: rgba(255, 255, 255, 0.16); }
+.medals li.is-won { background: #ffd54f; }
+.medals li.is-now { background: none; border: 2px dashed var(--accent); box-sizing: border-box; }
+.doors { display: grid; grid-template-columns: repeat(var(--cols, 6), 1fr); gap: 4px; }
+.door {
+  border: 0; border-radius: 8px; min-height: 30px; padding: 0; display: grid; place-items: center;
+  font-weight: 700; font-size: 0.8rem; background: rgba(255, 255, 255, 0.14); color: rgba(255, 255, 255, 0.75);
+}
+.door.is-done { background: #fff; color: #2e7d32; }
+.door.is-open { background: rgba(255, 255, 255, 0.4); color: #1b3d1f; }
+.door.is-today { background: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 2px #fff, 0 0 10px 2px rgba(255, 202, 40, 0.8); }
+.cc-snow { position: absolute; right: -8px; top: -12px; font-size: 3.6rem; opacity: 0.14; pointer-events: none; }
+
 .section-title { display: flex; justify-content: space-between; align-items: baseline; margin: 10px 2px 8px; font-size: 1.15rem; color: var(--muted); }
 .star-total { font-size: 0.85rem; font-weight: 600; }
 /* All puzzles: bold coloured tiles, three to a row on phones, each with a picture of its board.
@@ -819,7 +887,14 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #home .section-title { grid-row: 3; margin: 0 2px 6px; }
   #home .puzzle-grid { grid-row: 4; }
   #home .install-card { grid-row: 5; margin-top: 8px; }
-  #home .daily-card { grid-column: 1; grid-row: 2 / 5; align-self: start; padding: 10px 12px; border-radius: 18px; }
+  #home .challenges { grid-column: 1; grid-row: 2 / 5; align-self: start; min-width: 0; margin: 0; }
+  #home .challenge-track { margin: 0; padding: 0; scroll-padding: 0; gap: 8px; }
+  #home .challenge-card { flex-basis: calc(100% - 22px); padding: 10px 12px; border-radius: 18px; }
+  #home .challenges.is-single .challenge-card { flex-basis: 100%; }
+  #home .challenge-dots { margin: 4px 0 0; }
+  #home .challenge-dot { height: 22px; min-width: 26px; }
+  #home .medals { gap: 3px; }
+  #home .medals li { width: 18px; height: 18px; font-size: 0.66rem; }
   .puzzle-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .puzzle-tile { min-height: 78px; padding: 4px 3px 3px; }
   .tile-picture { width: 36px; height: 36px; font-size: 1.6rem; }

@@ -17,6 +17,8 @@ Twelve classic logic puzzles as an installable web app that works offline:
 
 There's also a **daily set**: four Medium puzzles that rotate. The eleven daily games (every game except Peg Jump) take turns, each coming up 4 days in every 11, the same for everyone that day. Finishing all four keeps a streak going: each time games were added, days from before keep the set they had, so older streaks aren't broken. The app saves best times and moves on the device, resumes an unfinished puzzle after it closes, and pauses the clock while it's in the background. A hint is available when you're stuck, but a puzzle solved with a hint doesn't set a best time.
 
+Swiping the Today card shows more **challenges**, each on its own card: the **weekly big one** (one Hard puzzle a week from the logic games, saved separately so other puzzles don't replace it, with a 🏅 per week solved and a weeks-in-a-row count) and seasonal **events** with a door a day (the first is ❄️ 12 days of puzzles, Dec 13–24; missed doors stay open until it ends). Events are listed in `src/lib/challenges.js`. Challenges never affect the daily streak.
+
 ## How it's built
 
 - Plain HTML, CSS and JavaScript (ES modules), with no framework.

@@ -37,7 +37,10 @@
 
     <button type="button" id="continue-btn" class="continue-card" hidden></button>
 
-    <section class="daily-card" aria-labelledby="daily-title">
+    <!-- Challenges: a row of cards to swipe through. Today's daily set is always first. -->
+    <section id="challenges" class="challenges" aria-label="Challenges">
+    <div id="challenge-track" class="challenge-track">
+    <section class="daily-card challenge-card" data-card="today" aria-labelledby="daily-title">
       <div class="daily-top">
         <div id="daily-ring" class="daily-ring"><span id="daily-count" class="daily-count" aria-hidden="true"></span><span id="daily-status" class="visually-hidden"></span></div>
         <div class="daily-main">
@@ -52,6 +55,11 @@
         <ol id="daily-week" class="daily-week" aria-label="This week"></ol>
         <span id="daily-streak" class="daily-streak"></span>
       </div>
+    </section>
+    <section id="event-card" class="cc cc-event challenge-card" data-card="event" aria-labelledby="event-title" hidden></section>
+    <section id="weekly-card" class="cc cc-weekly challenge-card" data-card="weekly" aria-labelledby="weekly-title"></section>
+    </div>
+    <nav id="challenge-dots" class="challenge-dots" aria-label="Challenges"></nav>
     </section>
 
     <h2 class="section-title"><span>All puzzles</span> <span id="star-total" class="star-total"></span></h2>

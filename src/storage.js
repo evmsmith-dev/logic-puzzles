@@ -5,6 +5,8 @@ const PREFIX = "logicPuzzles_";
 export const KEYS = {
   stats: "stats",
   daily: "daily",
+  weekly: "weekly",
+  events: "events",
   current: "current",
   theme: "theme",
   helpSeen: "helpSeen",
