@@ -55,10 +55,38 @@ export const PICTURES = {
 };
 
 /**
- * Pictures for seasonal events, by theme. An event names which door shows which (see EVENTS in
+ * Pictures for seasonal events, by theme. An event names which door shows which (see HOLIDAYS in
  * src/lib/challenges.js); they're checked by the same tests as the pictures above.
  */
 export const THEMED_PICTURES = {
+  newyear: [
+    { name: "fireworks", emoji: "🎆", rows: ["#.#.#", ".###.", "##.##", ".###.", "#.#.#"] },
+    { name: "a clock at midnight", emoji: "🕛", rows: [".###.", "#.#.#", "#.###", "#...#", ".###."] },
+  ],
+  valentines: [
+    { name: "a love letter", emoji: "💌", rows: ["#####", "##.##", "#.#.#", "#...#", "#####"] },
+    { name: "a heart", emoji: "❤️", rows: [".#.#.", "#####", "#####", ".###.", "..#.."] },
+  ],
+  stpatricks: [
+    { name: "a top hat", emoji: "🎩", rows: [".###.", ".#.#.", ".###.", "#####", "....."] },
+    { name: "a shamrock", emoji: "☘️", rows: [".#.#.", "#####", ".###.", "..#..", "..#.."] },
+  ],
+  easter: [
+    { name: "a bunny", emoji: "🐰", rows: [".#.#.", ".#.#.", ".###.", "##.##", ".###."] },
+    { name: "an Easter egg", emoji: "🥚", rows: [".###.", "#####", "#.#.#", "#####", ".###."] },
+  ],
+  july4: [
+    { name: "a flag", emoji: "🇺🇸", rows: ["#.###", "#####", "#####", "#####", "#...."] },
+    { name: "a rocket firework", emoji: "🎇", rows: ["..#..", ".###.", ".###.", "#####", "#.#.#"] },
+  ],
+  halloween: [
+    { name: "a ghost", emoji: "👻", rows: [".###.", "#####", "#.#.#", "#####", "#.#.#"] },
+    { name: "a jack-o'-lantern", emoji: "🎃", rows: ["..#..", "#####", "#.#.#", "#####", ".###."] },
+  ],
+  thanksgiving: [
+    { name: "an autumn leaf", emoji: "🍂", rows: ["..##.", ".###.", "####.", "###..", "#...."] },
+    { name: "a turkey", emoji: "🦃", rows: ["#.#.#", ".###.", "#####", ".###.", ".#.#."] },
+  ],
   christmas: [
     { name: "a present", emoji: "🎁", rows: [".#.#.", "..#..", "#####", "#.#.#", "#####"] },
     { name: "a snowman", emoji: "⛄", rows: [".###.", ".#.#.", ".###.", "##.##", "#####"] },

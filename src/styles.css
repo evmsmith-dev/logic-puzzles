@@ -246,24 +246,25 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .door.is-done { background: #fff; color: #2e7d32; }
 .door.is-open { background: rgba(255, 255, 255, 0.4); color: #1b3d1f; }
 .door.is-today { background: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 2px #fff, 0 0 10px 2px rgba(255, 202, 40, 0.8); }
-/* Christmas: a red card with falling snow, white doors with a gold rim, a picture behind each solved door. */
-.cc-event.is-christmas {
+/* Holiday events: the holiday's colours with a scatter of sparkles, doors with a coloured rim,
+   and a picture behind each solved door. */
+.cc-event.is-themed {
   background:
     radial-gradient(circle at 12% 18%, rgba(255, 255, 255, 0.35) 0 1.5px, transparent 2px),
     radial-gradient(circle at 78% 30%, rgba(255, 255, 255, 0.3) 0 1.5px, transparent 2px),
     radial-gradient(circle at 40% 70%, rgba(255, 255, 255, 0.25) 0 1.5px, transparent 2px),
     radial-gradient(circle at 90% 85%, rgba(255, 255, 255, 0.3) 0 1.5px, transparent 2px),
     radial-gradient(circle at 60% 12%, rgba(255, 255, 255, 0.3) 0 1px, transparent 1.5px),
-    linear-gradient(135deg, #d32f2f, #7f1010);
+    linear-gradient(135deg, var(--ev-a), var(--ev-b));
   background-size: 90px 70px, 110px 90px, 70px 80px, 120px 100px, 60px 50px, auto;
-  box-shadow: inset 0 0 0 3px rgba(255, 213, 79, 0.55), var(--shadow);
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--ev-rim) 60%, transparent), var(--shadow);
 }
-.is-christmas .door { background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1.5px rgba(255, 213, 79, 0.5); color: #fff; }
-.is-christmas .door.is-done { background: #fff; box-shadow: inset 0 0 0 2px #2e7d32; font-size: 1rem; }
-.is-christmas .door.is-open { background: rgba(255, 255, 255, 0.45); color: #7f1010; }
-.is-christmas .door.is-today { background: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 2px #fff, 0 0 10px 2px rgba(255, 202, 40, 0.8); }
-.is-christmas .cc-tag.is-hot { background: #1b5e20; }
-.is-christmas .cc-snow { opacity: 0.2; }
+.is-themed .door { background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ev-rim) 55%, transparent); color: #fff; }
+.is-themed .door.is-done { background: #fff; box-shadow: inset 0 0 0 2px var(--ev-a); font-size: 1rem; }
+.is-themed .door.is-open { background: rgba(255, 255, 255, 0.45); color: var(--ev-b); }
+.is-themed .door.is-today { background: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 2px #fff, 0 0 10px 2px rgba(255, 202, 40, 0.8); }
+.is-themed .cc-tag.is-hot { background: var(--ev-tag); }
+.is-themed .cc-snow { opacity: 0.22; }
 .cc-snow { position: absolute; right: -8px; top: -12px; font-size: 3.6rem; opacity: 0.14; pointer-events: none; }
 
 .section-title { display: flex; justify-content: space-between; align-items: baseline; margin: 10px 2px 8px; font-size: 1.15rem; color: var(--muted); }

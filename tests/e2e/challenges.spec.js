@@ -1,11 +1,11 @@
 // Home's challenge carousel: Today first, then a seasonal event and the weekly big one.
 import { expect, test } from "@playwright/test";
 import { DAILY_PUZZLES, dailyRotation } from "../../src/puzzles/index.js";
-import { EVENTS, doorPicture, doorPuzzle, weekStart, weeklyPuzzle } from "../../src/lib/challenges.js";
+import { doorPicture, findEvent, doorPuzzle, weekStart, weeklyPuzzle } from "../../src/lib/challenges.js";
 import { addDays } from "../../src/lib/random.js";
 import * as h from "./helpers.js";
 
-const EVENT = EVENTS[0];
+const EVENT = findEvent("christmas-2026");
 const EVENT_GAMES = DAILY_PUZZLES.map((p) => p.id);
 
 test("Today is the first card; the dots name the cards and jump between them", async ({ page }) => {
@@ -69,7 +69,7 @@ test("an event shows a few days ahead, then opens a door a day; missed doors sta
   const picture = doorPicture(doorPuzzle(EVENT, door, EVENT_GAMES).seed);
   const page2 = await page.context().newPage();
   await h.openApp(page2, { day: addDays(EVENT.start, door + 1) });
-  await expect(page2.locator("#event-card")).toHaveClass(/is-christmas/);
+  await expect(page2.locator("#event-card")).toHaveClass(/is-themed is-christmas/);
   await expect(page2.locator("#event-card .door:not([disabled])")).toHaveCount(door + 2);
   await expect(page2.locator(`#event-card .door[data-door="${door + 2}"]`)).toHaveClass(/is-today/);
   await page2.locator('[data-goto="event"]').click();

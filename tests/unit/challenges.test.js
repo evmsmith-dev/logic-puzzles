@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EVENTS, WEEKLY_GAMES, currentEvent, doorPicture, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "../../src/lib/challenges.js";
+import { HOLIDAYS, WEEKLY_GAMES, currentEvent, doorPicture, easter, eventsFor, findEvent, thanksgiving, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "../../src/lib/challenges.js";
 import { addDays } from "../../src/lib/random.js";
 
 test("a week runs Monday to Sunday", () => {
@@ -55,7 +55,7 @@ test("each door has its own fixed puzzle, and only a door's first finish counts"
 test("picture doors are themed Nonograms of the right size; the other doors skip Nonogram", async () => {
   const { NONOGRAM_LEVELS } = await import("../../src/puzzles/nonogram.js");
   const games = ["nonogram", "a", "b", "c"];
-  for (const event of EVENTS.filter((e) => e.pictureDoors)) {
+  for (const event of eventsFor(2027)) {
     for (let n = 1; n <= event.days; n++) {
       const door = doorPuzzle(event, n, games);
       const picture = doorPicture(door.seed);
@@ -67,7 +67,33 @@ test("picture doors are themed Nonograms of the right size; the other doors skip
         assert.equal(picture, null);
       }
     }
-    assert.equal(event.doorArt.length, event.days);
+    assert.equal(event.doorArt.length, event.days, event.id);
   }
   assert.equal(doorPicture("2026-12-13"), null);
+});
+
+test("holidays land on the right dates every year, each ending on its day", () => {
+  assert.equal(easter(2026), "2026-04-05");
+  assert.equal(easter(2027), "2027-03-28");
+  assert.equal(easter(2030), "2030-04-21");
+  assert.equal(thanksgiving(2026), "2026-11-26");
+  assert.equal(thanksgiving(2027), "2027-11-25");
+  const events = eventsFor(2027);
+  assert.equal(events.length, Object.keys(HOLIDAYS).length);
+  const byTheme = Object.fromEntries(events.map((e) => [e.theme, e]));
+  assert.equal(byTheme.valentines.start, "2027-02-08");
+  assert.equal(byTheme.july4.start, "2027-06-28");
+  assert.equal(byTheme.christmas.start, "2027-12-13");
+  assert.equal(byTheme.newyear.start, "2027-12-26"); // ends on New Year's Day 2028
+  assert.deepEqual(findEvent("halloween-2027"), byTheme.halloween);
+  assert.equal(findEvent("nope-2027"), null);
+});
+
+test("the card shows the running event, and the next one a few days before it starts", () => {
+  assert.equal(currentEvent("2026-12-12").phase, "soon");
+  assert.equal(currentEvent("2026-12-24").event.id, "christmas-2026"); // New Year is counting down, but Christmas runs
+  assert.equal(currentEvent("2026-12-25").event.id, "newyear-2026");
+  assert.equal(currentEvent("2027-01-01").event.id, "newyear-2026");
+  assert.equal(currentEvent("2027-01-02"), null);
+  assert.equal(currentEvent("2027-10-31").door, 7);
 });
