@@ -1,12 +1,11 @@
 // Home's challenge carousel: Today first, then a seasonal event and the weekly big one.
 import { expect, test } from "@playwright/test";
 import { DAILY_PUZZLES, dailyRotation } from "../../src/puzzles/index.js";
-import { EVENTS, doorPuzzle, weekStart, weeklyPuzzle } from "../../src/lib/challenges.js";
+import { doorPicture, findEvent, doorPuzzle, weekStart, weeklyPuzzle } from "../../src/lib/challenges.js";
 import { addDays } from "../../src/lib/random.js";
-import { solve as solveLights } from "../../src/puzzles/lights-out.js";
 import * as h from "./helpers.js";
 
-const EVENT = EVENTS[0];
+const EVENT = findEvent("christmas-2026");
 const EVENT_GAMES = DAILY_PUZZLES.map((p) => p.id);
 
 test("Today is the first card; the dots name the cards and jump between them", async ({ page }) => {
@@ -65,21 +64,23 @@ test("an event shows a few days ahead, then opens a door a day; missed doors sta
   await expect(page.locator("#event-card")).toContainText("Starts tomorrow");
   await expect(page.locator("#event-card .door:not([disabled])")).toHaveCount(0);
 
-  // Find a door with Lights Out behind it, and visit two days after it opened.
-  const door = Array.from({ length: EVENT.days - 2 }, (_, i) => i + 1).find((n) => doorPuzzle(EVENT, n, EVENT_GAMES).id === "lights-out");
-  test.skip(!door, "no Lights Out door in this event");
+  // The first picture door, visited two days after it opened: a Christmas picture to fill in.
+  const door = Number(Object.keys(EVENT.pictureDoors).sort((a, b) => a - b)[0]);
+  const picture = doorPicture(doorPuzzle(EVENT, door, EVENT_GAMES).seed);
   const page2 = await page.context().newPage();
   await h.openApp(page2, { day: addDays(EVENT.start, door + 1) });
+  await expect(page2.locator("#event-card")).toHaveClass(/is-themed is-christmas/);
   await expect(page2.locator("#event-card .door:not([disabled])")).toHaveCount(door + 2);
   await expect(page2.locator(`#event-card .door[data-door="${door + 2}"]`)).toHaveClass(/is-today/);
   await page2.locator('[data-goto="event"]').click();
   await page2.locator(`#event-card .door[data-door="${door}"]`).click();
   await expect(page2.locator("#game-level")).toContainText(`Door ${door}`);
-  const taps = solveLights(await h.readLights(page2), 4);
-  for (const cell of taps) await h.tapCell(page2, cell);
-  await h.expectSolved(page2, "Lights Out solved!");
+  const cells = picture.rows.join("").split("");
+  for (const [i, ch] of cells.entries()) if (ch === "#") await h.tapCell(page2, i);
+  await h.expectSolved(page2, "Nonogram solved!");
   await expect(page2.locator("#result-text")).toContainText(`1 of ${EVENT.days} doors done`);
   await expect(page2.locator("#result-primary")).toHaveText("Next door");
   await page2.locator("#result-secondary").click();
   await expect(page2.locator(`#event-card .door[data-door="${door}"]`)).toHaveClass(/is-done/);
+  await expect(page2.locator(`#event-card .door[data-door="${door}"]`)).toHaveText(EVENT.doorArt[door - 1]);
 });

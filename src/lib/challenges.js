@@ -1,6 +1,7 @@
 // The challenges beside the daily set on Home's carousel: one big puzzle a week, and seasonal
 // events with a door a day. Pure functions over plain objects; main.js draws and saves them.
 import { addDays } from "./random.js";
+import { THEMED_PICTURES } from "../puzzles/nonogram-pictures.js";
 
 // ---------- Weekly big one ----------
 
@@ -51,26 +52,122 @@ export function recordWeekly(weekly, monday, result) {
 
 // ---------- Seasonal events ----------
 
+const pad = (n) => String(n).padStart(2, "0");
+
+/** Easter Sunday ("YYYY-MM-DD") in `year` (the Gregorian computus). */
+export function easter(year) {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+/** US Thanksgiving ("YYYY-MM-DD"): the fourth Thursday of November. */
+export function thanksgiving(year) {
+  const first = new Date(year, 10, 1).getDay(); // Sunday 0
+  return `${year}-11-${pad(1 + ((4 - first + 7) % 7) + 21)}`;
+}
+
 /**
- * Events, in date order. Each has a door a day from `start` for `days` days; a door's puzzle is
- * fixed by the event's id and the door's number. Missed doors stay open until the event ends.
+ * Holiday events, each a week (Christmas: 12 days) ending on the holiday, every year. A door a
+ * day; `pictureDoors` are themed Nonograms ({ door: [picture in THEMED_PICTURES[theme], level] });
+ * `doorArt` is what each solved door shows; `colors` and `rim` style the card.
  */
-export const EVENTS = [
-  { id: "winter-2026", name: "12 days of puzzles", short: "12 days", emoji: "❄️", badge: "🎄", start: "2026-12-13", days: 12, level: "easy" },
-];
+export const HOLIDAYS = {
+  newyear: {
+    name: "New Year countdown", short: "New Year", emoji: "🎉", badge: "🥂", deco: "✨",
+    colors: ["#303f9f", "#0d1033"], rim: "#ffd54f", tag: "#c2185b",
+    ends: (y) => `${y + 1}-01-01`, days: 7,
+    pictureDoors: { 4: [0, "easy"], 7: [1, "easy"] },
+    doorArt: ["🎈", "🎊", "🕯️", "🎆", "🍾", "🎶", "🕛"],
+  },
+  valentines: {
+    name: "Valentine's week", short: "Valentine's", emoji: "💘", badge: "💝", deco: "💕",
+    colors: ["#ec407a", "#880e4f"], rim: "#ffffff", tag: "#4a148c",
+    ends: (y) => `${y}-02-14`, days: 7,
+    pictureDoors: { 4: [0, "easy"], 7: [1, "easy"] },
+    doorArt: ["🌹", "🍫", "💐", "💌", "🧸", "💍", "❤️"],
+  },
+  stpatricks: {
+    name: "St Patrick's week", short: "St Patrick's", emoji: "☘️", badge: "🌈", deco: "🍀",
+    colors: ["#43a047", "#1b5e20"], rim: "#ffd54f", tag: "#e65100",
+    ends: (y) => `${y}-03-17`, days: 7,
+    pictureDoors: { 4: [0, "easy"], 7: [1, "easy"] },
+    doorArt: ["🍀", "🌈", "🪙", "🎻", "🎩", "🥔", "☘️"],
+  },
+  easter: {
+    name: "Easter egg hunt", short: "Easter", emoji: "🐣", badge: "🧺", deco: "🌷",
+    colors: ["#7e57c2", "#4527a0"], rim: "#fff59d", tag: "#00897b",
+    ends: (y) => easter(y), days: 7,
+    pictureDoors: { 4: [0, "easy"], 7: [1, "easy"] },
+    doorArt: ["🌷", "🐣", "🥕", "🐰", "🦋", "🍫", "🥚"],
+  },
+  july4: {
+    name: "Fourth of July", short: "July 4th", emoji: "🎆", badge: "🏅", deco: "⭐",
+    colors: ["#1e3a8a", "#0b1640"], rim: "#ef5350", tag: "#c62828",
+    ends: (y) => `${y}-07-04`, days: 7,
+    pictureDoors: { 4: [0, "easy"], 7: [1, "easy"] },
+    doorArt: ["⭐", "🍉", "🌭", "🧨", "🦅", "🎇", "🎆"],
+  },
+  halloween: {
+    name: "Halloween week", short: "Halloween", emoji: "🎃", badge: "🍬", deco: "🦇",
+    colors: ["#ef6c00", "#3e1f00"], rim: "#b388ff", tag: "#4a148c",
+    ends: (y) => `${y}-10-31`, days: 7,
+    pictureDoors: { 4: [0, "easy"], 7: [1, "easy"] },
+    doorArt: ["🕸️", "🦇", "🕯️", "👻", "🍭", "🧙", "🎃"],
+  },
+  thanksgiving: {
+    name: "Thanksgiving week", short: "Thanksgiving", emoji: "🦃", badge: "🥧", deco: "🍁",
+    colors: ["#a1572a", "#4e2a12"], rim: "#ffcc80", tag: "#bf360c",
+    ends: (y) => thanksgiving(y), days: 7,
+    pictureDoors: { 4: [0, "easy"], 7: [1, "easy"] },
+    doorArt: ["🍁", "🌽", "🥧", "🍂", "🍎", "🧺", "🦃"],
+  },
+  christmas: {
+    name: "12 puzzles of Christmas", short: "Christmas", emoji: "🎄", badge: "🌟", deco: "❄️",
+    colors: ["#d32f2f", "#7f1010"], rim: "#ffd54f", tag: "#1b5e20",
+    ends: (y) => `${y}-12-24`, days: 12,
+    pictureDoors: { 3: [0, "easy"], 6: [1, "easy"], 9: [2, "easy"], 12: [3, "medium"] },
+    doorArt: ["🧦", "🔔", "🎁", "🍪", "🦌", "⛄", "🕯️", "❄️", "🍬", "⭐", "🛷", "🎄"],
+  },
+};
+
+/** One holiday's event in `year`: { id, theme, start, days, level, …the holiday's settings }. */
+export function holidayEvent(theme, year) {
+  const holiday = HOLIDAYS[theme];
+  const start = addDays(holiday.ends(year), 1 - holiday.days);
+  return { ...holiday, id: `${theme}-${year}`, theme, start, level: "easy" };
+}
+
+/** Every holiday event in `year`, in date order. */
+export const eventsFor = (year) => Object.keys(HOLIDAYS).map((theme) => holidayEvent(theme, year)).sort((a, b) => (a.start < b.start ? -1 : 1));
+
+/** The event an id names ("christmas-2026"), or null. */
+export function findEvent(id) {
+  const match = /^([a-z0-9]+)-(\d{4})$/.exec(String(id));
+  return match && HOLIDAYS[match[1]] ? holidayEvent(match[1], Number(match[2])) : null;
+}
 
 /** Days before an event that its card shows, counting down. */
 export const EVENT_TEASE_DAYS = 3;
 
-/** The event to show on `today`: { event, door, phase } (phase "soon" or "on"), or null. */
-export function currentEvent(today, events = EVENTS) {
-  for (const event of events) {
+/**
+ * The event to show on `today`: { event, door, phase } (phase "soon" or "on"), or null. A running
+ * event wins over one that's only counting down.
+ */
+export function currentEvent(today, events = null) {
+  const year = Number(today.slice(0, 4));
+  const list = events ?? [...eventsFor(year - 1), ...eventsFor(year)];
+  let soon = null;
+  for (const event of list) {
     const end = addDays(event.start, event.days - 1);
     if (today > end) continue;
     if (today >= event.start) return { event, door: dayIndex(event.start, today) + 1, phase: "on" };
-    if (today >= addDays(event.start, -EVENT_TEASE_DAYS)) return { event, door: 0, phase: "soon" };
+    if (!soon && today >= addDays(event.start, -EVENT_TEASE_DAYS)) soon = { event, door: 0, phase: "soon" };
   }
-  return null;
+  return soon;
 }
 
 const dayIndex = (from, to) => {
@@ -87,10 +184,27 @@ export const daysUntil = (today, day) => dayIndex(today, day);
 /** Days left in an event, counting today. */
 export const eventDaysLeft = (event, today) => event.days - dayIndex(event.start, today);
 
-/** Door `n`'s puzzle: { id, level, seed }. The games take turns, starting from a different one each event. */
+/**
+ * Door `n`'s puzzle: { id, level, seed }. A picture door is a themed Nonogram; the other doors
+ * take turns through the games (leaving out Nonogram when there are picture doors), starting
+ * from a different game each event.
+ */
 export function doorPuzzle(event, n, gameIds) {
+  const seed = `${event.id}-door-${n}`;
+  const pictureDoor = event.pictureDoors?.[n];
+  if (pictureDoor) return { id: "nonogram", level: pictureDoor[1], seed };
+  const games = event.pictureDoors ? gameIds.filter((id) => id !== "nonogram") : gameIds;
+  const plain = Array.from({ length: n }, (_, i) => i + 1).filter((d) => !event.pictureDoors?.[d]).length;
   const offset = [...event.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
-  return { id: gameIds[(offset + n - 1) % gameIds.length], level: event.level, seed: `${event.id}-door-${n}` };
+  return { id: games[(offset + plain - 1) % games.length], level: event.level, seed };
+}
+
+/** The themed picture behind a door's seed ("<event id>-door-<n>"), or null. */
+export function doorPicture(seed) {
+  const match = /^(.+)-door-(\d+)$/.exec(String(seed));
+  const event = match && findEvent(match[1]);
+  const pictureDoor = event?.pictureDoors?.[Number(match[2])];
+  return pictureDoor ? THEMED_PICTURES[event.theme]?.[pictureDoor[0]] ?? null : null;
 }
 
 /** Records a solved door (only the first finish counts). */

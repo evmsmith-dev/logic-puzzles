@@ -3,7 +3,7 @@
 import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById, fifthDailyRotation, fourthDailyRotation, secondDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { addDays, dateKey, newSeed } from "./lib/random.js";
-import { EVENTS, currentEvent, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
+import { currentEvent, findEvent, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
 import { KEYS, readJson, writeJson } from "./storage.js";
 import { getSettings, onSettingsChange, setting, updateSettings } from "./lib/settings.js";
 import { audioSettingsChanged, play, setMood, unlockAudio } from "./ui/audio.js";
@@ -229,7 +229,7 @@ const monthDay = (key) => {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 };
 
-const eventById = (id) => EVENTS.find((event) => event.id === id);
+const eventById = (id) => findEvent(id);
 
 /** The name a challenge goes by on the game screen and the Continue card. */
 function challengeName(challenge) {
@@ -287,11 +287,16 @@ function renderChallenges(today, todayDone) {
       const open = phase === "on" && n <= door;
       const state = done ? "is-done" : n === door && phase === "on" ? "is-today" : open ? "is-open" : "is-shut";
       const words = done ? "solved" : n === door && phase === "on" ? "today's door" : open ? "missed, still open" : "not open yet";
-      return `<button type="button" class="door ${state}" data-door="${n}" aria-label="Door ${n}, ${words}"${open ? "" : " disabled"}>${done ? "★" : n}</button>`;
+      return `<button type="button" class="door ${state}" data-door="${n}" aria-label="Door ${n}, ${words}"${open ? "" : " disabled"}>${done ? event.doorArt?.[i] ?? "★" : n}</button>`;
     }).join("");
     const nextPuzzle = next ? puzzleById(doorChallenge(event, next).puzzleId) : null;
-    eventCard.style.setProperty("--cols", String(event.days <= 12 ? Math.ceil(event.days / 2) : 8));
-    eventCard.innerHTML = `<span class="cc-snow" aria-hidden="true">${event.emoji}</span>
+    eventCard.style.setProperty("--cols", String(event.days <= 8 ? event.days : event.days <= 12 ? Math.ceil(event.days / 2) : 8));
+    eventCard.className = `cc cc-event challenge-card is-themed is-${event.theme}`;
+    eventCard.style.setProperty("--ev-a", event.colors[0]);
+    eventCard.style.setProperty("--ev-b", event.colors[1]);
+    eventCard.style.setProperty("--ev-rim", event.rim);
+    eventCard.style.setProperty("--ev-tag", event.tag);
+    eventCard.innerHTML = `<span class="cc-snow" aria-hidden="true">${event.deco}</span>
       <div class="cc-head"><h2 id="event-title">${event.emoji} ${event.name}</h2>${tag}</div>
       <div class="doors" role="group" aria-label="Doors">${doors}</div>
       <div class="cc-row">
@@ -382,7 +387,8 @@ function markDots() {
 }
 
 /** The words and buttons of a solved challenge's result pop-up. */
-function challengeResult(challenge, bestNote) {
+function challengeResult(challenge, bestNote, winText = "") {
+  const lead = winText ? `${winText} ` : "";
   const home = ["Home", () => backToHome()];
   if (challenge.kind === "weekly") {
     const run = weeklyRun(app.weekly, dateKey());
@@ -395,13 +401,13 @@ function challengeResult(challenge, bestNote) {
   const event = eventById(challenge.key);
   const showing = currentEvent(dateKey());
   const count = Object.keys(app.events[event.id] || {}).length;
-  const next = showing?.event === event && showing.phase === "on" ? nextDoor(event, showing.door) : 0;
-  if (count === event.days) return { text: `${event.badge} All ${event.days} doors done! The ${event.badge} badge is yours.`, primary: home, secondary: ["Share", () => shareEvent(event)] };
+  const next = showing?.event.id === event.id && showing.phase === "on" ? nextDoor(event, showing.door) : 0;
+  if (count === event.days) return { text: `${lead}${event.badge} All ${event.days} doors done! The ${event.badge} badge is yours.`, primary: home, secondary: ["Share", () => shareEvent(event)] };
   if (next) {
     const { puzzleId, level, challenge: c } = doorChallenge(event, next);
-    return { text: `${count} of ${event.days} doors done. Door ${next} is still open.`, primary: ["Next door", () => startGame(puzzleId, level, { challenge: c })], secondary: home };
+    return { text: `${lead}${count} of ${event.days} doors done. Door ${next} is still open.`, primary: ["Next door", () => startGame(puzzleId, level, { challenge: c })], secondary: home };
   }
-  return { text: `${count} of ${event.days} doors done. The next door opens tomorrow.`, primary: home, secondary: ["Share", () => shareEvent(event)] };
+  return { text: `${lead}${count} of ${event.days} doors done. The next door opens tomorrow.`, primary: home, secondary: ["Share", () => shareEvent(event)] };
 }
 
 async function shareText(lines) {
@@ -779,7 +785,7 @@ function finishGame(won) {
   }
   let primary = null;
   let secondary = ["Home", () => backToHome()];
-  if (game.challenge) ({ text, primary, secondary } = challengeResult(game.challenge, bestNote));
+  if (game.challenge) ({ text, primary, secondary } = challengeResult(game.challenge, bestNote, puzzle.winText?.(game.state)));
   showResult({
     emoji: "🎉",
     art: puzzle.resultArt?.(game.state) ?? null,

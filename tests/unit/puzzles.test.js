@@ -12,7 +12,7 @@ import { BULB, DOT, LIGHTUP_LEVELS, WALL, brokenSquares as luBroken, createLight
 import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextStep as binaryStep, solveByLogic as solveBinary } from "../../src/puzzles/binary.js";
 import { CODE_LEVELS, createCode, possibleCodes, score } from "../../src/puzzles/codebreaker.js";
 import { ZIP_LEVELS, createZip, findPaths } from "../../src/puzzles/zip.js";
-import { PICTURES } from "../../src/puzzles/nonogram-pictures.js";
+import { PICTURES, THEMED_PICTURES } from "../../src/puzzles/nonogram-pictures.js";
 import { CROSS as NONO_CROSS, FILLED, clueOf, cluesFor, createNonogram, nextNonogramHint, parsePicture, solveLine, solvedByLines } from "../../src/puzzles/nonogram.js";
 
 const LEVELS = ["easy", "medium", "hard"];
@@ -530,6 +530,17 @@ test("Nonogram: every hand-drawn picture has one answer that logic alone finds",
     }
     assert.equal(names.size, pictures.length, "no picture twice in a size");
     assert.ok(pictures.length >= 12);
+  }
+});
+
+test("Nonogram: every event picture is a square that logic alone solves", () => {
+  for (const [theme, pictures] of Object.entries(THEMED_PICTURES)) {
+    for (const picture of pictures) {
+      const size = picture.rows.length;
+      assert.ok([5, 8, 10].includes(size), `${theme} ${picture.name}`);
+      assert.ok(picture.rows.every((row) => row.length === size), `${theme} ${picture.name}`);
+      assert.ok(solvedByLines(parsePicture(picture.rows), size), `${theme} ${picture.name}`);
+    }
   }
 });
 

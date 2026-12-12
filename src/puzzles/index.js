@@ -5,6 +5,7 @@
 // out, so a game in progress can be saved as JSON and restored after the app closes.
 import { LIGHTS_OUT_LEVELS, createLightsOut, isSolved as lightsOff, press, solve } from "./lights-out.js";
 import { MINESWEEPER_LEVELS, provedSafe, around, createMinesweeper, isCleared, open } from "./minesweeper.js";
+import { doorPicture } from "../lib/challenges.js";
 import { CROSS as NONO_CROSS, EMPTY as NONO_EMPTY, FILLED as NONO_FILLED, NONOGRAM_LEVELS, clueOf, createNonogram, nextNonogramHint } from "./nonogram.js";
 import { CODE_LEVELS, PEG_COLORS, createCode, nextCodeHint, score } from "./codebreaker.js";
 import { ZIP_LEVELS, createZip, nextZipHint } from "./zip.js";
@@ -425,7 +426,7 @@ const nonogram = {
   create(level, seed) {
     // A daily shows the pictures in turn, counting Nonogram's own days (see dailyTurn).
     const day = /^\d{4}-\d{2}-\d{2}$/.test(String(seed)) ? String(seed) : null;
-    const { size, solution, clues, name, emoji } = createNonogram(level, seed, day ? { turn: dailyTurn("nonogram", day) } : {});
+    const { size, solution, clues, name, emoji } = createNonogram(level, seed, day ? { turn: dailyTurn("nonogram", day) } : { picture: doorPicture(seed) });
     return { size, solution, clues, name, emoji, marks: new Array(size * size).fill(NONO_EMPTY), history: [], par: null };
   },
   restart: (state) => ({ ...state, marks: new Array(state.size * state.size).fill(NONO_EMPTY), history: [] }),
