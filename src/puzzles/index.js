@@ -1203,6 +1203,7 @@ const lightUp = {
   emoji: "🔦",
   tagline: "Light every square",
   addedLater: true,
+  added: "2026-12-11", // Home marks it NEW for a few weeks after this day, until it's played
   sizes: Object.fromEntries(Object.entries(LIGHTUP_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
   rules: [
     "Put <strong>bulbs</strong> in the open squares until <strong>every open square is lit</strong> (turns yellow).",

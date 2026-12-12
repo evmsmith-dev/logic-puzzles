@@ -38,18 +38,23 @@
     <button type="button" id="continue-btn" class="continue-card" hidden></button>
 
     <section class="daily-card" aria-labelledby="daily-title">
-      <div class="daily-head">
-        <h2 id="daily-title">Today <span id="daily-date" class="daily-date"></span></h2>
-        <span id="daily-status" class="daily-progress"></span>
+      <div class="daily-top">
+        <div id="daily-ring" class="daily-ring"><span id="daily-count" class="daily-count" aria-hidden="true"></span><span id="daily-status" class="visually-hidden"></span></div>
+        <div class="daily-main">
+          <h2 id="daily-title">Today <span id="daily-date" class="daily-date"></span></h2>
+          <p id="daily-next-name" class="daily-next-name"></p>
+          <button type="button" id="daily-next-btn" class="daily-next"></button>
+          <button type="button" id="daily-share-btn" class="daily-next" hidden>Share 📤</button>
+        </div>
       </div>
       <div id="daily-list" class="daily-list"></div>
       <div class="daily-foot">
+        <ol id="daily-week" class="daily-week" aria-label="This week"></ol>
         <span id="daily-streak" class="daily-streak"></span>
-        <button type="button" id="daily-share-btn" class="daily-share" hidden>Share</button>
       </div>
     </section>
 
-    <h2 class="section-title">All puzzles</h2>
+    <h2 class="section-title"><span>All puzzles</span> <span id="star-total" class="star-total"></span></h2>
     <div id="puzzle-list" class="puzzle-grid"></div>
 
     <section id="install-card" class="install-card" aria-labelledby="install-title" hidden>

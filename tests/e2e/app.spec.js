@@ -68,7 +68,8 @@ test("Lights Out: solving it shows the result, and the best time appears on Home
   await expect(page.locator("#result-text")).toHaveText("A new best time!");
   await page.locator("#result-secondary").click(); // Home
   await expect(page.locator("#home")).toBeVisible();
-  await expect(page.locator('[data-puzzle="lights-out"] .puzzle-best')).toContainText("Best 0:1");
+  await expect(page.locator('[data-puzzle="lights-out"]')).toHaveAttribute("aria-label", /Easy, Best 0:1\d/);
+  await expect(page.locator('[data-puzzle="lights-out"] .tile-stars .is-on')).toHaveCount(1); // Easy solved
   await h.openLevels(page, "lights-out");
   await expect(page.locator('#level-overlay [data-level="easy"] .level-best')).toContainText("1 solved");
   await page.locator("#level-overlay .overlay-close").click();
