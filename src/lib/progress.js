@@ -55,7 +55,7 @@ export const FREEZE_EVERY = 7;
 export const MAX_FREEZES = 2;
 
 /**
- * The daily streak: { streak, freezes }. `streak` counts days with every daily puzzle done; a
+ * The daily streak: { streak, freezes, best } (best: the longest streak there's been). `streak` counts days with every daily puzzle done; a
  * missed day uses up a freeze instead of ending it, if there is one. Today counts once it's
  * complete; until then the streak from yesterday still stands.
  */
@@ -63,8 +63,10 @@ export function streakInfo(daily, today, puzzleIds) {
   const first = Object.keys(daily).filter((day) => day <= today).sort()[0];
   let streak = 0;
   let freezes = 0;
+  let best = 0;
   const finished = () => {
     streak++;
+    best = Math.max(best, streak);
     if (streak % FREEZE_EVERY === 0) freezes = Math.min(MAX_FREEZES, freezes + 1);
   };
   for (let day = first; day && day < today; day = addDays(day, 1)) {
@@ -76,7 +78,7 @@ export function streakInfo(daily, today, puzzleIds) {
     }
   }
   if (first && dayComplete(daily, today, puzzleIds)) finished();
-  return { streak, freezes };
+  return { streak, freezes, best };
 }
 
 export const dailyStreak = (daily, today, puzzleIds) => streakInfo(daily, today, puzzleIds).streak;

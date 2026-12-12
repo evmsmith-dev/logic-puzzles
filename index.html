@@ -32,7 +32,10 @@
   <main id="home" class="screen">
     <header class="home-header">
       <h1><span class="logo" aria-hidden="true">🧩</span> Logic Puzzles</h1>
-      <button type="button" id="settings-btn" class="icon-button" aria-label="Settings">⚙️</button>
+      <div class="home-actions">
+        <button type="button" id="trophy-btn" class="icon-button" aria-label="Trophies">🏆</button>
+        <button type="button" id="settings-btn" class="icon-button" aria-label="Settings">⚙️</button>
+      </div>
     </header>
 
     <button type="button" id="continue-btn" class="continue-card" hidden></button>
@@ -123,6 +126,16 @@
       <div id="level-choices" class="level-choices" role="group" aria-label="Level"></div>
       <button type="button" id="level-play" class="play-big">Play</button>
       <button type="button" id="level-rules" class="link-button sheet-rules">How to play</button>
+    </div>
+  </div>
+
+  <!-- ==================== Trophies: medals, badges and best runs, kept for good ==================== -->
+  <div id="trophy-overlay" class="overlay" hidden>
+    <div class="overlay-backdrop" data-close></div>
+    <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="trophy-title">
+      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <h2 id="trophy-title">🏆 Trophies</h2>
+      <div id="trophy-body" class="help-body"></div>
     </div>
   </div>
 
