@@ -816,6 +816,10 @@ test("How to play and the level panel use each game's tile colour and board pict
   await page.locator("#guide-overlay .overlay-close").click();
   await h.openLevels(page, "queens");
   await expect(page.locator("#level-emoji svg.tile-art")).toHaveCount(1);
+  await page.locator("#level-rules").click();
+  await expect(page.locator("#help-body .help-lead .game-icon svg.tile-art")).toHaveCount(1);
+  await page.goBack();
+  await h.openLevels(page, "queens");
   const [tile, icon] = await page.evaluate(() => [
     getComputedStyle(document.querySelector('[data-puzzle="queens"]')).backgroundColor,
     getComputedStyle(document.querySelector("#level-emoji")).backgroundColor,
