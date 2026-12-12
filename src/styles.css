@@ -290,7 +290,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .queen:active { filter: brightness(0.92); }
 .queen.is-auto { color: color-mix(in srgb, var(--q-line) 45%, transparent); } /* only the ✕ fades */
 :root[data-theme="dark"] .queen.is-auto { color: color-mix(in srgb, var(--text) 45%, transparent); }
-.board-queens, .board-nonogram { touch-action: none; } /* drag across squares to mark them */
+.board-queens, .board-nonogram, .board-bridges { touch-action: none; } /* drag across squares to mark them, or island to island */
 .queen[data-letter]::before {
   content: attr(data-letter); position: absolute; top: 2px; left: 4px;
   font-size: max(11px, calc(var(--cell) * 0.24)); font-weight: 800; line-height: 1; color: var(--q-line); opacity: 0.75;
