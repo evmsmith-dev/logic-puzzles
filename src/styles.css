@@ -350,6 +350,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .game-level { color: var(--muted); font-weight: 500; font-size: 0.95rem; }
 .game-level.is-daily { color: var(--primary); font-weight: 700; }
 .game-level.is-twist { color: var(--twist); font-weight: 700; }
+.game-level .twist-name { display: inline-block; }
 .game-status { display: flex; justify-content: center; gap: 10px; margin: 10px 0 6px; flex-wrap: wrap; }
 .status-item {
   background: var(--card); border-radius: 999px; padding: 4px 14px; font-weight: 600;
@@ -914,7 +915,8 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #game .icon-button { width: 40px; height: 40px; }
   #game .status-item { padding: 2px 10px; font-size: 0.95rem; }
   #game .control { min-height: 40px; padding: 4px; font-size: 0.95rem; }
-  #game .game-level { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  /* The level goes onto a second line rather than being cut off ("🌀 Twist: Right spots only" in a narrow column). */
+  #game .game-level { display: block; line-height: 1.2; }
   .toast { font-size: 0.82rem; line-height: 1.25; padding: 8px 10px; }
 }
 /* Phones held sideways: Today on the left, the puzzles four to a row on the right, so the

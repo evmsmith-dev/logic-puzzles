@@ -707,6 +707,31 @@ for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["mines
   }
 });
 
+// The longest hint messages (a Bridges hint with a note in brackets) only just fit between the
+// timer and the buttons on a small phone held sideways, and drawn before the font has loaded the
+// text runs wider and taller. The message then gets smaller text instead of covering the buttons.
+test("held sideways (568×320), a long Bridges hint drawn before the font loads still doesn't cover the buttons", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.route(/\.(woff2?|ttf|otf)$/, (route) => route.abort());
+  const bridges = PUZZLES.find((p) => p.id === "bridges");
+  const state = bridges.create("hard", "x1488");
+  expect(bridges.hintText(state).length).toBeGreaterThan(140);
+  const current = { puzzleId: "bridges", level: "hard", seed: "x1488", state, moves: 0, elapsed: 1000, hinted: false, daily: null, finished: false };
+  await h.openApp(page, { storage: { current } });
+  await page.locator("#continue-btn").click();
+  await page.locator("#hint-btn").click();
+  await page.clock.runFor(400);
+  const layout = await page.evaluate(() => {
+    const t = document.getElementById("toast").getBoundingClientRect();
+    const covered = [...document.querySelectorAll("#game .control:not([hidden]), #game .status-item")]
+      .filter((el) => { const r = el.getBoundingClientRect(); return r.bottom > t.top + 1 && r.top < t.bottom - 1 && r.right > t.left && r.left < t.right; })
+      .map((el) => el.id || el.textContent);
+    return { covered, fontSize: parseFloat(getComputedStyle(document.getElementById("toast")).fontSize) };
+  });
+  expect(layout.covered).toEqual([]);
+  expect(layout.fontSize).toBeGreaterThanOrEqual(10); // still readable
+});
+
 // ---------- Home ----------
 
 // The dots under the challenge cards push "How to play" just below the fold; every puzzle stays on the first screen.
@@ -1523,4 +1548,25 @@ test("Minesweeper Twist: dashed edges show the wrap, and following hints clears 
     await h.tapCell(page, target);
   }
   await h.expectSolved(page, "Minesweeper solved!");
+});
+
+// Held sideways the header sits in a narrow column: a long twist name moves down a line whole
+// ("🌀 Twist:" over "Right spots only") instead of being cut off with "…".
+for (const [width, height] of [[832, 384], [780, 360]]) test(`held sideways (${width}×${height}), every twist's name shows in full in the header`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  const ids = ["sudoku", "binary", "zip", "lights-out", "codebreaker", "minesweeper"];
+  await h.openApp(page, { storage: { introSeen: Object.fromEntries(ids.flatMap((id) => [[id, true], [`${id}:twist`, true]])) } });
+  for (const id of ids) {
+    await h.play(page, id, "twist");
+    const fit = await page.evaluate(() => {
+      const level = document.getElementById("game-level");
+      const off = [...document.querySelectorAll("#game .control:not([hidden]), #game .game-header, #game .game-status")]
+        .some((el) => el.getBoundingClientRect().bottom > innerHeight + 1);
+      return { text: level.textContent, cut: level.scrollWidth > level.clientWidth + 1, off };
+    });
+    expect(fit.text, id).toMatch(/^🌀 Twist: /);
+    expect(fit.cut, `${id}: "${fit.text}" is cut off`).toBe(false);
+    expect(fit.off, `${id}: controls on screen`).toBe(false);
+    await page.locator("#game-back-btn").click();
+  }
 });
