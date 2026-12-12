@@ -91,6 +91,10 @@ const shortDate = (key) => {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 };
 
+/** A game's coloured icon with a picture of its board (the emoji if it has no picture). */
+const gameIcon = (puzzle, size = "") =>
+  `<span class="game-icon${size ? ` ${size}` : ""}" aria-hidden="true" style="--tile-color: ${tileColor(puzzle.id)}">${tileArt(puzzle.id) || puzzle.emoji}</span>`;
+
 // A game counts as new on Home for this many days after its `added` date, until it's played.
 const NEW_FOR_DAYS = 28;
 const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -117,7 +121,7 @@ function renderHome() {
   byId("daily-count").innerHTML = allDone ? "✓" : `${finished}/${todays.length}<small>today</small>`;
   byId("daily-status").textContent = allDone ? "All done for today 🎉" : `${finished} of ${todays.length} done`;
   byId("daily-date").textContent = `· ${shortDate(today)}`;
-  byId("daily-next-name").textContent = allDone ? "All done 🎉" : `${next.emoji} ${next.name}`;
+  byId("daily-next-name").innerHTML = allDone ? "All done 🎉" : `${gameIcon(next, "is-inline")} ${next.name}`;
   const nextBtn = byId("daily-next-btn");
   nextBtn.hidden = allDone;
   if (next) {
@@ -131,7 +135,7 @@ function renderHome() {
     const result = done[puzzle.id];
     const label = `${puzzle.name}, today's ${LEVEL_NAMES[DAILY_LEVEL]} puzzle${result ? `, solved in ${formatTime(result.time)}` : ""}`;
     return `<button type="button" class="daily-item${result ? " is-done" : ""}${puzzle === next ? " is-next" : ""}" data-daily="${puzzle.id}" aria-label="${label}">
-      <span class="daily-emoji" aria-hidden="true">${puzzle.emoji}</span>
+      ${gameIcon(puzzle, "is-daily")}
       <span class="daily-name">${result ? `✓ ${formatTime(result.time)}` : puzzle.name}</span>
     </button>`;
   }).join("");
@@ -179,7 +183,7 @@ function renderHome() {
   continueBtn.hidden = !puzzle;
   if (puzzle) {
     const label = saved.daily ? `Today's ${puzzle.name}` : `${puzzle.name} · ${LEVEL_NAMES[saved.level]}`;
-    continueBtn.innerHTML = `<span class="continue-emoji" aria-hidden="true">${puzzle.emoji}</span>
+    continueBtn.innerHTML = `${gameIcon(puzzle, "is-continue")}
       <span class="continue-text"><strong>Continue</strong> ${label}</span>
       <span class="continue-time">${formatTime(saved.elapsed)} ›</span>`;
   }
@@ -294,7 +298,7 @@ function showGame() {
   const puzzle = puzzleById(game.puzzleId);
   byId("home").hidden = true;
   byId("game").hidden = false;
-  byId("game-name").textContent = `${puzzle.emoji} ${puzzle.name}`;
+  byId("game-name").innerHTML = `${gameIcon(puzzle, "is-inline")} ${puzzle.name}`;
   byId("game-level").textContent = game.daily ? `Daily · ${shortDate(game.daily)}` : `${LEVEL_NAMES[game.level]} · ${puzzle.sizes[game.level]}`;
   byId("game-level").classList.toggle("is-daily", Boolean(game.daily));
   byId("flag-btn").hidden = game.puzzleId !== "minesweeper";
@@ -596,7 +600,7 @@ function showHelp(puzzleId, { onClose = null } = {}) {
   byId("help-title").textContent = `How to play ${puzzle.name}`;
   byId("help-back").hidden = !fromGuide;
   byId("help-body").innerHTML = `
-    <p class="help-lead"><span class="game-icon is-medium" aria-hidden="true" style="--tile-color: ${tileColor(puzzle.id)}">${tileArt(puzzle.id) || puzzle.emoji}</span><span>${puzzle.tagline}.</span></p>
+    <p class="help-lead">${gameIcon(puzzle, "is-medium")}<span>${puzzle.tagline}.</span></p>
     <section class="help-section">
       <ul>${puzzle.rules.map((rule) => `<li>${rule}</li>`).join("")}</ul>
     </section>`;
@@ -627,7 +631,7 @@ function showGuide() {
     <h3 class="guide-heading">The games</h3>
     <ul class="guide-list">${PUZZLES.map((puzzle) => `
       <li><button type="button" class="guide-row" data-rules="${puzzle.id}" aria-label="${puzzle.name} rules: ${puzzle.tagline}">
-        <span class="game-icon" aria-hidden="true" style="--tile-color: ${tileColor(puzzle.id)}">${tileArt(puzzle.id) || puzzle.emoji}</span>
+        ${gameIcon(puzzle)}
         <span class="guide-text"><strong>${puzzle.name}</strong></span>
       </button></li>`).join("")}
     </ul>`;

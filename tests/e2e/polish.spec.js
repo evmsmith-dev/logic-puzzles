@@ -766,7 +766,8 @@ test("Home's Today panel: a ring for progress, Play goes to the next unsolved da
   const firstSeen = Object.fromEntries(PUZZLES.filter((p) => p.addedLater).map((p) => [p.id, "2026-01-01"]));
   await h.openApp(page, { storage: { daily, firstSeen } });
   await expect(page.locator("#daily-count")).toContainText("1/4");
-  await expect(page.locator("#daily-next-name")).toHaveText(`${second.emoji} ${second.name}`);
+  await expect(page.locator("#daily-next-name")).toContainText(second.name);
+  await expect(page.locator("#daily-next-name .game-icon svg")).toHaveCount(1);
   await expect(page.locator(`.daily-item[data-daily="${first.id}"]`)).toContainText("✓ 1:01");
   await expect(page.locator(`.daily-item[data-daily="${second.id}"]`)).toHaveClass(/is-next/);
   // Nov 3, 2026 is a Tuesday: Monday finished, Tuesday is today, the rest to come.
