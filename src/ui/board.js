@@ -206,7 +206,25 @@ function sudokuCell(state, i, { clashes, hinted }) {
   };
 }
 
-const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell, codebreaker: codeCell, zip: zipCell, binary: binaryCell, sudoku: sudokuCell };
+function bridgesCell(state, i, { hinted }) {
+  const { islands, links, counts, selected, size } = state;
+  const island = islands.findIndex((x) => x.cell === i);
+  const where = `row ${Math.floor(i / size) + 1}, column ${(i % size) + 1}`;
+  if (island === -1) {
+    const bridge = links.some((link, k) => counts[k] > 0 && link.path.includes(i));
+    return { className: `cell brc${bridge ? " has-bridge" : ""}`, label: `${bridge ? "Bridge" : "Water"}, ${where}`, text: "" };
+  }
+  const have = links.reduce((sum, link, k) => sum + (link.a === island || link.b === island ? counts[k] : 0), 0);
+  const need = islands[island].need;
+  const status = have === need ? " is-full" : have > need ? " is-over" : "";
+  return {
+    className: `cell brc br-island${status}${selected === island ? " is-selected" : ""}`,
+    label: `Island ${need}, ${have} bridge${have === 1 ? "" : "s"}${have === need ? ", done" : have > need ? ", too many" : ""}${selected === island ? ", picked" : ""}, ${where}`,
+    text: String(need),
+  };
+}
+
+const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell, codebreaker: codeCell, zip: zipCell, binary: binaryCell, sudoku: sudokuCell, bridges: bridgesCell };
 
 const cellsOf = (boardEl) => boardEl.querySelectorAll(":scope > [data-index]");
 

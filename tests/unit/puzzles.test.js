@@ -5,7 +5,8 @@ import { MINESWEEPER_LEVELS, countMines, createMinesweeper, isCleared, open, sol
 import { PEG_LEVELS, allJumps, applyJump, canFinish, createPegJump, fullBoard, goodJump, holeAt, holeCount, legalJumps, pegsLeft, rating, rowCol, startHoles } from "../../src/puzzles/peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clash, clashingQueens, countSolutions, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, touching } from "../../src/puzzles/queens.js";
 import { createSlidingTiles, isSolvable, isSolved as tilesInOrder, slide, solveSmall, solvedBoard } from "../../src/puzzles/sliding-tiles.js";
-import { DAILY_PUZZLES, PUZZLES, dailyRotation, dailyTurn, firstDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
+import { DAILY_PUZZLES, PUZZLES, dailyRotation, dailyTurn, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
+import { BRIDGES_LEVELS, createBridges, crossingsOf, isSolved as bridgesSolved, linksOf, nextBridge, solveByLogic as solveBridges } from "../../src/puzzles/bridges.js";
 import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextPlacement, shapeOf, solveByLogic as solveSudoku } from "../../src/puzzles/sudoku.js";
 import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextStep as binaryStep, solveByLogic as solveBinary } from "../../src/puzzles/binary.js";
 import { CODE_LEVELS, createCode, possibleCodes, score } from "../../src/puzzles/codebreaker.js";
@@ -409,7 +410,7 @@ test("Peg Jump: stuck with pegs left ends the round with a rating, and hints say
 test("Peg Jump stays out of the daily set", () => {
   assert.equal(pegJump.daily, false);
   assert.ok(!DAILY_PUZZLES.includes(pegJump));
-  assert.equal(DAILY_PUZZLES.length, 9, "the nine that take turns in the daily set");
+  assert.equal(DAILY_PUZZLES.length, 10, "the ten that take turns in the daily set");
 });
 
 // ---------- Moves through the shared puzzle interface ----------
@@ -616,10 +617,10 @@ test("Nonogram: tap cycles fill → ✕ → empty; drags paint and undo in one s
   assert.match(nonogram.winText(solved), start.name ? /You drew/ : /complete/);
 });
 
-test("the daily set rotates: four of the nine each day, each coming up 4 days in 9, in different groups", () => {
+test("the daily set rotates: four of the ten each day, each coming up 4 days in 10, in different groups", () => {
   const counts = new Map();
   const sets = new Set();
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 20; i++) {
     const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
     const set = dailyRotation(day);
     assert.equal(set.length, 4);
@@ -629,9 +630,20 @@ test("the daily set rotates: four of the nine each day, each coming up 4 days in
     for (const p of set) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
     sets.add(set.map((p) => p.id).sort().join());
   }
+  assert.equal(counts.size, 10);
+  assert.deepEqual([...counts.values()], new Array(10).fill(8), "each comes up 8 times in 20 days");
+  assert.ok(sets.size >= 10, "the groups change from day to day");
+});
+
+test("the fourth rotation (four of nine, before Bridges) is kept for streaks from those days", () => {
+  const counts = new Map();
+  for (let i = 0; i < 18; i++) {
+    const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+    for (const p of fourthDailyRotation(day)) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
+  }
   assert.equal(counts.size, 9);
-  assert.deepEqual([...counts.values()], new Array(9).fill(8), "each comes up 8 times in 18 days");
-  assert.ok(sets.size >= 9, "the groups change from day to day");
+  assert.ok(!counts.has("bridges"));
+  assert.deepEqual(fourthDailyRotation("2026-11-03").map((p) => p.id), ["zip", "binary", "sudoku", "lights-out"], "as it was");
 });
 
 test("the third rotation (four of eight, before Sudoku) is kept for streaks from those days", () => {
@@ -641,7 +653,7 @@ test("the third rotation (four of eight, before Sudoku) is kept for streaks from
     for (const p of thirdDailyRotation(day)) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
   }
   assert.equal(counts.size, 8);
-  assert.ok(!counts.has("sudoku"));
+  assert.ok(!counts.has("sudoku") && !counts.has("bridges"));
   assert.deepEqual([...counts.values()], new Array(8).fill(8));
   assert.deepEqual(thirdDailyRotation("2026-11-03").map((p) => p.id), ["lights-out", "sliding-tiles", "minesweeper", "queens"], "as it was");
 });
@@ -659,7 +671,7 @@ test("the second rotation (four of seven) is kept exactly as it was, for streaks
 test("the first rotation (four of five) is kept for streaks from those days", () => {
   const set = firstDailyRotation("2026-12-04");
   assert.equal(set.length, 4);
-  assert.ok(set.every((p) => !["codebreaker", "zip", "binary", "sudoku", "peg-jump"].includes(p.id)));
+  assert.ok(set.every((p) => !["codebreaker", "zip", "binary", "sudoku", "bridges", "peg-jump"].includes(p.id)));
 });
 
 test("Nonogram's daily turn counts its own days, so pictures go in order whatever the rotation's length", () => {
@@ -1164,4 +1176,109 @@ test("Sudoku Hard: a hint explains pointing and pairs before the number it leads
     }
   }
   assert.deepEqual([...seen].sort(), ["pair", "pointing"]);
+});
+
+// ---------- Bridges ----------
+
+const bridgesGame = PUZZLES.find((puzzle) => puzzle.id === "bridges");
+
+/** Does what each Bridges hint says, by tapping, and checks each hint is right. */
+function followBridgesHints(start) {
+  let state = start;
+  let hints = 0;
+  const rules = new Set();
+  while (!bridgesGame.isWon(state) && hints++ < 200) {
+    const hint = bridgesGame.hint(state);
+    assert.notEqual(hint, null, "there's always a hint until the puzzle is solved");
+    const [a, b, ...path] = hint;
+    const text = bridgesGame.hintText(state);
+    const k = state.links.findIndex((link) => [state.islands[link.a].cell, state.islands[link.b].cell].sort().join() === [a, b].sort().join());
+    if (/Tap it once/.test(text)) state = bridgesGame.tap(state, path[0]).state;
+    else if (/Tap it twice/.test(text)) state = bridgesGame.tap(bridgesGame.tap(state, path[0]).state, path[0]).state;
+    else {
+      assert.match(text, /Drag from one to the other/);
+      assert.ok(state.counts[k] < state.solution[k], `the hinted bridge belongs in the answer: ${text}`);
+      rules.add(/their only way out/.test(text) ? "ahead" : "room");
+      state = bridgesGame.tap(bridgesGame.tap(state, a).state, b).state;
+    }
+  }
+  return { solved: bridgesGame.isWon(state), rules };
+}
+
+for (const level of LEVELS) {
+  test(`Bridges ${level}: seeded, one answer by logic alone, and following hints solves it`, () => {
+    for (let i = 0; i < 20; i++) {
+      const state = bridgesGame.create(level, `br-${i}`);
+      assert.equal(state.size, BRIDGES_LEVELS[level].size);
+      assert.equal(state.islands.length, BRIDGES_LEVELS[level].islands);
+      assert.deepEqual(bridgesGame.create(level, `br-${i}`).islands, state.islands, "same seed, same puzzle");
+      assert.ok(bridgesSolved(state.islands, state.links, state.solution), "the answer keeps the rules");
+      assert.ok(state.islands.every((island) => island.need >= 1 && island.need <= 8));
+      const crossings = crossingsOf(state.links);
+      assert.ok(state.solution.every((c, k) => !c || crossings[k].every((j) => !state.solution[j])), "no bridges cross in the answer");
+      const logic = solveBridges(state);
+      assert.ok(logic.solved, "forced steps alone finish it, so there's only one answer");
+      assert.deepEqual(logic.counts, state.solution);
+      assert.ok(followBridgesHints(state).solved, `${level} br-${i}`);
+    }
+  });
+}
+
+test("Bridges: puzzles are made quickly, even Hard", () => {
+  const start = performance.now();
+  for (let i = 0; i < 10; i++) createBridges("hard", `speed-${i}`);
+  assert.ok((performance.now() - start) / 10 < 200, "under 0.2 s each");
+});
+
+test("Bridges: links join islands that face each other; bridges can't cross", () => {
+  // A plus shape: islands left, right, top and bottom of an empty middle.
+  const size = 5;
+  const islands = [{ cell: 2, need: 1 }, { cell: 10, need: 1 }, { cell: 14, need: 1 }, { cell: 22, need: 1 }];
+  const links = linksOf(size, islands);
+  assert.equal(links.length, 2, "top to bottom, and left to right");
+  const crossings = crossingsOf(links);
+  assert.deepEqual(crossings, [[1], [0]], "they cross in the middle");
+  const state = { size, islands, links, crossings, solution: [1, 0], counts: [0, 0], selected: null, blocked: 0, history: [] };
+  let next = bridgesGame.tap(bridgesGame.tap(state, 2).state, 22).state;
+  assert.deepEqual(next.counts, [1, 0]);
+  next = bridgesGame.tap(bridgesGame.tap(next, 10).state, 14).state;
+  assert.deepEqual(next.counts, [1, 0], "a crossing bridge isn't added");
+  assert.match(bridgesGame.notice(state, next) ?? bridgesGame.notice({ ...next, blocked: 0 }, next), /can't cross/);
+});
+
+test("Bridges: tap one island then another to add bridges, tap a bridge to change it, drag to add, undo", () => {
+  const start = bridgesGame.create("easy", "taps");
+  const k = start.links.findIndex((link, j) => start.solution[j] > 0);
+  const { a, b, path } = start.links[k];
+  const [ca, cb] = [start.islands[a].cell, start.islands[b].cell];
+  let state = bridgesGame.tap(start, ca).state;
+  assert.equal(state.selected, a);
+  state = bridgesGame.tap(state, cb).state;
+  assert.equal(state.counts[k], 1);
+  assert.equal(state.selected, null);
+  state = bridgesGame.tap(state, path[0]).state;
+  assert.equal(state.counts[k], 2, "tapping a bridge makes it double");
+  state = bridgesGame.tap(state, path[0]).state;
+  assert.equal(state.counts[k], 0, "and then takes it away");
+  // A drag from one island to the other adds a bridge.
+  let dragged = bridgesGame.paint(start, ca, { first: true });
+  for (const cell of path) dragged = bridgesGame.paint(dragged, cell, {});
+  dragged = bridgesGame.paint(dragged, cb, {});
+  assert.equal(dragged.counts[k], 1);
+  assert.deepEqual(bridgesGame.undo(dragged).counts, start.counts);
+});
+
+test("Bridges: two 1s never join, and a wrong bridge is the first thing a hint points out", () => {
+  const start = bridgesGame.create("medium", "wrong");
+  const k = start.solution.findIndex((c) => c === 0);
+  if (k !== -1 && !start.crossings[k].length) {
+    const bad = { ...start, counts: start.counts.map((c, j) => (j === k ? 1 : c)) };
+    assert.equal(bridgesGame.hintText(bad).startsWith("There shouldn't be a bridge"), true);
+  }
+  const ones = { size: 5, islands: [{ cell: 0, need: 1 }, { cell: 2, need: 1 }, { cell: 4, need: 2 }, { cell: 14, need: 2 }] };
+  ones.links = linksOf(5, ones.islands);
+  ones.crossings = crossingsOf(ones.links);
+  const step = nextBridge({ ...ones, counts: ones.links.map(() => 0) }, { ahead: false });
+  const oneOne = ones.links.findIndex((l) => l.a === 0 && l.b === 1);
+  assert.notEqual(step.link, oneOne, "the two 1s are never hinted to join");
 });

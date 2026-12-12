@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 
 export const TODAY = "2026-11-03";
 
-const ALL_INTROS = { "lights-out": true, "sliding-tiles": true, minesweeper: true, queens: true, nonogram: true, codebreaker: true, zip: true, binary: true, sudoku: true, "peg-jump": true };
+const ALL_INTROS = { "lights-out": true, "sliding-tiles": true, minesweeper: true, queens: true, nonogram: true, codebreaker: true, zip: true, binary: true, sudoku: true, bridges: true, "peg-jump": true };
 
 /**
  * Opens the app on a fixed date (TODAY, or `day`). `help` acts as a first visit: each puzzle's

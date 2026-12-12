@@ -9,6 +9,7 @@ import { CROSS as NONO_CROSS, EMPTY as NONO_EMPTY, FILLED as NONO_FILLED, NONOGR
 import { CODE_LEVELS, PEG_COLORS, createCode, nextCodeHint, score } from "./codebreaker.js";
 import { ZIP_LEVELS, createZip, nextZipHint } from "./zip.js";
 import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextSudokuHint, shapeOf } from "./sudoku.js";
+import { BRIDGES_LEVELS, bridgeTotals, createBridges, isSolved as bridgesSolved, nextBridgesHint } from "./bridges.js";
 import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextBinaryHint } from "./binary.js";
 import { PEG_LEVELS, applyJump, createPegJump, fullBoard, goodJump, has, holeCount, legalJumps, pegsLeft, rating, rowCol } from "./peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clashingQueens, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, withAutoCrosses } from "./queens.js";
@@ -1034,7 +1035,159 @@ const sudoku = {
   look: { gap: 0, wide: true, keys: true },
 };
 
-export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, binary, sudoku, pegJump];
+// ---------- Bridges ----------
+
+const brHints = new WeakMap(); // worked out once per state
+const brHint = (state) => {
+  if (!brHints.has(state)) brHints.set(state, nextBridgesHint(state));
+  return brHints.get(state);
+};
+const brIslandAt = (state, cell) => state.islands.findIndex((island) => island.cell === cell);
+const brLinkBetween = (state, a, b) => state.links.findIndex((link) => (link.a === a && link.b === b) || (link.a === b && link.b === a));
+/** One more bridge on link `k` (2 goes back to 0). Blocked when a new bridge would cross another. */
+function brCycle(state, k) {
+  const counts = state.counts.slice();
+  if (counts[k] === 0 && state.crossings[k].some((j) => counts[j] > 0)) return { ...state, selected: null, blocked: (state.blocked ?? 0) + 1 };
+  counts[k] = (counts[k] + 1) % 3;
+  return { ...state, counts, selected: null, history: [...state.history, state.counts] };
+}
+/** Squares a link's bridge passes over, and its two islands. */
+const brLinkCells = (state, k) => [state.islands[state.links[k].a].cell, state.islands[state.links[k].b].cell, ...state.links[k].path];
+
+const bridges = {
+  id: "bridges",
+  name: "Bridges",
+  emoji: "🌉",
+  tagline: "Link every island with the right number of bridges",
+  addedLater: true,
+  sizes: Object.fromEntries(Object.entries(BRIDGES_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  rules: [
+    "Each circle is an island. Its number is how many bridges must touch it.",
+    "Bridges go straight across or straight up and down between two islands, never diagonally, and <strong>never cross</strong> another bridge.",
+    "Two islands can share <strong>one or two</strong> bridges, no more.",
+    "When you're done, every island must be linked into <strong>one group</strong>, so you can walk from any island to any other.",
+    "Drag from one island to another to add a bridge (or tap one, then the other). Do it again for a double bridge, and a third time to take them away. You can also tap a bridge to change it.",
+    "An island turns green when it has all its bridges, and red if it has too many. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next bridge and why.",
+  ],
+  create(level, seed) {
+    const { size, islands, links, crossings, solution } = createBridges(level, seed);
+    return { size, islands, links, crossings, solution, counts: links.map(() => 0), selected: null, blocked: 0, history: [], par: null };
+  },
+  restart: (state) => ({ ...state, counts: state.links.map(() => 0), selected: null, history: [] }),
+  tap(state, index) {
+    const island = brIslandAt(state, index);
+    if (island !== -1) {
+      if (state.selected === null || state.selected === island) return { state: { ...state, selected: state.selected === island ? null : island }, moved: 0 };
+      const k = brLinkBetween(state, state.selected, island);
+      if (k === -1) return { state: { ...state, selected: island }, moved: 0 };
+      const next = brCycle(state, k);
+      return { state: next, moved: next.counts === state.counts ? 0 : 1 };
+    }
+    // Tapping a bridge changes it: one becomes two, two become none.
+    const k = state.links.findIndex((link, j) => state.counts[j] > 0 && link.path.includes(index));
+    if (k === -1) return { state: state.selected === null ? state : { ...state, selected: null }, moved: 0 };
+    return { state: brCycle(state, k), moved: 1 };
+  },
+  // Dragging from an island to another adds a bridge between them.
+  traces: true,
+  paintValue: () => null,
+  paint(state, index, { first = false } = {}) {
+    const island = brIslandAt(state, index);
+    if (island === -1) return state;
+    if (first) return { ...state, selected: island };
+    if (state.selected === null || state.selected === island) return state;
+    const k = brLinkBetween(state, state.selected, island);
+    if (k === -1) return state;
+    return { ...brCycle(state, k), selected: island };
+  },
+  paintFeel: () => ({ sound: "pick", haptic: "tap" }),
+  undo: (state) => (state.history.length ? { ...state, counts: state.history.at(-1), selected: null, history: state.history.slice(0, -1) } : state),
+  canUndo: (state) => state.history.length > 0,
+  isWon: (state) => bridgesSolved(state.islands, state.links, state.counts),
+  winText: () => "Every island is linked!",
+  notice: (before, after) => ((after.blocked ?? 0) > (before.blocked ?? 0) ? "Bridges can't cross another bridge." : null),
+  // The two islands and the squares the bridge passes over.
+  hint(state) {
+    const next = brHint(state);
+    if (!next) return null;
+    const cells = brLinkCells(state, next.link);
+    if (next.rule === "ahead") for (const k of next.group) if (!cells.includes(state.islands[k].cell)) cells.push(state.islands[k].cell);
+    return cells;
+  },
+  hintText(state) {
+    const next = brHint(state);
+    if (!next) return "Nothing left to work out.";
+    const { a, b } = state.links[next.link];
+    const pair = `the ${state.islands[a].need} and the ${state.islands[b].need}`;
+    const how = "(Drag from one to the other.)";
+    if (next.wrong) {
+      const taps = state.counts[next.link] === 2 ? "Tap it once to take both away." : "Tap it twice to take it away.";
+      return `There shouldn't be ${state.counts[next.link] === 2 ? "two bridges" : "a bridge"} between ${pair} (outlined). ${taps}`;
+    }
+    if (next.rule === "ahead") {
+      return `The outlined islands are cut off from the rest; their only way out is between ${pair}. Add a bridge there. ${how}`;
+    }
+    const island = state.islands[next.island];
+    const other = state.islands[next.island === a ? b : a];
+    const { rest } = next; // how many more bridges the island's other neighbors could take
+    const reach = rest === 0 ? `it can only still reach the ${other.need}` : `its other neighbors can take only ${rest}`;
+    // Say so when a link to a neighbor was ruled out because it would cut a pair off.
+    const cutOff = (want) => state.links.some(({ a: x, b: y }, k) => (x === next.island || y === next.island) && k !== next.link
+      && state.islands[x].need === want && state.islands[y].need === want);
+    const note = island.need === 1 && cutOff(1) ? " (It can't join the other 1: the pair would be cut off from the rest.)"
+      : island.need === 2 && cutOff(2) ? " (Two 2s can't share two bridges: they'd be cut off from the rest.)" : "";
+    // When both islands have the same number, say which one: the left or right, upper or lower.
+    let which = `This ${island.need}`;
+    if (island.need === other.need) {
+      const across = Math.floor(island.cell / state.size) === Math.floor(other.cell / state.size);
+      const first = island.cell < other.cell;
+      which = `The ${across ? (first ? "left" : "right") : (first ? "upper" : "lower")} ${island.need}`;
+    }
+    return `${which} needs ${next.left} more; ${reach}.${note} Add a bridge between ${pair}. ${how}`;
+  },
+  feel(before, after) {
+    if ((after.blocked ?? 0) > (before.blocked ?? 0)) return { sound: "clash", haptic: "clash" };
+    if (after.counts === before.counts) return { sound: "pick", haptic: "tap" };
+    const more = after.counts.reduce((x, y) => x + y, 0) > before.counts.reduce((x, y) => x + y, 0);
+    return more ? { sound: "fill", haptic: "tap" } : { sound: "clear", haptic: null };
+  },
+  counter(state) {
+    const totals = bridgeTotals(state.islands, state.links, state.counts);
+    return ["Done", `${state.islands.filter((island, k) => totals[k] === island.need).length}/${state.islands.length}`];
+  },
+  showMoves: false,
+  grid: (state) => [state.size, state.size],
+  place: (state, index) => ({ row: Math.floor(index / state.size) + 1, col: (index % state.size) + 1 }),
+  boardVars: (state) => ({ "--cols": state.size }),
+  /** The bridges, drawn under the islands, and a hinted bridge as a dashed orange line. */
+  extras(state, { hint = null } = {}) {
+    const point = (cell) => [(cell % state.size) + 0.5, Math.floor(cell / state.size) + 0.5];
+    const lines = [];
+    const draw = (k, count, className) => {
+      const [x1, y1] = point(state.islands[state.links[k].a].cell);
+      const [x2, y2] = point(state.islands[state.links[k].b].cell);
+      const across = y1 === y2;
+      const offsets = count === 2 ? [-0.12, 0.12] : [0];
+      for (const o of offsets) {
+        const [dx, dy] = across ? [0, o] : [o, 0];
+        lines.push(`<line class="${className}" x1="${x1 + dx}" y1="${y1 + dy}" x2="${x2 + dx}" y2="${y2 + dy}"/>`);
+      }
+    };
+    state.counts.forEach((count, k) => { if (count) draw(k, count, "br-bridge"); });
+    const next = hint === null ? null : brHint(state);
+    if (next && !next.wrong) draw(next.link, 1, "br-preview");
+    return [{
+      row: "1 / -1",
+      col: "1 / -1",
+      className: "br-lines",
+      html: `<svg viewBox="0 0 ${state.size} ${state.size}" preserveAspectRatio="none" aria-hidden="true">${lines.join("")}</svg>`,
+      label: `${state.counts.reduce((x, y) => x + y, 0)} bridges`,
+    }];
+  },
+  look: { gap: 0 },
+};
+
+export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, binary, sudoku, bridges, pegJump];
 
 /** The puzzles that take turns in the daily set. */
 export const DAILY_PUZZLES = PUZZLES.filter((puzzle) => puzzle.daily !== false);
@@ -1075,20 +1228,26 @@ export const dailyRotation = (day) => rotate(DAILY_PUZZLES, day);
  * The second rotation (from when Code Breaker and Zip arrived until Binary Grid did): four of
  * seven. Kept so streaks from those days still count.
  */
-export const secondDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["binary", "sudoku"].includes(puzzle.id)), day);
+export const secondDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["binary", "sudoku", "bridges"].includes(puzzle.id)), day);
 
 /**
  * The third rotation (from when Binary Grid arrived until Sudoku did): four of eight. Kept so
  * streaks from those days still count.
  */
-export const thirdDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => puzzle.id !== "sudoku"), day);
+export const thirdDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["sudoku", "bridges"].includes(puzzle.id)), day);
+
+/**
+ * The fourth rotation (from when Sudoku arrived until Bridges did): four of nine. Kept so
+ * streaks from those days still count.
+ */
+export const fourthDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => puzzle.id !== "bridges"), day);
 
 /**
  * The first rotation (from when Nonogram arrived until Code Breaker and Zip did): four of five,
  * each sitting out one day in five. Kept so streaks from those days still count.
  */
 export function firstDailyRotation(day) {
-  const pool = DAILY_PUZZLES.filter((puzzle) => !["codebreaker", "zip", "binary", "sudoku"].includes(puzzle.id));
+  const pool = DAILY_PUZZLES.filter((puzzle) => !["codebreaker", "zip", "binary", "sudoku", "bridges"].includes(puzzle.id));
   const rest = dayNumber(day) % pool.length;
   return pool.filter((_, i) => i !== rest);
 }
