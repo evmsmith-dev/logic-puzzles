@@ -47,7 +47,7 @@ export async function tapCell(page, index) {
 }
 
 export async function expectSolved(page, title) {
-  await page.clock.runFor(600); // the result pop-up appears after a moment
+  await page.clock.runFor(1_600); // the result pop-up appears after a moment
   await expect(page.locator("#result-overlay")).toBeVisible();
   await expect(page.locator("#result-title")).toHaveText(title);
 }

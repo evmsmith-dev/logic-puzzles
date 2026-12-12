@@ -244,6 +244,7 @@ function afterClosing(action) {
 
 let timerHandle = null;
 let runningSince = null; // performance.now() when the clock last started, or null if stopped
+let lastResult = null; // the finished puzzle's result pop-up, so "🏁 Result" can bring it back
 
 const elapsed = () => app.game.elapsed + (runningSince === null ? 0 : performance.now() - runningSince);
 
@@ -284,6 +285,10 @@ function updateStatus() {
   byId("game-par-item").hidden = !par;
   if (par) byId("game-par").textContent = par;
   if (puzzle.undo) byId("undo-btn").disabled = game.finished || !puzzle.canUndo(game.state);
+  // Once the puzzle is over, Hint gives way to a button that brings the result back.
+  const over = Boolean(game.finished && lastResult);
+  byId("result-btn").hidden = !over;
+  byId("hint-btn").hidden = over || byId("hint-btn").dataset.off === "true";
 }
 
 function drawBoard() {
@@ -303,7 +308,7 @@ function showGame() {
   byId("game-level").classList.toggle("is-daily", Boolean(game.daily));
   byId("flag-btn").hidden = game.puzzleId !== "minesweeper";
   setFlagMode(false);
-  byId("hint-btn").hidden = puzzle.hasHint ? !puzzle.hasHint(game.state) : false;
+  byId("hint-btn").dataset.off = String(puzzle.hasHint ? !puzzle.hasHint(game.state) : false);
   byId("undo-btn").hidden = !puzzle.undo;
   byId("new-btn").hidden = Boolean(game.daily); // the daily puzzle is fixed for the day
   app.hint = null;
@@ -327,6 +332,7 @@ function showIntroOnce() {
 /** Starts a puzzle. `daily` is today's date key for the daily puzzle. */
 function startGame(puzzleId, level, { daily = null, resume = null } = {}) {
   const puzzle = puzzleById(puzzleId);
+  lastResult = null;
   if (resume) {
     app.game = { ...resume, finished: false };
   } else {
@@ -422,6 +428,7 @@ function undoMove() {
   game.state = puzzle.undo(game.state);
   game.moves = Math.max(0, game.moves - 1);
   game.finished = false;
+  lastResult = null;
   app.hint = null;
   hideHintToast();
   play("undo");
@@ -483,6 +490,7 @@ function finishGame(won) {
       secondary: undo
         ? ["Start over", () => restartGame()]
         : game.daily ? ["Home", () => backToHome()] : ["New puzzle", () => startGame(game.puzzleId, game.level)],
+      delay: RESULT_DELAY.lost,
     });
     return;
   }
@@ -536,6 +544,7 @@ function restartGame() {
   const keep = game.finished ? 0 : elapsed();
   stopClock();
   Object.assign(game, { state: puzzle.restart(game.state), moves: 0, finished: false, elapsed: keep });
+  lastResult = null;
   app.hint = null;
   hideHintToast();
   drawBoard();
@@ -545,9 +554,11 @@ function restartGame() {
 
 // ---------- Pop-ups ----------
 
-let resultActions = null;
+// A pause before the result pop-up, so the finished board can be seen first. A win gets a
+// longer one, time to take in the solved board and the confetti.
+const RESULT_DELAY = { won: 1500, lost: 800 };
 
-function showResult({ emoji, title, text, stats, primary, secondary, art = null }) {
+function showResult({ emoji, title, text, stats, primary, secondary, art = null, delay = RESULT_DELAY.won }) {
   // A picture of the finished board (Nonogram) takes the place of the emoji.
   if (art) byId("result-emoji").innerHTML = art;
   else byId("result-emoji").textContent = emoji;
@@ -557,13 +568,24 @@ function showResult({ emoji, title, text, stats, primary, secondary, art = null 
   byId("result-stats").innerHTML = stats.map(([label, value]) => `<div class="result-stat"><span>${label}</span><strong>${value}</strong></div>`).join("");
   byId("result-primary").textContent = primary[0];
   byId("result-secondary").textContent = secondary[0];
-  resultActions = { primary: primary[1], secondary: secondary[1] };
-  setTimeout(() => openOverlay("result-overlay", { focus: "#result-primary" }), 500);
+  const result = { primary: primary[1], secondary: secondary[1] };
+  lastResult = result;
+  updateStatus();
+  const { game } = app;
+  setTimeout(() => {
+    // Not if the player has moved on in the meantime (or already opened it with 🏁 Result).
+    if (lastResult === result && app.game === game && game.finished && !byId("game").hidden && !anyOpen()) openResult();
+  }, delay);
+}
+
+function openResult() {
+  if (!lastResult || !app.game?.finished) return;
+  openOverlay("result-overlay", { focus: "#result-primary" });
 }
 
 function runResultAction(which) {
-  const action = resultActions?.[which];
-  resultActions = null;
+  if (!isOpen("result-overlay")) return; // a second tap while it closes
+  const action = lastResult?.[which];
   if (!action) return;
   if (action === backToHome) {
     backToHome();
@@ -950,6 +972,7 @@ function init() {
   });
   byId("result-primary").addEventListener("click", () => runResultAction("primary"));
   byId("result-secondary").addEventListener("click", () => runResultAction("secondary"));
+  byId("result-btn").addEventListener("click", openResult);
 
   // Pause the clock while the app is in the background, and save in case it's closed.
   document.addEventListener("visibilitychange", () => {

@@ -116,7 +116,7 @@ test("Minesweeper daily: clearing the board marks it done; finishing all four st
     const cell = page.locator(`#board [data-index="${i}"]`);
     if (await cell.evaluate((el) => el.classList.contains("is-open")).catch(() => true)) continue;
     await cell.click();
-    if (await page.locator("#result-overlay").isVisible()) break;
+    if (await page.locator("#board.is-finished").count()) break;
   }
   await h.expectSolved(page, "Minesweeper solved!");
   await expect(page.locator("#result-text")).toContainText("1-day streak");
@@ -230,7 +230,7 @@ test("Peg Jump: getting stuck shows a rating, and Undo carries on from there", a
   }
   const left = Number(await page.locator("#game-moves").textContent());
   test.skip(left === 1, "random jumps happened to solve it");
-  await page.clock.runFor(600); // the result pop-up appears after a moment
+  await page.clock.runFor(900); // the result pop-up appears after a moment
   await expect(page.locator("#result-overlay")).toBeVisible();
   await expect(page.locator("#result-title")).toContainText(`${left} pegs left`);
   await expect(page.locator("#result-text")).toContainText("Can you get down to one peg?");
@@ -239,6 +239,48 @@ test("Peg Jump: getting stuck shows a rating, and Undo carries on from there", a
   await expect(page.locator("#result-overlay")).toBeHidden();
   await expect(page.locator("#game-moves")).toHaveText(String(left + 1));
   await expect(page.locator("#undo-btn")).toBeEnabled();
+});
+
+test("after a win the solved board shows first, and the result can be put away and brought back", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "lights-out", "easy");
+  for (const cell of solveLights(await h.readLights(page), 4)) await h.tapCell(page, cell);
+  await expect(page.locator("#board")).toHaveClass(/is-finished/);
+  await page.clock.runFor(1_000);
+  await expect(page.locator("#result-overlay")).toBeHidden(); // still looking at the solved board
+  await expect(page.locator("#hint-btn")).toBeHidden();
+  await expect(page.locator("#result-btn")).toBeVisible();
+  await h.expectSolved(page, "Lights Out solved!");
+
+  await page.locator("#result-view").click(); // See the board
+  await expect(page.locator("#result-overlay")).toBeHidden();
+  await expect(page.locator("#game")).toBeVisible();
+  expect((await h.readLights(page)).every((light) => light === 0)).toBe(true);
+
+  await page.locator("#result-btn").click(); // 🏁 Result
+  await expect(page.locator("#result-overlay")).toBeVisible();
+  await page.goBack(); // the phone's Back gesture also just closes it
+  await expect(page.locator("#result-overlay")).toBeHidden();
+  await expect(page.locator("#game")).toBeVisible();
+
+  await page.locator("#result-btn").click();
+  await page.locator("#result-primary").click(); // New puzzle
+  await expect(page.locator("#result-overlay")).toBeHidden();
+  await expect(page.locator("#board")).not.toHaveClass(/is-finished/);
+  await expect(page.locator("#result-btn")).toBeHidden();
+  await expect(page.locator("#hint-btn")).toBeVisible();
+  await page.clock.runFor(2_000);
+  await expect(page.locator("#result-overlay")).toBeHidden();
+});
+
+test("leaving a solved puzzle before the result appears doesn't bring it up on Home", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "lights-out", "easy");
+  for (const cell of solveLights(await h.readLights(page), 4)) await h.tapCell(page, cell);
+  await page.locator("#game-back-btn").click();
+  await expect(page.locator("#home")).toBeVisible();
+  await page.clock.runFor(2_000);
+  await expect(page.locator("#result-overlay")).toBeHidden();
 });
 
 test("Minesweeper: digging a mine ends the round, and Try again gives the same board back", async ({ page }) => {
@@ -252,7 +294,7 @@ test("Minesweeper: digging a mine ends the round, and Try again gives the same b
     if (await page.locator(".is-exploded").count()) break;
   }
   await expect(page.locator(".is-exploded")).toHaveCount(1);
-  await page.clock.runFor(600);
+  await page.clock.runFor(900);
   await expect(page.locator("#result-title")).toHaveText("Boom!");
   await page.locator("#result-primary").click(); // Try again
   await expect(page.locator("#result-overlay")).toBeHidden();
