@@ -1,6 +1,6 @@
 // Logic Puzzles: Home, the game screen, pop-ups and saving. The puzzles themselves are in
 // src/puzzles (pure logic); this file wires them to the page.
-import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById, fifthDailyRotation, fourthDailyRotation, secondDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
+import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, levelName, levelsOf, dailyRotation, firstDailyRotation, puzzleById, fifthDailyRotation, fourthDailyRotation, secondDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { addDays, dateKey, newSeed } from "./lib/random.js";
 import { currentEvent, findEvent, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
@@ -171,7 +171,7 @@ function renderHome() {
     const count = solved.filter(Boolean).length;
     stars += count;
     const fresh = isNew(puzzle, today);
-    const label = `${puzzle.name}${fresh ? ", new" : ""}: ${count} of 3 levels solved; ${LEVEL_NAMES[level]}${best ? `, ${best}` : ""}`;
+    const label = `${puzzle.name}${fresh ? ", new" : ""}: ${count} of 3 levels solved; ${levelName(puzzle, level)}${best ? `, ${best}` : ""}`;
     return `<button type="button" class="puzzle-tile" data-puzzle="${puzzle.id}" style="--tile-color: ${tileColor(puzzle.id)}" aria-label="${label}">
       ${fresh ? `<span class="tile-new" aria-hidden="true">NEW</span>` : ""}
       <span class="tile-picture" aria-hidden="true">${tileArt(puzzle.id) || puzzle.emoji}</span>
@@ -187,7 +187,7 @@ function renderHome() {
   const puzzle = saved && puzzleById(saved.puzzleId);
   continueBtn.hidden = !puzzle;
   if (puzzle) {
-    const label = saved.challenge ? challengeName(saved.challenge) : saved.daily ? `Today's ${puzzle.name}` : `${puzzle.name} · ${LEVEL_NAMES[saved.level]}`;
+    const label = saved.challenge ? challengeName(saved.challenge) : saved.daily ? `Today's ${puzzle.name}` : `${puzzle.name} · ${levelName(puzzle, saved.level)}`;
     continueBtn.innerHTML = `${gameIcon(puzzle, "is-continue")}
       <span class="continue-text"><strong>Continue</strong> ${label}</span>
       <span class="continue-time">${formatTime(saved.elapsed)} ›</span>`;
@@ -461,16 +461,17 @@ function showLevels(puzzleId) {
 function drawLevelChoices() {
   const puzzle = puzzleById(levelPuzzle);
   const chosen = app.levels[levelPuzzle] || "easy";
-  byId("level-choices").innerHTML = LEVELS.map((level) => {
+  byId("level-choices").innerHTML = levelsOf(puzzle).map((level) => {
     const best = bestText(levelPuzzle, level, { long: true });
-    return `<button type="button" class="level-choice" data-level="${level}" aria-pressed="${level === chosen}">
-      <span class="level-name">${LEVEL_NAMES[level]}</span>
+    const twist = level === "twist";
+    return `<button type="button" class="level-choice${twist ? " is-twist" : ""}" data-level="${level}" aria-pressed="${level === chosen}">
+      <span class="level-name">${twist ? `<span class="twist-mark" aria-hidden="true">🌀</span> ` : ""}${levelName(puzzle, level)}</span>
       <span class="level-size">${puzzle.sizes[level]}</span>
       <span class="level-best">${best || "Not played yet"}</span>
     </button>`;
   }).join("");
   byId("level-play").dataset.play = levelPuzzle;
-  byId("level-play").textContent = `Play ${LEVEL_NAMES[chosen]}`;
+  byId("level-play").textContent = `Play ${LEVEL_NAMES[chosen] ?? LEVEL_NAMES.easy}`;
 }
 
 /** Closes the top pop-up, then runs `action` once it has closed (so history stays in step). */
@@ -552,8 +553,10 @@ function showGame() {
   byId("game").hidden = false;
   byId("game-name").innerHTML = `${gameIcon(puzzle, "is-inline")} ${puzzle.name}`;
   byId("game-level").textContent = game.challenge ? challengeName(game.challenge)
-    : game.daily ? `Daily · ${shortDate(game.daily)}` : `${LEVEL_NAMES[game.level]} · ${puzzle.sizes[game.level]}`;
+    : game.daily ? `Daily · ${shortDate(game.daily)}`
+    : game.level === "twist" ? `🌀 ${levelName(puzzle, game.level)}` : `${LEVEL_NAMES[game.level]} · ${puzzle.sizes[game.level]}`;
   byId("game-level").classList.toggle("is-daily", Boolean(game.daily || game.challenge));
+  byId("game-level").classList.toggle("is-twist", game.level === "twist" && !game.daily && !game.challenge);
   byId("flag-btn").hidden = game.puzzleId !== "minesweeper";
   setFlagMode(false);
   byId("hint-btn").dataset.off = String(puzzle.hasHint ? !puzzle.hasHint(game.state) : false);
@@ -569,12 +572,15 @@ function showGame() {
 
 /** The first time a puzzle is opened, shows its rules; the clock waits until they're closed. */
 function showIntroOnce() {
-  const { puzzleId } = app.game;
-  if (app.introSeen?.[puzzleId]) return;
-  app.introSeen = { ...app.introSeen, [puzzleId]: true };
+  const { puzzleId, level } = app.game;
+  // A twist has its own first time ("sudoku:twist"), with its new rule at the top.
+  const twist = level === "twist";
+  const key = twist ? `${puzzleId}:twist` : puzzleId;
+  if (app.introSeen?.[key]) return;
+  app.introSeen = { ...app.introSeen, [key]: true };
   writeJson("introSeen", app.introSeen);
   stopClock();
-  showHelp(puzzleId, { onClose: () => startClock() });
+  showHelp(puzzleId, { onClose: () => startClock(), twist });
 }
 
 /**
@@ -879,16 +885,24 @@ function askConfirm({ title, text, ok }) {
 }
 
 /** One game's rules. From the list of games (`fromGuide`), "‹ All games" and Back return to it. */
-function showHelp(puzzleId, { onClose = null } = {}) {
+function showHelp(puzzleId, { onClose = null, twist = false } = {}) {
   const puzzle = puzzleById(puzzleId);
   const fromGuide = isOpen("guide-overlay");
   byId("help-title").textContent = `How to play ${puzzle.name}`;
   byId("help-back").hidden = !fromGuide;
+  // A game with a twist explains it in its own box: first when a twist is starting, last otherwise.
+  const twistBox = puzzle.twist ? `
+    <section class="help-section help-twist">
+      <h3><span aria-hidden="true">🌀</span> Twist: ${puzzle.twist.name}</h3>
+      <p>${puzzle.twist.rule}</p>
+    </section>` : "";
   byId("help-body").innerHTML = `
     <p class="help-lead">${gameIcon(puzzle, "is-medium")}<span>${puzzle.tagline}.</span></p>
+    ${twist ? twistBox : ""}
     <section class="help-section">
       <ul>${puzzle.rules.map((rule) => `<li>${rule}</li>`).join("")}</ul>
-    </section>`;
+    </section>
+    ${twist ? "" : twistBox}`;
   byId("help-body").scrollTop = 0;
   // The list stays open underneath (for Back), but out of sight.
   byId("guide-overlay").classList.toggle("is-covered", fromGuide);

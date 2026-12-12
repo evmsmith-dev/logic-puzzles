@@ -164,9 +164,15 @@ function binaryCell(state, i, { clashes, hinted }) {
   if (hinted.has(i) && binary.hintTarget(state) === i) preview = value === null ? ` hint-v${binary.hintPreview(state)}` : " hint-wrong";
   return {
     className: `cell bin${value === null ? "" : ` is-v${value}`}${given ? " is-given" : ""}${clash ? " is-clash" : ""}${lines}${preview}`,
-    label: `${value === null ? "Empty" : String(value)}${given ? " (given)" : ""}${clash ? ", breaks a rule" : ""}`,
+    label: `${value === null ? "Empty" : String(value)}${given ? " (given)" : ""}${clash ? ", breaks a rule" : ""}, row ${row + 1}, column ${col + 1}`,
     text: value === null ? "" : String(value),
   };
+}
+
+/** True when squares `a` and `b` are both on the same long diagonal. */
+function sameDiagonal(a, b, size) {
+  const [ra, ca, rb, cb] = [Math.floor(a / size), a % size, Math.floor(b / size), b % size];
+  return (ra === ca && rb === cb) || (ra + ca === size - 1 && rb + cb === size - 1);
 }
 
 function sudokuCell(state, i, { clashes, hinted }) {
@@ -188,8 +194,12 @@ function sudokuCell(state, i, { clashes, hinted }) {
   // Thick lines between boxes.
   const lines = `${col % boxCols === boxCols - 1 && col < size - 1 ? " bxr" : ""}${row % boxRows === boxRows - 1 && row < size - 1 ? " bxb" : ""}`;
   const sees = selected !== null && selected !== i && (Math.floor(selected / size) === row || selected % size === col
-    || (Math.floor(Math.floor(selected / size) / boxRows) === Math.floor(row / boxRows) && Math.floor((selected % size) / boxCols) === Math.floor(col / boxCols)));
+    || (Math.floor(Math.floor(selected / size) / boxRows) === Math.floor(row / boxRows) && Math.floor((selected % size) / boxCols) === Math.floor(col / boxCols))
+    || (state.diagonal && sameDiagonal(selected, i, size)));
+  // The Twist's two long diagonals are shaded.
+  const diag = state.diagonal && (row === col || row + col === size - 1);
   const looks = [
+    diag ? " is-diag" : "",
     given ? " is-given" : "",
     value && !given ? " is-mine" : "",
     i === selected ? " is-selected" : sees ? " is-peer" : "",

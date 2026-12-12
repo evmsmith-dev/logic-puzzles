@@ -5,11 +5,11 @@ import { MINESWEEPER_LEVELS, countMines, createMinesweeper, isCleared, open, sol
 import { PEG_LEVELS, allJumps, applyJump, canFinish, createPegJump, fullBoard, goodJump, holeAt, holeCount, legalJumps, pegsLeft, rating, rowCol, startHoles } from "../../src/puzzles/peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clash, clashingQueens, countSolutions, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, touching } from "../../src/puzzles/queens.js";
 import { createSlidingTiles, isSolvable, isSolved as tilesInOrder, slide, solveSmall, solvedBoard } from "../../src/puzzles/sliding-tiles.js";
-import { DAILY_PUZZLES, PUZZLES, dailyRotation, dailyTurn, fifthDailyRotation, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
+import { DAILY_PUZZLES, PUZZLES, dailyRotation, levelsOf, dailyTurn, fifthDailyRotation, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
 import { BRIDGES_LEVELS, createBridges, crossingsOf, isSolved as bridgesSolved, linksOf, nextBridge, solveByLogic as solveBridges } from "../../src/puzzles/bridges.js";
-import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextPlacement, shapeOf, solveByLogic as solveSudoku } from "../../src/puzzles/sudoku.js";
+import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextPlacement, nextSudokuHint, shapeOf, solveByLogic as solveSudoku } from "../../src/puzzles/sudoku.js";
 import { BULB, DOT, LIGHTUP_LEVELS, WALL, brokenSquares as luBroken, createLightUp, isSolved as lightUpSolved, litSquares, nextStep as lightUpStep, solveByLogic as solveLightUp } from "../../src/puzzles/light-up.js";
-import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextStep as binaryStep, solveByLogic as solveBinary } from "../../src/puzzles/binary.js";
+import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextBinaryHint, nextStep as binaryStep, solveByLogic as solveBinary } from "../../src/puzzles/binary.js";
 import { CODE_LEVELS, createCode, possibleCodes, score } from "../../src/puzzles/codebreaker.js";
 import { ZIP_LEVELS, createZip, findPaths } from "../../src/puzzles/zip.js";
 import { PICTURES, THEMED_PICTURES } from "../../src/puzzles/nonogram-pictures.js";
@@ -1419,4 +1419,114 @@ test("Light Up: taps cycle empty → bulb → ✕ → empty; walls don't change;
   assert.deepEqual([free, ...others].map((i) => dragged.marks[i]), [BULB, BULB, BULB]);
   assert.equal(lightUp.paint(dragged, wall, { value, from: null }).marks[wall], null, "a drag skips walls");
   assert.deepEqual(lightUp.undo(dragged).marks, start.marks, "one drag, one undo");
+});
+
+// ---------- Twists ----------
+
+test("Twists: only Sudoku and Binary Grid have one, with a name, rule and size", () => {
+  assert.deepEqual(PUZZLES.filter((p) => p.twist).map((p) => p.id).sort(), ["binary", "sudoku"]);
+  for (const p of PUZZLES) assert.deepEqual(levelsOf(p), p.twist ? [...LEVELS, "twist"] : LEVELS);
+  for (const p of PUZZLES.filter((x) => x.twist)) assert.ok(p.sizes.twist && p.twist.name && p.twist.rule);
+});
+
+test("Sudoku Twist (Diagonals): both diagonals hold 1 to 9, one answer by singles, and hints solve it", () => {
+  for (const seed of ["a", "b", "c", "d", "e"]) {
+    const { givens, solution, diagonal } = createSudoku("twist", seed);
+    assert.equal(diagonal, true);
+    const shape = shapeOf(9, 3, 3, true);
+    assert.equal(shape.units.filter((u) => u.kind === "diagonal").length, 2);
+    for (const d of [0, 1]) {
+      const values = Array.from({ length: 9 }, (_, k) => solution[d === 0 ? k * 10 : k * 9 + 8 - k]);
+      assert.deepEqual(values.sort(), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    }
+    assert.ok(givens.filter(Boolean).length >= SUDOKU_LEVELS.twist.keep);
+    assert.deepEqual(solveSudoku(givens, shape, { advanced: false }).board, solution);
+    // Without the diagonals, the same numbers don't pin down one answer.
+    assert.equal(solveSudoku(givens, shapeOf(9, 3, 3), { advanced: true }).solved, false);
+    const marks = givens.slice();
+    for (let n = 0; n < 81 && marks.includes(0); n++) {
+      const hint = nextSudokuHint({ size: 9, boxRows: 3, boxCols: 3, diagonal: true, marks, solution });
+      assert.ok(hint && !hint.wrong);
+      marks[hint.cell] = hint.digit;
+    }
+    assert.deepEqual(marks, solution);
+  }
+  // A repeat on a diagonal is a clash only on the Twist.
+  const board = new Array(81).fill(0);
+  board[0] = 5;
+  board[80] = 5;
+  assert.equal(clashingSquares(board, shapeOf(9, 3, 3, true)).size, 2);
+  assert.equal(clashingSquares(board, shapeOf(9, 3, 3)).size, 0);
+});
+
+test("Sudoku Twist: the hint names the diagonal when it's the reason", () => {
+  const sudoku = PUZZLES.find((p) => p.id === "sudoku");
+  let named = false;
+  for (const seed of ["a", "b", "c", "d", "e", "f"]) {
+    let state = sudoku.create("twist", seed);
+    for (let n = 0; n < 81 && !sudoku.isWon(state); n++) {
+      const text = sudoku.hintText(state);
+      if (/diagonal/.test(text)) named = true;
+      const [cell] = sudoku.hint(state);
+      const digit = sudoku.hintPreview(state);
+      const marks = state.marks.slice();
+      marks[cell] = digit;
+      state = { ...state, marks };
+    }
+    assert.ok(sudoku.isWon(state));
+  }
+  assert.ok(named);
+});
+
+test("Binary Grid Twist (Signs): signs match the answer, it solves without look-ahead, and hints solve it", () => {
+  const binary = PUZZLES.find((p) => p.id === "binary");
+  let signHints = 0;
+  for (const seed of ["a", "b", "c", "d", "e", "f"]) {
+    const { size, givens, solution, signs } = createBinary("twist", seed);
+    assert.equal(size, 8);
+    assert.ok(signs.length >= 6, `${signs.length} signs`);
+    for (const { a, b, same } of signs) {
+      assert.ok(b === a + 1 ? a % size < size - 1 : b === a + size);
+      assert.equal(solution[a] === solution[b], same);
+    }
+    assert.ok(binarySolved(solution, size, signs));
+    const solved = solveBinary(givens, size, { signs, lookAhead: false });
+    assert.deepEqual(solved.board, solution);
+    // The signs are needed: the numbers alone don't solve it.
+    assert.equal(solveBinary(givens, size).solved, false);
+    let state = binary.create("twist", seed);
+    for (let n = 0; n < 64 && !binary.isWon(state); n++) {
+      const hint = nextBinaryHint(state);
+      assert.ok(hint && !hint.wrong);
+      if (hint.rule === "sign") {
+        signHints++;
+        assert.match(binary.hintText(state), /sign says/);
+      }
+      const marks = state.marks.slice();
+      marks[hint.cell] = hint.value;
+      state = { ...state, marks };
+    }
+    assert.ok(binary.isWon(state));
+  }
+  assert.ok(signHints > 10);
+});
+
+test("Binary Grid Twist: a broken sign turns both squares red, and a wrong grid doesn't win", () => {
+  const signs = [{ a: 0, b: 1, same: true }, { a: 2, b: 8, same: false }];
+  const board = new Array(64).fill(null);
+  board[0] = 0;
+  board[1] = 1;
+  board[2] = 1;
+  board[8 + 2] = 1;
+  assert.deepEqual([...brokenSquares(board, 8, signs)].sort((x, y) => x - y), [0, 1]);
+  board[8] = null;
+  board[2] = 1;
+  const signs2 = [{ a: 2, b: 10, same: false }];
+  assert.deepEqual([...brokenSquares(board, 8, signs2)].sort((x, y) => x - y), [2, 10]);
+  const binary = PUZZLES.find((p) => p.id === "binary");
+  const state = binary.create("twist", "x");
+  // The answer with one sign flipped can't be a win.
+  const flipped = { ...state, marks: state.solution, signs: state.signs.map((s, k) => (k === 0 ? { ...s, same: !s.same } : s)) };
+  assert.equal(binary.isWon(flipped), false);
+  assert.ok(binary.isWon({ ...state, marks: state.solution }));
 });

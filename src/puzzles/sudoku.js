@@ -14,6 +14,9 @@ export const SUDOKU_LEVELS = {
   easy: { size: 6, boxRows: 2, boxCols: 3, keep: 14, advanced: false },
   medium: { size: 9, boxRows: 3, boxCols: 3, keep: 30, advanced: false },
   hard: { size: 9, boxRows: 3, boxCols: 3, keep: 0, advanced: true }, // needs pointing or a pair at least once
+  // Twist: Diagonals. Both long diagonals must also hold every number once. Singles only, like
+  // Medium; the diagonals do the extra work, so fewer numbers are given.
+  twist: { size: 9, boxRows: 3, boxCols: 3, keep: 24, advanced: false, diagonal: true },
 };
 
 const SHAPES = new Map();
@@ -21,8 +24,8 @@ const SHAPES = new Map();
  * The board's shape: its units (rows, columns, boxes, each { kind, n, cells }) and, for every
  * square, the units it belongs to and the squares it can see.
  */
-export function shapeOf(size, boxRows, boxCols) {
-  const key = `${size}:${boxRows}x${boxCols}`;
+export function shapeOf(size, boxRows, boxCols, diagonal = false) {
+  const key = `${size}:${boxRows}x${boxCols}${diagonal ? ":x" : ""}`;
   if (SHAPES.has(key)) return SHAPES.get(key);
   const units = [];
   for (let n = 0; n < size; n++) units.push({ kind: "row", n, cells: Array.from({ length: size }, (_, k) => n * size + k) });
@@ -35,12 +38,17 @@ export function shapeOf(size, boxRows, boxCols) {
     for (let r = 0; r < boxRows; r++) for (let c = 0; c < boxCols; c++) cells.push((top + r) * size + left + c);
     units.push({ kind: "box", n, cells });
   }
+  if (diagonal) {
+    // n 0 runs from the top left to the bottom right (↘), n 1 from the top right (↙).
+    units.push({ kind: "diagonal", n: 0, cells: Array.from({ length: size }, (_, k) => k * size + k) });
+    units.push({ kind: "diagonal", n: 1, cells: Array.from({ length: size }, (_, k) => k * size + size - 1 - k) });
+  }
   const unitsOf = Array.from({ length: size * size }, () => []);
   for (const unit of units) for (const cell of unit.cells) unitsOf[cell].push(unit);
   const peers = unitsOf.map((list, cell) => [...new Set(list.flatMap((u) => u.cells))].filter((p) => p !== cell));
   // Boxes first when looking for a number with one place left: they're the easiest to see.
   const order = [...units.filter((u) => u.kind === "box"), ...units.filter((u) => u.kind !== "box")];
-  const shape = { size, boxRows, boxCols, units, unitsOf, peers, order };
+  const shape = { size, boxRows, boxCols, diagonal, units, unitsOf, peers, order };
   SHAPES.set(key, shape);
   return shape;
 }
@@ -307,10 +315,10 @@ function carve(solution, shape, random, { advanced, keep }) {
   return givens;
 }
 
-/** A new puzzle, the same every time for the same level and seed: { size, boxRows, boxCols, givens, solution }. */
+/** A new puzzle, the same every time for the same level and seed: { size, boxRows, boxCols, diagonal, givens, solution }. */
 export function createSudoku(level, seed) {
-  const { size, boxRows, boxCols, keep, advanced } = SUDOKU_LEVELS[level];
-  const shape = shapeOf(size, boxRows, boxCols);
+  const { size, boxRows, boxCols, keep, advanced, diagonal = false } = SUDOKU_LEVELS[level];
+  const shape = shapeOf(size, boxRows, boxCols, diagonal);
   const random = seededRandom(`sudoku-${level}-${seed}`);
   let best = null;
   for (let attempt = 0; attempt < 16; attempt++) {
@@ -320,7 +328,7 @@ export function createSudoku(level, seed) {
     // and that no hint needs more than two ruling-out steps, so every hint stays short.
     const check = solveByLogic(givens, shape, { advanced });
     if (!check.solved || check.longest > 2) continue;
-    best = { size, boxRows, boxCols, givens, solution };
+    best = { size, boxRows, boxCols, diagonal, givens, solution };
     if (!advanced || check.usedAdvanced) break;
   }
   return best;
@@ -330,10 +338,10 @@ export function createSudoku(level, seed) {
  * The next hint for a game in progress: a wrong number first ({ cell, digit, wrong: true }),
  * then the next number to place (see nextPlacement).
  */
-export function nextSudokuHint({ size, boxRows, boxCols, marks, solution }) {
+export function nextSudokuHint({ size, boxRows, boxCols, diagonal = false, marks, solution }) {
   const wrong = marks.findIndex((v, i) => v && v !== solution[i]);
   if (wrong !== -1) return { cell: wrong, digit: solution[wrong], wrong: true, before: [] };
-  return nextPlacement(marks, shapeOf(size, boxRows, boxCols));
+  return nextPlacement(marks, shapeOf(size, boxRows, boxCols, diagonal));
 }
 
 export { rowOf, colOf };
