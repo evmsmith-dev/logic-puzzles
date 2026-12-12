@@ -805,6 +805,24 @@ test("the NEW mark goes once the game is played, and after a few weeks", async (
   await expect(page.locator(".tile-new")).toHaveCount(0); // weeks later it's no longer new
 });
 
+test("How to play and the level panel use each game's tile colour and board picture", async ({ page }) => {
+  await h.openApp(page);
+  await page.locator("#help-btn").click();
+  await expect(page.locator("#guide-body .guide-row .game-icon svg.tile-art")).toHaveCount(12);
+  // Every game name stays on one line beside its icon on an S26.
+  await page.setViewportSize({ width: 384, height: 832 });
+  const tallest = await page.evaluate(() => Math.max(...[...document.querySelectorAll("#guide-body .guide-text strong")].map((n) => n.getBoundingClientRect().height)));
+  expect(tallest).toBeLessThan(30);
+  await page.locator("#guide-overlay .overlay-close").click();
+  await h.openLevels(page, "queens");
+  await expect(page.locator("#level-emoji svg.tile-art")).toHaveCount(1);
+  const [tile, icon] = await page.evaluate(() => [
+    getComputedStyle(document.querySelector('[data-puzzle="queens"]')).backgroundColor,
+    getComputedStyle(document.querySelector("#level-emoji")).backgroundColor,
+  ]);
+  expect(icon).toBe(tile);
+});
+
 test("the level panel shows each level's best, remembers the choice, and plays it", async ({ page }) => {
   await h.openApp(page, { storage: { stats: { queens: { medium: { solved: 3, bestTime: 95_000, bestMoves: 20 } } } } });
   await h.openLevels(page, "queens");
