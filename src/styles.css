@@ -377,6 +377,12 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* Lights Out */
 .light { background: var(--light-off); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25); transition: background-color 0.12s, box-shadow 0.12s; }
 .light.is-on { background: var(--light-on); box-shadow: 0 0 18px var(--light-on-glow), inset 0 -4px 0 rgba(0, 0, 0, 0.12); }
+/* The Twist: dashed edges where the board wraps round to the far side. */
+.light[class*="wrap-"]::before { content: ""; position: absolute; inset: 5px; border: 0 dashed var(--twist); border-radius: 8px; pointer-events: none; }
+.light.wrap-t::before { border-top-width: 3px; }
+.light.wrap-b::before { border-bottom-width: 3px; }
+.light.wrap-l::before { border-left-width: 3px; }
+.light.wrap-r::before { border-right-width: 3px; }
 
 /* Sliding Tiles */
 .tile {
@@ -559,6 +565,10 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .zip-line svg { width: 100%; height: 100%; display: block; }
 .zip-line polyline { fill: none; stroke: var(--primary); stroke-width: 0.42; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
 .zip-line circle { fill: var(--primary); }
+/* The Twist's walls, on the lines between squares, over the line and squares (taps go through). */
+.zip-walls { z-index: 3; pointer-events: none; }
+.zip-walls svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.zip-walls line { stroke: var(--twist); stroke-width: 0.13; stroke-linecap: round; }
 /* Hints: steady orange outline; the next square also shows a pulsing dot. */
 .board-zip .zipc.is-hint { outline: 3px solid #ff6d00; outline-offset: -3px; animation: none; z-index: 2; }
 .zipc.hint-next::after {

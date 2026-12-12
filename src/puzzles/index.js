@@ -8,7 +8,7 @@ import { MINESWEEPER_LEVELS, provedSafe, around, createMinesweeper, isCleared, o
 import { doorPicture } from "../lib/challenges.js";
 import { CROSS as NONO_CROSS, EMPTY as NONO_EMPTY, FILLED as NONO_FILLED, NONOGRAM_LEVELS, clueOf, createNonogram, nextNonogramHint } from "./nonogram.js";
 import { CODE_LEVELS, PEG_COLORS, createCode, nextCodeHint, score } from "./codebreaker.js";
-import { ZIP_LEVELS, createZip, nextZipHint } from "./zip.js";
+import { ZIP_LEVELS, createZip, nextZipHint, wallKey } from "./zip.js";
 import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextSudokuHint, shapeOf } from "./sudoku.js";
 import { BRIDGES_LEVELS, bridgeTotals, createBridges, isSolved as bridgesSolved, nextBridgesHint } from "./bridges.js";
 import { BULB as LU_BULB, DOT as LU_DOT, LIGHTUP_LEVELS, brokenSquares as luBroken, createLightUp, isSolved as lightUpSolved, litSquares, nextLightUpHint } from "./light-up.js";
@@ -34,22 +34,34 @@ const lightsOut = {
   name: "Lights Out",
   emoji: "💡",
   tagline: "Turn every light off",
-  sizes: Object.fromEntries(Object.entries(LIGHTS_OUT_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  sizes: Object.fromEntries(Object.entries(LIGHTS_OUT_LEVELS).map(([level, { size }]) => [level, `${size}×${size}${level === "twist" ? " · edges join up" : ""}`])),
+  twist: {
+    name: "Wraparound",
+    rule: "The edges <strong>join up</strong>: tapping a light on an edge also flips the light straight across on the <strong>far side</strong> (top and bottom, left and right). The dashed edges show where the board wraps.",
+  },
   rules: [
     "Tap a light to flip it and the lights above, below, left and right of it.",
     "Lit squares turn off, and dark squares turn on.",
     "Turn every light off to win. Try to do it in the fewest taps!",
   ],
   create(level, seed) {
-    const { size, board, par } = createLightsOut(level, seed);
-    return { size, start: board, board, par };
+    const { size, board, par, wrap } = createLightsOut(level, seed);
+    return { size, start: board, board, par, ...(wrap ? { wrap } : {}) };
   },
   restart: (state) => ({ ...state, board: state.start }),
   tap(state, index) {
-    return { state: { ...state, board: press(state.board, state.size, index) }, moved: 1 };
+    return { state: { ...state, board: press(state.board, state.size, index, Boolean(state.wrap)) }, moved: 1 };
   },
   isWon: (state) => lightsOff(state.board),
-  hint: (state) => solve(state.board, state.size)?.[0] ?? null,
+  hint: (state) => solve(state.board, state.size, Boolean(state.wrap))?.[0] ?? null,
+  // On the Twist, a hint on an edge reminds you the tap reaches round to the far side.
+  hintText(state, index) {
+    if (!state.wrap || index == null) return undefined;
+    const [row, col, last] = [Math.floor(index / state.size), index % state.size, state.size - 1];
+    const sides = [row === 0 && "bottom", row === last && "top", col === 0 && "right", col === last && "left"].filter(Boolean);
+    if (!sides.length) return undefined;
+    return `Tap the glowing light. It's on an edge, so it also flips the light across on the ${sides.join(" and ")} edge${sides.length > 1 ? "s" : ""}.`;
+  },
   feel: (before, after, index) => ({ sound: "light", haptic: "tap", detail: { row: Math.floor(index / after.size) } }),
   grid: (state) => [state.size, state.size],
   look: { gap: 8 },
@@ -683,6 +695,12 @@ const codeBreaker = {
 // ---------- Zip ----------
 
 const zipLast = (state) => Math.max(...Object.values(state.numbers));
+const zipWallSets = new WeakMap(); // the Twist's walls as a set, worked out once per puzzle
+const zipWalls = (state) => {
+  if (!state.walls) return null;
+  if (!zipWallSets.has(state.walls)) zipWallSets.set(state.walls, new Set(state.walls.map(([a, b]) => wallKey(a, b))));
+  return zipWallSets.get(state.walls);
+};
 
 /** The path after a tap or drag onto `index`: back up to it, or extend to it (in a straight line). */
 function zipMove(state, index) {
@@ -703,9 +721,11 @@ function zipMove(state, index) {
   }
   const next = path.slice();
   let expect = 1 + path.filter((cell) => numbers[cell] !== undefined).length;
+  const walls = zipWalls(state);
   for (const cell of steps) {
     const number = numbers[cell];
     if (next.includes(cell) || numbers[next[next.length - 1]] === zipLast(state)) break;
+    if (walls?.has(wallKey(next[next.length - 1], cell))) break; // the line can't cross a wall
     if (number !== undefined && number !== expect) break; // numbers must come in order
     next.push(cell);
     if (number !== undefined) expect++;
@@ -719,7 +739,11 @@ const zip = {
   emoji: "〰️",
   tagline: "One line through every square, in number order",
   addedLater: true,
-  sizes: Object.fromEntries(Object.entries(ZIP_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  sizes: Object.fromEntries(Object.entries(ZIP_LEVELS).map(([level, { size }]) => [level, `${size}×${size}${level === "twist" ? " · with walls" : ""}`])),
+  twist: {
+    name: "Walls",
+    rule: "Thick <strong>walls</strong> sit between some squares, and the line <strong>can't cross</strong> them. Only a few numbers are given, often just the start and the end, so the walls show the way. The usual rules still apply.",
+  },
   rules: [
     "Draw one line that goes through <strong>every square</strong> exactly once, moving up, down, left or right (not diagonally).",
     "The line starts at <strong>1</strong> and must pass the numbers in order — 1, 2, 3 and so on — ending on the highest number.",
@@ -727,8 +751,8 @@ const zip = {
     "Every puzzle has just one answer. Tap 💡 Hint to see the next square and why it has to come next.",
   ],
   create(level, seed) {
-    const { size, numbers, solution } = createZip(level, seed);
-    return { size, numbers, solution, path: [solution[0]], history: [], par: null };
+    const { size, numbers, solution, walls } = createZip(level, seed);
+    return { size, numbers, solution, ...(walls ? { walls } : {}), path: [solution[0]], history: [], par: null };
   },
   restart: (state) => ({ ...state, path: [state.solution[0]], history: [] }),
   tap(state, index) {
@@ -780,7 +804,17 @@ const zip = {
       className: "zip-line",
       html: `<svg viewBox="0 0 ${state.size} ${state.size}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points}"/><circle cx="${point(state.path[state.path.length - 1]).split(",")[0]}" cy="${point(state.path[state.path.length - 1]).split(",")[1]}" r="0.26"/></svg>`,
       label: `Line through ${state.path.length} of ${state.size * state.size} squares`,
-    }];
+    }, ...(state.walls ? [{
+      // The Twist's walls, over the squares (taps go through them).
+      row: `1 / ${state.size + 1}`,
+      col: `1 / ${state.size + 1}`,
+      className: "zip-walls",
+      html: `<svg viewBox="0 0 ${state.size} ${state.size}" aria-hidden="true">${state.walls.map(([a, b]) => {
+        const [r, c] = [Math.floor(a / state.size), a % state.size];
+        return b === a + 1 ? `<line x1="${c + 1}" y1="${r}" x2="${c + 1}" y2="${r + 1}"/>` : `<line x1="${c}" y1="${r + 1}" x2="${c + 1}" y2="${r + 1}"/>`;
+      }).join("")}</svg>`,
+      label: `${state.walls.length} walls the line can't cross`,
+    }] : [])];
   },
   look: { gap: 0 },
 };

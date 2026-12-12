@@ -6,12 +6,20 @@ export const LIGHTS_OUT_LEVELS = {
   easy: { size: 4, presses: 4 },
   medium: { size: 5, presses: 7 },
   hard: { size: 6, presses: 12 },
+  // Twist: Wraparound. The edges join up: a tap on an edge also flips the light on the far side.
+  twist: { size: 5, presses: 7, wrap: true },
 };
 
-const neighbors = (size, index) => {
+/** The lights a tap on `index` flips: itself and its four neighbours (across the edges when `wrap`). */
+export const neighbors = (size, index, wrap = false) => {
   const row = Math.floor(index / size);
   const col = index % size;
   const cells = [index];
+  if (wrap) {
+    cells.push(((row + size - 1) % size) * size + col, ((row + 1) % size) * size + col);
+    cells.push(row * size + ((col + size - 1) % size), row * size + ((col + 1) % size));
+    return cells;
+  }
   if (row > 0) cells.push(index - size);
   if (row < size - 1) cells.push(index + size);
   if (col > 0) cells.push(index - 1);
@@ -20,9 +28,9 @@ const neighbors = (size, index) => {
 };
 
 /** The board after tapping `index`. */
-export function press(board, size, index) {
+export function press(board, size, index, wrap = false) {
   const next = board.slice();
-  for (const cell of neighbors(size, index)) next[cell] ^= 1;
+  for (const cell of neighbors(size, index, wrap)) next[cell] ^= 1;
   return next;
 }
 
@@ -33,13 +41,13 @@ export const isSolved = (board) => board.every((light) => light === 0);
  * be solved. Solves the flips as equations over GF(2) (each tap either happens or doesn't),
  * then tries every combination of "taps that change nothing" to find the shortest answer.
  */
-export function solve(board, size) {
+export function solve(board, size, wrap = false) {
   const n = size * size;
   const rhsBit = 1n << BigInt(n);
   const rows = [];
   for (let i = 0; i < n; i++) {
     let row = board[i] ? rhsBit : 0n;
-    for (const cell of neighbors(size, i)) row |= 1n << BigInt(cell);
+    for (const cell of neighbors(size, i, wrap)) row |= 1n << BigInt(cell);
     rows.push(row);
   }
   const pivotCols = [];
@@ -79,17 +87,17 @@ export function solve(board, size) {
 
 /** A new puzzle: tap random lights on a dark board, so it can always be solved. */
 export function createLightsOut(level, seed) {
-  const { size, presses } = LIGHTS_OUT_LEVELS[level];
+  const { size, presses, wrap = false } = LIGHTS_OUT_LEVELS[level];
   const random = seededRandom(`lights-out|${level}|${seed}`);
   for (;;) {
     let board = new Array(size * size).fill(0);
     const tapped = new Set();
     while (tapped.size < presses) tapped.add(randomInt(random, size * size));
-    for (const cell of tapped) board = press(board, size, cell);
-    const fewest = solve(board, size);
+    for (const cell of tapped) board = press(board, size, cell, wrap);
+    const fewest = solve(board, size, wrap);
     // Some tap patterns cancel out; keep only boards that need a real number of taps.
     if (!isSolved(board) && fewest.length >= Math.ceil(presses * 0.75)) {
-      return { size, board, par: fewest.length };
+      return { size, board, par: fewest.length, ...(wrap ? { wrap } : {}) };
     }
   }
 }

@@ -12,7 +12,13 @@ export const gridSize = (puzzleId, state) => puzzleById(puzzleId).grid(state);
 
 function lightsCell(state, i) {
   const on = state.board[i] === 1;
-  return { className: `cell light${on ? " is-on" : ""}`, label: `Light ${i + 1}, ${on ? "on" : "off"}`, text: "" };
+  // On the Twist, the board's edges are dashed: they join up with the far side.
+  let wrap = "";
+  if (state.wrap) {
+    const [row, col, last] = [Math.floor(i / state.size), i % state.size, state.size - 1];
+    wrap = `${row === 0 ? " wrap-t" : ""}${row === last ? " wrap-b" : ""}${col === 0 ? " wrap-l" : ""}${col === last ? " wrap-r" : ""}`;
+  }
+  return { className: `cell light${on ? " is-on" : ""}${wrap}`, label: `Light ${i + 1}, ${on ? "on" : "off"}`, text: "" };
 }
 
 function tileCell(state, i) {
