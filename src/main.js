@@ -552,11 +552,20 @@ function showGame() {
   byId("home").hidden = true;
   byId("game").hidden = false;
   byId("game-name").innerHTML = `${gameIcon(puzzle, "is-inline")} ${puzzle.name}`;
-  byId("game-level").textContent = game.challenge ? challengeName(game.challenge)
+  const level = byId("game-level");
+  level.textContent = game.challenge ? challengeName(game.challenge)
     : game.daily ? `Daily · ${shortDate(game.daily)}`
-    : game.level === "twist" ? `🌀 ${levelName(puzzle, game.level)}` : `${LEVEL_NAMES[game.level]} · ${puzzle.sizes[game.level]}`;
-  byId("game-level").classList.toggle("is-daily", Boolean(game.daily || game.challenge));
-  byId("game-level").classList.toggle("is-twist", game.level === "twist" && !game.daily && !game.challenge);
+    : game.level === "twist" ? "🌀 Twist: " : `${LEVEL_NAMES[game.level]} · ${puzzle.sizes[game.level]}`;
+  // A twist's name stays in one piece, so in a narrow header it moves down a line whole
+  // ("🌀 Twist:" over "Right spots only") instead of being cut off.
+  if (game.level === "twist" && !game.challenge && !game.daily) {
+    const name = document.createElement("span");
+    name.className = "twist-name";
+    name.textContent = puzzle.twist?.name ?? "";
+    level.append(name);
+  }
+  level.classList.toggle("is-daily", Boolean(game.daily || game.challenge));
+  level.classList.toggle("is-twist", game.level === "twist" && !game.daily && !game.challenge);
   byId("flag-btn").hidden = game.puzzleId !== "minesweeper";
   setFlagMode(false);
   byId("hint-btn").dataset.off = String(puzzle.hasHint ? !puzzle.hasHint(game.state) : false);
@@ -1046,7 +1055,21 @@ function toast(message, { untilMove = false, avoid = [], top = false } = {}) {
   // At the top (or beside the board, held sideways) it sits just under the timer and counter,
   // so they stay readable.
   const underStatus = `${document.querySelector("#game .game-status").getBoundingClientRect().bottom + 6}px`;
-  el.style.top = atTop || (sideways && !byId("game").hidden) ? underStatus : "";
+  const beside = sideways && !byId("game").hidden;
+  el.style.top = atTop || beside ? underStatus : "";
+  // Beside the board the message has only the gap between the timer and the buttons. A long one
+  // (or one drawn before the font has loaded, which runs wider) gets smaller text rather than
+  // spilling over the buttons.
+  el.style.fontSize = el.style.lineHeight = "";
+  if (beside) {
+    const box = el.getBoundingClientRect();
+    const buttons = [...document.querySelectorAll("#game .control:not([hidden])")].map((b) => b.getBoundingClientRect())
+      .filter((b) => b.right > box.left && b.left < box.right).map((b) => b.top);
+    const room = Math.min(innerHeight, ...buttons) - 6 - parseFloat(underStatus);
+    // Never below 10 px; past that, the lines close up a little instead.
+    for (let size = parseFloat(getComputedStyle(el).fontSize) - 0.5; el.offsetHeight > room && size >= 10; size -= 0.5) el.style.fontSize = `${size}px`;
+    if (el.offsetHeight > room) el.style.lineHeight = "1.12";
+  }
   el.classList.add("is-visible");
   clearTimeout(toastHandle);
   toastUntilMove = untilMove;
