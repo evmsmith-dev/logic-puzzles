@@ -1,6 +1,6 @@
 // Logic Puzzles: Home, the game screen, pop-ups and saving. The puzzles themselves are in
 // src/puzzles (pure logic); this file wires them to the page.
-import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById, secondDailyRotation } from "./puzzles/index.js";
+import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById, secondDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { dateKey, newSeed } from "./lib/random.js";
 import { KEYS, readJson, writeJson } from "./storage.js";
@@ -58,11 +58,13 @@ function dailyIds(day) {
     .map((puzzle) => puzzle.id);
   const first = () => firstDailyRotation(day).map((puzzle) => puzzle.id);
   const second = () => secondDailyRotation(day).map((puzzle) => puzzle.id);
+  const third = () => thirdDailyRotation(day).map((puzzle) => puzzle.id);
   const current = () => dailyRotation(day).map((puzzle) => puzzle.id);
   const eras = [
     { since: app.firstSeen.nonogram, ids: first },
     { since: app.firstSeen.zip, ids: second },
-    { since: app.firstSeen.binary, ids: current },
+    { since: app.firstSeen.binary, ids: third },
+    { since: app.firstSeen.sudoku, ids: current },
   ];
   let ids = original;
   for (const era of eras) {
@@ -387,6 +389,7 @@ function showHint() {
   toast(puzzle.hintText?.(game.state, index, { regionLetters: setting("regionLetters") }) ?? "Try tapping the glowing square.", {
     untilMove: true,
     avoid: [...document.querySelectorAll("#board .is-hint")],
+    top: Boolean(puzzle.look.keys),
   });
 }
 
@@ -623,13 +626,14 @@ let toastHandle = null;
 let toastUntilMove = false;
 
 /** Shows a short message. With `untilMove`, it stays until the next move instead of fading. */
-function toast(message, { untilMove = false, avoid = [] } = {}) {
+function toast(message, { untilMove = false, avoid = [], top = false } = {}) {
   const el = byId("toast");
   el.textContent = message;
   // Move to the top if the message would cover any of the squares in `avoid`.
   // Held sideways the message sits beside the board (see styles.css), so it never needs to move.
   const sideways = matchMedia("(orientation: landscape) and (min-aspect-ratio: 5/4)").matches;
-  const atTop = !sideways && avoid.some((cell) => cell.getBoundingClientRect().bottom > innerHeight * 0.5);
+  // `top`: the board has its own buttons underneath (Sudoku's number keys), so the message always goes up.
+  const atTop = !sideways && (top || avoid.some((cell) => cell.getBoundingClientRect().bottom > innerHeight * 0.5));
   el.classList.toggle("at-top", atTop);
   // At the top (or beside the board, held sideways) it sits just under the timer and counter,
   // so they stay readable.

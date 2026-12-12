@@ -8,6 +8,7 @@ import { MINESWEEPER_LEVELS, provedSafe, around, createMinesweeper, isCleared, o
 import { CROSS as NONO_CROSS, EMPTY as NONO_EMPTY, FILLED as NONO_FILLED, NONOGRAM_LEVELS, clueOf, createNonogram, nextNonogramHint } from "./nonogram.js";
 import { CODE_LEVELS, PEG_COLORS, createCode, nextCodeHint, score } from "./codebreaker.js";
 import { ZIP_LEVELS, createZip, nextZipHint } from "./zip.js";
+import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextSudokuHint, shapeOf } from "./sudoku.js";
 import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextBinaryHint } from "./binary.js";
 import { PEG_LEVELS, applyJump, createPegJump, fullBoard, goodJump, has, holeCount, legalJumps, pegsLeft, rating, rowCol } from "./peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clashingQueens, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, withAutoCrosses } from "./queens.js";
@@ -867,7 +868,173 @@ const binary = {
   look: { gap: 0 },
 };
 
-export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, binary, pegJump];
+// ---------- Sudoku ----------
+
+// The board's buttons: the squares, then the number keys, then Notes and Erase.
+export const sudokuKeys = (state) => {
+  const squares = state.size * state.size;
+  return { squares, digit: (d) => squares + d - 1, notes: squares + state.size, erase: squares + state.size + 1 };
+};
+const sdShape = (state) => shapeOf(state.size, state.boxRows, state.boxCols);
+const sdHints = new WeakMap(); // worked out once per state
+const sdHint = (state) => {
+  if (!sdHints.has(state)) sdHints.set(state, nextSudokuHint(state));
+  return sdHints.get(state);
+};
+const sdUnitName = (unit) => (unit.kind === "box" ? "its box" : `${unit.kind} ${unit.n + 1}`);
+/** How many times each number is on the board (a number used `size` times is done). */
+const sdCounts = (state) => {
+  const counts = new Array(state.size + 1).fill(0);
+  for (const v of state.marks) if (v) counts[v]++;
+  return counts;
+};
+/** The words for a step that rules numbers out (Hard). */
+function sdRuleOut(step) {
+  const [a, b] = step.digits;
+  if (step.rule === "pointing") {
+    return `In the box with the outlined squares, ${a} can only go there, and they're all in ${sdUnitName(step.line)}. So the rest of ${sdUnitName(step.line)} can't be ${a}.`;
+  }
+  if (step.rule === "claiming") {
+    return `In ${sdUnitName(step.unit)}, ${a} can only go in the outlined squares, all in one box. So the rest of that box can't be ${a}.`;
+  }
+  const where = step.unit.kind === "box" ? "their box" : sdUnitName(step.unit);
+  return `The two outlined squares in ${where} can only be ${a} or ${b}, so nothing else in ${where} can be ${a} or ${b}.`;
+}
+/** The other two kinds of unit, for "it would repeat in a row or column". */
+const SD_OTHERS = { box: "a row or column", row: "a column or box", column: "a row or box" };
+/** A number written as a small grid of notes: rows of three, a blank space for a number not noted. */
+export const sdNotesText = (bits, size) => Array.from({ length: size / 3 }, (_, r) =>
+  [1, 2, 3].map((k) => { const d = r * 3 + k; return bits & (1 << d) ? String(d) : " "; }).join("")).join("\n");
+
+const sudoku = {
+  id: "sudoku",
+  name: "Sudoku",
+  emoji: "✏️",
+  tagline: "Every number once in each row, column and box",
+  addedLater: true,
+  sizes: { easy: "6×6", medium: "9×9", hard: "9×9 · tricky" },
+  rules: [
+    "Fill the grid so every <strong>row</strong>, every <strong>column</strong> and every <strong>box</strong> (the areas with thick borders) has each number exactly once.",
+    "Easy uses the numbers 1 to 6 in boxes of 2 rows by 3 columns. Medium and Hard use 1 to 9 in 3×3 boxes.",
+    "Tap a square, then a number key (under the grid, or beside it when your phone is sideways). Tap the same number again to take it out. Bold numbers are given and can't change.",
+    "Turn on <strong>Notes</strong> to jot small possible numbers in a square. Placing a number clears it from the notes it can see.",
+    "A number repeated in a row, column or box turns red. Every puzzle has one answer you can reach by logic, with no guessing — tap 💡 Hint to see the next step and why.",
+  ],
+  create(level, seed) {
+    const { size, boxRows, boxCols, givens, solution } = createSudoku(level, seed);
+    return { size, boxRows, boxCols, givens, solution, marks: givens, notes: givens.map(() => 0), selected: null, notesMode: false, history: [], par: null };
+  },
+  restart: (state) => ({ ...state, marks: state.givens, notes: state.givens.map(() => 0), selected: null, notesMode: false, history: [] }),
+  tap(state, index) {
+    const keys = sudokuKeys(state);
+    if (index < keys.squares) {
+      if (state.selected === index) return { state, moved: 0 };
+      return { state: { ...state, selected: index }, moved: 0 };
+    }
+    if (index === keys.notes) return { state: { ...state, notesMode: !state.notesMode }, moved: 0 };
+    const cell = state.selected;
+    if (cell === null || state.givens[cell]) return { state, moved: 0 };
+    const saved = [...state.history, { marks: state.marks, notes: state.notes }];
+    const marks = state.marks.slice();
+    const notes = state.notes.slice();
+    if (index === keys.erase) {
+      if (!marks[cell] && !notes[cell]) return { state, moved: 0 };
+      marks[cell] = 0;
+      notes[cell] = 0;
+      return { state: { ...state, marks, notes, history: saved }, moved: 1 };
+    }
+    const digit = index - keys.squares + 1;
+    if (state.notesMode && !marks[cell]) {
+      notes[cell] ^= 1 << digit;
+      return { state: { ...state, notes, history: saved }, moved: 1 };
+    }
+    if (marks[cell] === digit) {
+      marks[cell] = 0;
+    } else {
+      marks[cell] = digit;
+      notes[cell] = 0;
+      for (const p of sdShape(state).peers[cell]) notes[p] &= ~(1 << digit); // it can't be in the squares that see it
+    }
+    return { state: { ...state, marks, notes, history: saved }, moved: 1 };
+  },
+  undo: (state) => (state.history.length
+    ? { ...state, ...state.history.at(-1), history: state.history.slice(0, -1) }
+    : state),
+  canUndo: (state) => state.history.length > 0,
+  isWon: (state) => sudokuSolved(state.marks, sdShape(state)),
+  winText: () => "Every number in its place!",
+  // The square first, then the squares that explain it.
+  hint(state) {
+    const next = sdHint(state);
+    if (!next) return null;
+    const proof = new Set(next.before.flatMap((step) => step.proof));
+    if (next.rule === "hidden") for (const c of next.unit.cells) proof.add(c);
+    proof.delete(next.cell);
+    return [next.cell, ...proof];
+  },
+  hintText(state) {
+    const next = sdHint(state);
+    if (!next) return "Nothing left to work out.";
+    const { cell, digit } = next;
+    const taps = state.selected === cell ? `Tap the ${digit} key.` : `Tap it, then the ${digit} key.`;
+    if (next.wrong) return `The glowing ${state.marks[cell]} isn't right: that square is ${digit}. ${taps}`;
+    const lead = next.before.map(sdRuleOut).join(" ");
+    let why;
+    if (next.rule === "hidden") {
+      why = next.before.length
+        ? `That leaves the glowing square as the only place for ${digit} in ${sdUnitName(next.unit)}.`
+        : `In ${sdUnitName(next.unit)}, ${digit} can only go in the glowing square: anywhere else, it would repeat in ${SD_OTHERS[next.unit.kind]}.`;
+    } else {
+      why = next.before.length
+        ? `That leaves ${digit} as the only number the glowing square can be.`
+        : `The glowing square can only be ${digit}: its row, column and box already have every other number.`;
+    }
+    return `${lead ? `${lead} ` : ""}${why} ${taps}`;
+  },
+  hintPreview: (state) => sdHint(state)?.digit ?? null,
+  hintTarget: (state) => sdHint(state)?.cell ?? null,
+  feel(before, after, index) {
+    const keys = sudokuKeys(after);
+    if (index < keys.squares || index === keys.notes) return { sound: "pick", haptic: "tap" };
+    const cell = after.selected;
+    const v = after.marks[cell];
+    if (v && clashingSquares(after.marks, sdShape(after)).has(cell)) return { sound: "clash", haptic: "clash" };
+    if (v && v !== before.marks[cell]) return { sound: "fill", haptic: "tap" };
+    return after.notes[cell] !== before.notes[cell] && after.notes[cell] ? { sound: "cross", haptic: "tap" } : { sound: "clear", haptic: null };
+  },
+  counter: (state) => ["Filled", `${state.marks.filter(Boolean).length}/${state.size * state.size}`],
+  showMoves: false,
+  clashes: (state) => clashingSquares(state.marks, sdShape(state)),
+  // Upright, the keys sit in two rows under the grid; held sideways ("wide"), in three columns beside it.
+  grid(state, { wide = false } = {}) {
+    if (wide) return [state.size + 0.3 + 3, state.size];
+    return [state.size, state.size + 0.3 + 2];
+  },
+  cellCount: (state) => state.size * state.size + state.size + 2,
+  boardVars: (state) => ({ "--n": state.size }),
+  place(state, index, { wide = false } = {}) {
+    const { size } = state;
+    const keys = sudokuKeys(state);
+    if (index < keys.squares) return { row: Math.floor(index / size) + 1, col: (index % size) + 1 };
+    const half = Math.ceil(size / 2);
+    if (wide) {
+      // Column size + 1 is a thin spacer; the number keys fill the three columns after it.
+      const keyRows = size / 3;
+      if (index === keys.notes) return { row: keyRows + 1, col: size + 2, span: 3 };
+      if (index === keys.erase) return { row: keyRows + 2, col: size + 2, span: 3 };
+      const d = index - keys.squares;
+      return { row: Math.floor(d / 3) + 1, col: size + 2 + (d % 3) };
+    }
+    // Row size + 1 is a thin spacer.
+    if (index === keys.notes) return { row: size + 3, col: 1, span: half };
+    if (index === keys.erase) return { row: size + 3, col: half + 1, span: size - half };
+    return { row: size + 2, col: index - keys.squares + 1 };
+  },
+  // `keys`: the board has buttons under it, so hint messages go above the board, never over them.
+  look: { gap: 0, wide: true, keys: true },
+};
+
+export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, binary, sudoku, pegJump];
 
 /** The puzzles that take turns in the daily set. */
 export const DAILY_PUZZLES = PUZZLES.filter((puzzle) => puzzle.daily !== false);
@@ -908,14 +1075,20 @@ export const dailyRotation = (day) => rotate(DAILY_PUZZLES, day);
  * The second rotation (from when Code Breaker and Zip arrived until Binary Grid did): four of
  * seven. Kept so streaks from those days still count.
  */
-export const secondDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => puzzle.id !== "binary"), day);
+export const secondDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["binary", "sudoku"].includes(puzzle.id)), day);
+
+/**
+ * The third rotation (from when Binary Grid arrived until Sudoku did): four of eight. Kept so
+ * streaks from those days still count.
+ */
+export const thirdDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => puzzle.id !== "sudoku"), day);
 
 /**
  * The first rotation (from when Nonogram arrived until Code Breaker and Zip did): four of five,
  * each sitting out one day in five. Kept so streaks from those days still count.
  */
 export function firstDailyRotation(day) {
-  const pool = DAILY_PUZZLES.filter((puzzle) => !["codebreaker", "zip", "binary"].includes(puzzle.id));
+  const pool = DAILY_PUZZLES.filter((puzzle) => !["codebreaker", "zip", "binary", "sudoku"].includes(puzzle.id));
   const rest = dayNumber(day) % pool.length;
   return pool.filter((_, i) => i !== rest);
 }

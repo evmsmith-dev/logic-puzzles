@@ -3,7 +3,8 @@ import { createQueens } from "../../src/puzzles/queens.js";
 import { createNonogram } from "../../src/puzzles/nonogram.js";
 import { createCode } from "../../src/puzzles/codebreaker.js";
 import { createZip } from "../../src/puzzles/zip.js";
-import { dailyRotation, firstDailyRotation, secondDailyRotation } from "../../src/puzzles/index.js";
+import { dailyRotation, firstDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
+import { createSudoku } from "../../src/puzzles/sudoku.js";
 import { createBinary } from "../../src/puzzles/binary.js";
 import { solve as solveLights } from "../../src/puzzles/lights-out.js";
 import * as h from "./helpers.js";
@@ -270,7 +271,7 @@ test("the daily share includes a link to the game", async ({ page }) => {
     navigator.share = async ({ text }) => { window.shared = text; };
   });
   const done = { time: 60_000, moves: 10 };
-  const daily = { [h.TODAY]: { queens: done, "lights-out": done, "sliding-tiles": done, minesweeper: done } };
+  const daily = { [h.TODAY]: Object.fromEntries(dailyRotation(h.TODAY).map((p) => [p.id, done])) };
   await h.openApp(page, { storage: { daily } });
   await page.locator("#daily-share-btn").click();
   const text = await page.evaluate(() => window.shared);
@@ -501,7 +502,7 @@ for (const [name, [width, height]] of Object.entries(SCREENS)) {
   test(`every puzzle fits a ${name} (${width}×${height}) with nothing cut off`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await h.openApp(page);
-    for (const id of ["lights-out", "sliding-tiles", "minesweeper", "queens", "nonogram", "binary", "peg-jump"]) {
+    for (const id of ["lights-out", "sliding-tiles", "minesweeper", "queens", "nonogram", "binary", "sudoku", "peg-jump"]) {
       await h.play(page, id, "hard");
       const fit = await page.evaluate(() => {
         const off = [...document.querySelectorAll("#game .control:not([hidden]), #game .game-header, #game .game-status")]
@@ -631,6 +632,16 @@ for (const theme of ["light", "dark"]) test(`Zip (${theme}): a hint shows the ne
   }
 });
 
+test("after Sudoku arrives, days from the four-of-eight rotation still count for the streak", async ({ page }) => {
+  const done = { time: 1 };
+  const setOn = (rotation, day) => Object.fromEntries(rotation(day).map((p) => [p.id, done]));
+  const daily = { "2026-11-01": setOn(thirdDailyRotation, "2026-11-01"), "2026-11-02": setOn(thirdDailyRotation, "2026-11-02") };
+  const firstSeen = { queens: "2026-10-01", nonogram: "2026-10-10", codebreaker: "2026-10-20", zip: "2026-10-20", binary: "2026-10-25" };
+  await h.openApp(page, { storage: { daily, firstSeen } });
+  await expect(page.locator("#daily-streak")).toHaveText("🔥 2-day streak");
+  for (const { id } of dailyRotation(h.TODAY)) await expect(page.locator(`[data-daily="${id}"]`)).toHaveCount(1);
+});
+
 test("after Binary Grid arrives, days from the four-of-seven rotation still count for the streak", async ({ page }) => {
   const done = { time: 1 };
   const setOn = (rotation, day) => Object.fromEntries(rotation(day).map((p) => [p.id, done]));
@@ -653,7 +664,7 @@ test("the daily set is today's four of seven, and days from the first rotation s
   for (const id of today) await expect(page.locator(`[data-daily="${id}"]`)).toHaveCount(1);
 });
 
-for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["minesweeper", "queens", "zip", "binary"]) test(`held sideways (${width}×${height}), ${id} hint messages never cover the buttons, the timer or a glowing square`, async ({ page }) => {
+for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["minesweeper", "queens", "zip", "binary", "sudoku"]) test(`held sideways (${width}×${height}), ${id} hint messages never cover the buttons, the timer or a glowing square`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   {
     await h.openApp(page);
@@ -674,7 +685,7 @@ for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["mines
 
 // ---------- Home ----------
 
-for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on about one screen on a ${width}×${height} phone, with all 9 puzzles in a grid`, async ({ page }) => {
+for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on about one screen on a ${width}×${height} phone, with all 10 puzzles in a grid`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await h.openApp(page, { storage: { stats: { "lights-out": { easy: { solved: 2, bestTime: 42_000, bestMoves: 5 } } } } });
   const layout = await page.evaluate(() => {
@@ -803,7 +814,7 @@ for (const [width, height, screens] of [[384, 832, 1.0], [360, 780, 1.15]]) test
   await h.openApp(page);
   await page.locator("#help-btn").click();
   await expect(page.locator("#guide-overlay")).toBeVisible();
-  await expect(page.locator("#guide-body .guide-row")).toHaveCount(9);
+  await expect(page.locator("#guide-body .guide-row")).toHaveCount(10);
   await expect(page.locator("#guide-body")).toContainText("streak");
   await expect(page.locator("#guide-body .guide-list ul")).toHaveCount(0); // no rules until a game is picked
   const [scroll, view] = await page.locator("#guide-body").evaluate((el) => [el.scrollHeight, el.clientHeight]);
@@ -958,4 +969,112 @@ for (const [width, height] of [[384, 832], [360, 780], [832, 384], [780, 360]]) 
   expect(fit.right).toBeLessThanOrEqual(width + 1);
   expect(fit.bottom).toBeLessThanOrEqual(height + 1);
   expect(fit.cell).toBeGreaterThanOrEqual(width > height ? 26 : 33);
+});
+
+// ---------- Sudoku ----------
+
+test("Sudoku: pick a square and a number, notes, repeats turn red, and hints solve it", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "sudoku", "easy");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { givens, solution, size } = createSudoku("easy", seed);
+  const keys = sudokuKeys({ size });
+  await expect(h.cells(page)).toHaveCount(36 + 6 + 2);
+  await expect(page.locator("#board .sd.is-given")).toHaveCount(givens.filter(Boolean).length);
+  const free = givens.findIndex((v) => !v);
+  const square = page.locator(`#board [data-index="${free}"]`);
+  await h.tapCell(page, free);
+  await expect(square).toHaveClass(/is-selected/);
+  await h.tapCell(page, keys.digit(3));
+  await expect(square).toHaveText("3");
+  await h.tapCell(page, keys.erase);
+  await expect(square).toHaveText("");
+  // Notes.
+  await h.tapCell(page, keys.notes);
+  await expect(page.locator(`#board [data-index="${keys.notes}"]`)).toHaveText(/Notes on/);
+  await h.tapCell(page, keys.digit(1));
+  await h.tapCell(page, keys.digit(5));
+  await expect(square).toHaveClass(/has-notes/);
+  await expect(square).toHaveAttribute("aria-label", /notes 1 5/);
+  await h.tapCell(page, keys.notes);
+  // A number its row already has turns red.
+  const row = Math.floor(free / size);
+  const there = givens.slice(row * size, row * size + size).find(Boolean);
+  if (there) {
+    await h.tapCell(page, keys.digit(there));
+    await expect(square).toHaveClass(/is-clash/);
+  }
+  // Hints catch that first, then lead to the answer; follow each as its words say.
+  for (let n = 0; n < 60 && (await page.locator("#game-moves").textContent()) !== "36/36"; n++) {
+    await page.locator("#hint-btn").click();
+    const text = await page.locator("#toast").textContent();
+    const target = Number(await page.locator("#board .sd.hint-digit, #board .sd.hint-wrong").first().getAttribute("data-index"));
+    const digit = Number(/the (\d) key/.exec(text)[1]);
+    expect(digit).toBe(solution[target]);
+    if (/Tap it, then/.test(text)) await h.tapCell(page, target);
+    await h.tapCell(page, keys.digit(digit));
+  }
+  await h.expectSolved(page, "Sudoku solved!");
+});
+
+for (const theme of ["light", "dark"]) test(`Sudoku (${theme}): a hint's outline and number show on empty, given and selected squares`, async ({ page }) => {
+  await h.openApp(page, { storage: { theme } });
+  await h.play(page, "sudoku", "medium");
+  await h.tapCell(page, 0);
+  await page.locator("#hint-btn").click();
+  const looks = await page.locator("#board .is-hint").evaluateAll((list) => list.map((el) => {
+    const style = getComputedStyle(el);
+    return { outline: style.outlineColor, width: parseFloat(style.outlineWidth) };
+  }));
+  expect(looks.length).toBeGreaterThanOrEqual(1);
+  for (const look of looks) {
+    expect(look.outline).toBe("rgb(255, 109, 0)");
+    expect(look.width).toBeGreaterThanOrEqual(3);
+  }
+  const preview = await page.locator("#board .sd.hint-digit").evaluate((el) => {
+    const after = getComputedStyle(el, "::after");
+    return { content: after.content, color: after.color };
+  });
+  expect(preview.content).toMatch(/"[1-9]"/);
+  expect(preview.color).toBe("rgb(255, 109, 0)");
+});
+
+for (const [width, height] of [[384, 832], [360, 780], [832, 384], [780, 360], [568, 320]]) test(`Sudoku 9×9 and its number keys fit a ${width}×${height} screen`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await h.openApp(page);
+  await h.play(page, "sudoku", "hard");
+  const fit = await page.evaluate(() => {
+    const squares = [...document.querySelectorAll("#board [data-index]")].map((el) => el.getBoundingClientRect());
+    const all = squares.every((r) => r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.top >= -1);
+    const controls = [...document.querySelectorAll("#game .control:not([hidden])")].map((el) => el.getBoundingClientRect());
+    const overlap = squares.some((s) => controls.some((c) => s.right > c.left && s.left < c.right && s.bottom > c.top && s.top < c.bottom));
+    return { all, overlap, cell: squares[0].width, key: squares[81].height, scrolling: document.getElementById("board-area").classList.contains("is-scrolling") };
+  });
+  expect(fit.scrolling).toBe(false);
+  expect(fit.all).toBe(true);
+  expect(fit.overlap).toBe(false);
+  // A small old phone held sideways (568×320) has room for about 21 px; the S26 gets 30 or more.
+  expect(fit.cell).toBeGreaterThanOrEqual(width > height ? (height < 360 ? 20 : 29) : 36);
+  expect(fit.key).toBeGreaterThanOrEqual(width > height && height < 360 ? 20 : 26);
+});
+
+for (const [width, height] of [[384, 832], [360, 780]]) test(`Sudoku (${width}×${height}): hint messages sit above the board, never over the number keys or a glowing square`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await h.openApp(page);
+  await h.play(page, "sudoku", "hard");
+  const keys = sudokuKeys({ size: 9 });
+  for (let k = 0; k < 12; k++) {
+    await page.locator("#hint-btn").click();
+    const covers = await page.evaluate((first) => {
+      const t = document.getElementById("toast").getBoundingClientRect();
+      const keyEls = [...document.querySelectorAll("#board [data-index]")].filter((el) => Number(el.dataset.index) >= first);
+      return [...keyEls, ...document.querySelectorAll("#game .control:not([hidden]), #board .is-hint.hint-digit")]
+        .some((el) => { const r = el.getBoundingClientRect(); return r.bottom > t.top + 1 && r.top < t.bottom - 1 && r.right > t.left && r.left < t.right; });
+    }, keys.squares);
+    expect(covers, "the message covers a key or the glowing square").toBe(false);
+    const text = await page.locator("#toast").textContent();
+    const target = Number(await page.locator("#board .sd.hint-digit, #board .sd.hint-wrong").first().getAttribute("data-index"));
+    if (/Tap it, then/.test(text)) await h.tapCell(page, target);
+    await h.tapCell(page, keys.digit(Number(/the (\d) key/.exec(text)[1])));
+  }
 });

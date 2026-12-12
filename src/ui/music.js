@@ -129,6 +129,7 @@ export const PUZZLE_MUSIC = {
   codebreaker: { style: "lofi", root: 311.13 }, // E♭
   zip: { style: "marimba", root: 207.65 }, // A♭
   binary: { style: "lofi", root: 277.18 }, // C♯
+  sudoku: { style: "lofi", root: 329.63 }, // E
 };
 
 /** The style and key for a puzzle, given the "Music style" setting (mix, lofi or marimba). */

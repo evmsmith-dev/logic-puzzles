@@ -469,6 +469,53 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .bin.hint-v1::after { content: "1"; }
 .bin.hint-wrong::after { content: "✕"; font-size: calc(var(--cell) * 0.8); text-shadow: 0 0 3px #fff; }
 
+/* Upright, Sudoku sits low in its space, so hint messages above it have room and cover nothing. */
+.board-area:has(> .board-sudoku:not([data-wide])) { align-items: flex-end; }
+/* Sudoku: the grid with thick lines between boxes, then the number keys, Notes and Erase. */
+.board-sudoku {
+  grid-template-columns: repeat(var(--n), var(--cell));
+  grid-template-rows: repeat(var(--n), var(--cell)) calc(var(--cell) * 0.3) var(--cell) var(--cell);
+}
+.board-sudoku[data-wide] {
+  grid-template-columns: repeat(var(--n), var(--cell)) calc(var(--cell) * 0.3) repeat(3, var(--cell));
+  grid-template-rows: repeat(var(--n), var(--cell));
+}
+.sd {
+  border-radius: 0; background: var(--card); border: 1px solid var(--bin-line);
+  font-size: calc(var(--cell) * 0.56); font-weight: 600; line-height: 1; color: var(--primary);
+}
+.sd.bxr { border-right: 2.5px solid var(--nono-thick); }
+.sd.bxb { border-bottom: 2.5px solid var(--nono-thick); }
+.sd.is-given { color: var(--text); font-weight: 900; }
+.sd.is-peer { background: color-mix(in srgb, var(--primary) 8%, var(--card)); }
+.sd.is-same { background: color-mix(in srgb, var(--primary) 22%, var(--card)); }
+.sd.is-selected { background: color-mix(in srgb, var(--accent) 55%, var(--card)); }
+.sd.is-clash { color: var(--danger); background: var(--danger-soft); }
+.sd.is-clash.is-selected { background: color-mix(in srgb, var(--danger) 30%, var(--card)); }
+/* Notes: small numbers in rows of three. */
+.sd.has-notes {
+  white-space: pre; font-size: calc(var(--cell) * 0.26); font-weight: 700; line-height: 1.05;
+  color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: 0.08em;
+}
+.sd-key {
+  margin: 3px; border-radius: 10px; background: var(--card); color: var(--text); box-shadow: var(--shadow);
+  font-size: calc(var(--cell) * 0.5); font-weight: 800;
+}
+.sd-notes, .sd-erase { font-size: max(14px, calc(var(--cell) * 0.34)); }
+.sd-notes.is-on { background: var(--primary); color: #fff; }
+:root[data-theme="dark"] .sd-notes.is-on { color: #12142a; }
+.sd-digit.is-chosen { background: var(--primary-soft); color: var(--primary-dark); }
+.sd-digit.is-used { opacity: 0.35; }
+/* Hints: a steady orange outline on the square and on the squares that explain it; the square
+   shows its number pulsing in orange, and a wrong number gets an orange ✕. */
+.board-sudoku .sd.is-hint { outline: 3px solid #ff6d00; outline-offset: -3px; z-index: 1; animation: none; }
+.sd.hint-digit::after, .sd.hint-wrong::after {
+  position: absolute; inset: 0; display: grid; place-items: center; white-space: normal;
+  color: #ff6d00; font-weight: 900; font-size: calc(var(--cell) * 0.56); letter-spacing: 0; animation: hint-ring 1s ease-in-out infinite;
+}
+.sd.hint-digit::after { content: attr(data-letter); background: inherit; }
+.sd.hint-wrong::after { content: "✕"; font-size: calc(var(--cell) * 0.8); text-shadow: 0 0 3px #fff; }
+
 /* A hint glows until the next move. */
 .cell.is-hint { outline: 4px solid var(--accent); outline-offset: -4px; animation: hint-pulse 1s ease-in-out infinite; }
 @keyframes hint-pulse { 50% { outline-color: transparent; } }

@@ -3,12 +3,21 @@ import { solve as solveLights } from "../../src/puzzles/lights-out.js";
 import { createMinesweeper } from "../../src/puzzles/minesweeper.js";
 import { createQueens } from "../../src/puzzles/queens.js";
 import { solveSmall } from "../../src/puzzles/sliding-tiles.js";
+import { dailyRotation } from "../../src/puzzles/index.js";
 import * as h from "./helpers.js";
+
+/** The first day from TODAY whose daily set has `id` in it. */
+const dayWith = (id) => {
+  for (let i = 0; ; i++) {
+    const day = new Date(Date.parse(`${h.TODAY}T12:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
+    if (dailyRotation(day).some((p) => p.id === id)) return day;
+  }
+};
 
 test("first visit: Home lists the puzzles, and each puzzle's rules show the first time it's opened", async ({ page }) => {
   await h.openApp(page, { help: true });
   await expect(page.locator("#help-overlay")).toBeHidden(); // no wall of rules on Home
-  await expect(page.locator(".puzzle-tile")).toHaveCount(9);
+  await expect(page.locator(".puzzle-tile")).toHaveCount(10);
   await expect(page.locator(".daily-item")).toHaveCount(4);
   await expect(page.locator("#daily-status")).toContainText("0 of 4 done");
 
@@ -81,16 +90,17 @@ test("Sliding Tiles: a hint lights up the next tile, and a hinted solve doesn't 
 });
 
 test("Minesweeper daily: clearing the board marks it done; finishing all four starts a streak", async ({ page }) => {
-  // The other three daily puzzles today (Queens, Lights Out, Sliding Tiles) are already done.
-  const done = { queens: { time: 60_000, moves: 30 }, "lights-out": { time: 30_000, moves: 7 }, "sliding-tiles": { time: 90_000, moves: 60 } };
-  await h.openApp(page, { storage: { daily: { [h.TODAY]: done } } });
+  // On a day with Minesweeper in the set, the other three daily puzzles are already done.
+  const day = dayWith("minesweeper");
+  const done = Object.fromEntries(dailyRotation(day).filter((p) => p.id !== "minesweeper").map((p) => [p.id, { time: 60_000, moves: 30 }]));
+  await h.openApp(page, { day, storage: { daily: { [day]: done } } });
   await expect(page.locator("#daily-status")).toContainText("3 of 4 done");
   await page.locator('[data-daily="minesweeper"]').click();
   await expect(page.locator("#game-level")).toContainText("Daily");
   await expect(page.locator("#new-btn")).toBeHidden(); // the daily puzzle is fixed
 
   // Everyone gets the same board today, so it can be rebuilt here.
-  const { mines } = createMinesweeper("medium", h.TODAY);
+  const { mines } = createMinesweeper("medium", day);
   // Flag one mine by pressing and holding.
   const firstMine = mines.indexOf(true);
   const mineCell = page.locator(`#board [data-index="${firstMine}"]`);
@@ -151,11 +161,12 @@ test("an old three-puzzle streak survives the updates, and today needs today's r
   const daily = { "2026-11-01": three, "2026-11-02": three, [h.TODAY]: three };
   await h.openApp(page, { storage: { daily } });
   await expect(page.locator("#daily-streak")).toHaveText("🔥 2-day streak");
-  // Today's set is Lights Out, Sliding Tiles, Minesweeper and Queens: three of them are done.
+  // Today needs today's set; only the ones of the old three that are in it count as done.
+  const today = dailyRotation(h.TODAY).map((p) => p.id);
   await expect(page.locator(".daily-item")).toHaveCount(4);
-  await expect(page.locator('[data-daily="zip"]')).toHaveCount(0);
-  await expect(page.locator('[data-daily="queens"]')).toHaveCount(1);
-  await expect(page.locator("#daily-status")).toContainText("3 of 4 done");
+  for (const id of today) await expect(page.locator(`[data-daily="${id}"]`)).toHaveCount(1);
+  const doneToday = today.filter((id) => three[id]).length;
+  await expect(page.locator("#daily-status")).toContainText(`${doneToday} of 4 done`);
   await expect(page.locator("#daily-share-btn")).toBeHidden();
 });
 

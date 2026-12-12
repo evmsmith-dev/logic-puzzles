@@ -2,10 +2,13 @@ import { expect } from "@playwright/test";
 
 export const TODAY = "2026-11-03";
 
-const ALL_INTROS = { "lights-out": true, "sliding-tiles": true, minesweeper: true, queens: true, nonogram: true, codebreaker: true, zip: true, binary: true, "peg-jump": true };
+const ALL_INTROS = { "lights-out": true, "sliding-tiles": true, minesweeper: true, queens: true, nonogram: true, codebreaker: true, zip: true, binary: true, sudoku: true, "peg-jump": true };
 
-/** Opens the app on a fixed date. `help` acts as a first visit: each puzzle's rules show the first time it's opened. */
-export async function openApp(page, { help = false, storage = {} } = {}) {
+/**
+ * Opens the app on a fixed date (TODAY, or `day`). `help` acts as a first visit: each puzzle's
+ * rules show the first time it's opened.
+ */
+export async function openApp(page, { help = false, storage = {}, day = TODAY } = {}) {
   await page.addInitScript(({ help, storage, intros }) => {
     if (sessionStorage.getItem("seeded")) return; // only before the first load
     sessionStorage.setItem("seeded", "1");
@@ -15,7 +18,7 @@ export async function openApp(page, { help = false, storage = {} } = {}) {
     }
     for (const [key, value] of Object.entries(storage)) localStorage.setItem(`logicPuzzles_${key}`, JSON.stringify(value));
   }, { help, storage, intros: ALL_INTROS });
-  await page.clock.install({ time: new Date(`${TODAY}T10:00:00`) });
+  await page.clock.install({ time: new Date(`${day}T10:00:00`) });
   await page.goto("index.html");
   await expect(page.locator("body.is-ready")).toBeAttached();
 }
