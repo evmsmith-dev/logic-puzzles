@@ -1,6 +1,6 @@
 // Logic Puzzles: Home, the game screen, pop-ups and saving. The puzzles themselves are in
 // src/puzzles (pure logic); this file wires them to the page.
-import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById } from "./puzzles/index.js";
+import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById, secondDailyRotation } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { dateKey, newSeed } from "./lib/random.js";
 import { KEYS, readJson, writeJson } from "./storage.js";
@@ -57,10 +57,12 @@ function dailyIds(day) {
     .filter((puzzle) => !puzzle.addedLater || (app.firstSeen[puzzle.id] && app.firstSeen[puzzle.id] <= day))
     .map((puzzle) => puzzle.id);
   const first = () => firstDailyRotation(day).map((puzzle) => puzzle.id);
+  const second = () => secondDailyRotation(day).map((puzzle) => puzzle.id);
   const current = () => dailyRotation(day).map((puzzle) => puzzle.id);
   const eras = [
     { since: app.firstSeen.nonogram, ids: first },
-    { since: app.firstSeen.zip, ids: current },
+    { since: app.firstSeen.zip, ids: second },
+    { since: app.firstSeen.binary, ids: current },
   ];
   let ids = original;
   for (const era of eras) {
@@ -535,6 +537,7 @@ function showHelp(puzzleId, { onClose = null } = {}) {
   byId("help-title").textContent = `How to play ${puzzle.name}`;
   byId("help-back").hidden = !fromGuide;
   byId("help-body").innerHTML = `
+    <p class="help-lead">${puzzle.emoji} ${puzzle.tagline}.</p>
     <section class="help-section">
       <ul>${puzzle.rules.map((rule) => `<li>${rule}</li>`).join("")}</ul>
     </section>`;
@@ -551,7 +554,7 @@ function showHelp(puzzleId, { onClose = null } = {}) {
   });
 }
 
-/** How to play, for every game: the daily rules, then one row per game that opens its rules. */
+/** How to play, for every game: the daily rules, then a grid of games, each opening its rules. */
 function showGuide() {
   byId("guide-body").innerHTML = `
     <section class="help-section help-daily">
@@ -564,10 +567,9 @@ function showGuide() {
     </section>
     <h3 class="guide-heading">The games</h3>
     <ul class="guide-list">${PUZZLES.map((puzzle) => `
-      <li><button type="button" class="guide-row" data-rules="${puzzle.id}" aria-label="${puzzle.name} rules">
+      <li><button type="button" class="guide-row" data-rules="${puzzle.id}" aria-label="${puzzle.name} rules: ${puzzle.tagline}">
         <span class="guide-emoji" aria-hidden="true">${puzzle.emoji}</span>
-        <span class="guide-text"><strong>${puzzle.name}</strong><span>${puzzle.tagline}</span></span>
-        <span class="guide-chevron" aria-hidden="true">›</span>
+        <span class="guide-text"><strong>${puzzle.name}</strong></span>
       </button></li>`).join("")}
     </ul>`;
   openOverlay("guide-overlay");

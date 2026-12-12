@@ -8,7 +8,7 @@ import * as h from "./helpers.js";
 test("first visit: Home lists the puzzles, and each puzzle's rules show the first time it's opened", async ({ page }) => {
   await h.openApp(page, { help: true });
   await expect(page.locator("#help-overlay")).toBeHidden(); // no wall of rules on Home
-  await expect(page.locator(".puzzle-tile")).toHaveCount(8);
+  await expect(page.locator(".puzzle-tile")).toHaveCount(9);
   await expect(page.locator(".daily-item")).toHaveCount(4);
   await expect(page.locator("#daily-status")).toContainText("0 of 4 done");
 
@@ -81,8 +81,8 @@ test("Sliding Tiles: a hint lights up the next tile, and a hinted solve doesn't 
 });
 
 test("Minesweeper daily: clearing the board marks it done; finishing all four starts a streak", async ({ page }) => {
-  // The other three daily puzzles today (Zip, Lights Out, Sliding Tiles) are already done.
-  const done = { zip: { time: 60_000, moves: 30 }, "lights-out": { time: 30_000, moves: 7 }, "sliding-tiles": { time: 90_000, moves: 60 } };
+  // The other three daily puzzles today (Queens, Lights Out, Sliding Tiles) are already done.
+  const done = { queens: { time: 60_000, moves: 30 }, "lights-out": { time: 30_000, moves: 7 }, "sliding-tiles": { time: 90_000, moves: 60 } };
   await h.openApp(page, { storage: { daily: { [h.TODAY]: done } } });
   await expect(page.locator("#daily-status")).toContainText("3 of 4 done");
   await page.locator('[data-daily="minesweeper"]').click();
@@ -151,10 +151,10 @@ test("an old three-puzzle streak survives the updates, and today needs today's r
   const daily = { "2026-11-01": three, "2026-11-02": three, [h.TODAY]: three };
   await h.openApp(page, { storage: { daily } });
   await expect(page.locator("#daily-streak")).toHaveText("🔥 2-day streak");
-  // Today's set is Zip, Lights Out, Sliding Tiles and Minesweeper: three of them are done.
+  // Today's set is Lights Out, Sliding Tiles, Minesweeper and Queens: three of them are done.
   await expect(page.locator(".daily-item")).toHaveCount(4);
-  await expect(page.locator('[data-daily="queens"]')).toHaveCount(0);
-  await expect(page.locator('[data-daily="zip"]')).toHaveCount(1);
+  await expect(page.locator('[data-daily="zip"]')).toHaveCount(0);
+  await expect(page.locator('[data-daily="queens"]')).toHaveCount(1);
   await expect(page.locator("#daily-status")).toContainText("3 of 4 done");
   await expect(page.locator("#daily-share-btn")).toBeHidden();
 });

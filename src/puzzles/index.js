@@ -8,6 +8,7 @@ import { MINESWEEPER_LEVELS, provedSafe, around, createMinesweeper, isCleared, o
 import { CROSS as NONO_CROSS, EMPTY as NONO_EMPTY, FILLED as NONO_FILLED, NONOGRAM_LEVELS, clueOf, createNonogram, nextNonogramHint } from "./nonogram.js";
 import { CODE_LEVELS, PEG_COLORS, createCode, nextCodeHint, score } from "./codebreaker.js";
 import { ZIP_LEVELS, createZip, nextZipHint } from "./zip.js";
+import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextBinaryHint } from "./binary.js";
 import { PEG_LEVELS, applyJump, createPegJump, fullBoard, goodJump, has, holeCount, legalJumps, pegsLeft, rating, rowCol } from "./peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clashingQueens, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, withAutoCrosses } from "./queens.js";
 import { SLIDING_LEVELS, createSlidingTiles, nextStep, isSolved as tilesInOrder, slide, solveSmall } from "./sliding-tiles.js";
@@ -419,7 +420,9 @@ const nonogram = {
     "Every puzzle can be solved by logic, one row or column at a time — tap 💡 Hint to see how.",
   ],
   create(level, seed) {
-    const { size, solution, clues, name, emoji } = createNonogram(level, seed);
+    // A daily shows the pictures in turn, counting Nonogram's own days (see dailyTurn).
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(seed)) ? String(seed) : null;
+    const { size, solution, clues, name, emoji } = createNonogram(level, seed, day ? { turn: dailyTurn("nonogram", day) } : {});
     return { size, solution, clues, name, emoji, marks: new Array(size * size).fill(NONO_EMPTY), history: [], par: null };
   },
   restart: (state) => ({ ...state, marks: new Array(state.size * state.size).fill(NONO_EMPTY), history: [] }),
@@ -770,7 +773,101 @@ const zip = {
   look: { gap: 0 },
 };
 
-export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, pegJump];
+// ---------- Binary Grid ----------
+
+const BIN_NEXT = new Map([[null, 0], [0, 1], [1, null]]); // a tap goes empty → 0 → 1 → empty
+const binHints = new WeakMap(); // worked out once per state
+const binHint = (state) => {
+  if (!binHints.has(state)) binHints.set(state, nextBinaryHint(state));
+  return binHints.get(state);
+};
+const BIN_NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five"];
+const binLine = ({ kind, n }) => `${kind === "row" ? "Row" : "Column"} ${n + 1}`;
+/** How to get `value` into an empty square by tapping. */
+const binTaps = (value) => (value === 0 ? "tap it once for 0" : "tap it twice for 1");
+
+const binary = {
+  id: "binary",
+  name: "Binary Grid",
+  emoji: "0️⃣",
+  tagline: "Balance the 0s and 1s",
+  addedLater: true,
+  sizes: Object.fromEntries(Object.entries(BINARY_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  rules: [
+    "Fill every square with a <strong>0</strong> or a <strong>1</strong>.",
+    "Never put <strong>three of the same number</strong> side by side in a row or column. Two together is fine.",
+    "Every row and column has <strong>as many 0s as 1s</strong>: three of each on Easy (6×6), four on Medium (8×8), five on Hard (10×10).",
+    "Tap an empty square for 0, again for 1, and a third time to clear it. Drag to fill several squares the same way. Bold numbers are given and can't be changed.",
+    "Numbers that break a rule turn red. Every puzzle has one answer you can reach by logic, with no guessing — tap 💡 Hint to see the next step and why.",
+  ],
+  create(level, seed) {
+    const { size, givens, solution } = createBinary(level, seed);
+    return { size, givens, solution, marks: givens, history: [], par: null };
+  },
+  restart: (state) => ({ ...state, marks: state.givens, history: [] }),
+  tap(state, index) {
+    if (state.givens[index] !== null) return { state, moved: 0 };
+    const marks = state.marks.slice();
+    marks[index] = BIN_NEXT.get(marks[index]);
+    return { state: { ...state, marks, history: [...state.history, state.marks] }, moved: 1 };
+  },
+  // Dragging does what a tap on the first square would, to every square that matches it: from
+  // an empty square it fills empty squares with 0, from a 0 it turns 0s into 1s, and from a 1
+  // it clears 1s. Given numbers never change.
+  paintValue: (state, start) => (state.givens[start] !== null ? undefined : BIN_NEXT.get(state.marks[start])),
+  paint(state, index, { first = false, value, from }) {
+    if (value === undefined || state.givens[index] !== null || state.marks[index] !== from) return state;
+    const marks = state.marks.slice();
+    marks[index] = value;
+    return { ...state, marks, history: first ? [...state.history, state.marks] : state.history };
+  },
+  paintFeel: (value) => ({ sound: value === null ? "clear" : value === 1 ? "fill" : "cross", haptic: "tap" }),
+  undo: (state) => (state.history.length ? { ...state, marks: state.history.at(-1), history: state.history.slice(0, -1) } : state),
+  canUndo: (state) => state.history.length > 0,
+  isWon: (state) => binarySolved(state.marks, state.size),
+  winText: () => "Perfectly balanced!",
+  // The square to fill first, then the squares that show why (outlined too).
+  hint(state) {
+    const next = binHint(state);
+    return next ? [next.cell, ...next.proof] : null;
+  },
+  hintText(state) {
+    const next = binHint(state);
+    if (!next) return "Nothing left to work out.";
+    const { value, rule, line } = next;
+    if (next.wrong) {
+      return value === 1
+        ? "The glowing square should be 1, not 0 — tap it once."
+        : "The glowing square should be 0, not 1 — tap it twice (1 → empty → 0).";
+    }
+    const v = value;
+    const w = 1 - v;
+    const where = binLine(line);
+    const half = state.size / 2;
+    if (rule === "pair") return `Two ${w}s side by side in ${where.toLowerCase()}, so the glowing square must be ${v} — never three in a row. (${binTaps(v)})`;
+    if (rule === "gap") return `The glowing square is between two ${w}s in ${where.toLowerCase()}, so it must be ${v}. (${binTaps(v)})`;
+    if (rule === "count") return `${where} already has all ${BIN_NUMBER_WORDS[half]} of its ${w}s (outlined), so the glowing square is ${v}. (${binTaps(v)})`;
+    const cells = line.cells.map((i) => state.marks[i]);
+    const need = [0, 1].map((x) => half - cells.filter((c) => c === x).length);
+    const plural = (n, x) => `${n} more ${x}${n === 1 ? "" : "s"}`;
+    return `${where} needs ${plural(need[0], 0)} and ${plural(need[1], 1)}. A ${w} here would leave no way to finish it without three in a row, so it's ${v}. (${binTaps(v)})`;
+  },
+  /** The number a hint suggests for its square, shown faintly inside it. */
+  hintPreview: (state) => binHint(state)?.value ?? null,
+  hintTarget: (state) => binHint(state)?.cell ?? null,
+  feel(before, after, index) {
+    const v = after.marks[index];
+    if (v !== null && brokenSquares(after.marks, after.size).has(index)) return { sound: "clash", haptic: "clash" };
+    return { sound: v === null ? "clear" : v === 1 ? "fill" : "cross", haptic: v === null ? null : "tap" };
+  },
+  counter: (state) => ["Filled", `${state.marks.filter((v) => v !== null).length}/${state.size * state.size}`],
+  showMoves: false,
+  clashes: (state) => brokenSquares(state.marks, state.size),
+  grid: (state) => [state.size, state.size],
+  look: { gap: 0 },
+};
+
+export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, binary, pegJump];
 
 /** The puzzles that take turns in the daily set. */
 export const DAILY_PUZZLES = PUZZLES.filter((puzzle) => puzzle.daily !== false);
@@ -781,22 +878,62 @@ const dayNumber = (day) => {
   return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
 };
 
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+/**
+ * How far the daily set moves along the list each day: at least DAILY_COUNT, and sharing no
+ * factor with the list's length, so every day's set is different and each puzzle comes up
+ * DAILY_COUNT days in every `length`. (With 8 puzzles a step of 4 would only ever give two sets.)
+ */
+function dailyStep(length) {
+  let step = DAILY_COUNT;
+  while (gcd(step, length) !== 1) step++;
+  return step;
+}
+
+/** Four of `pool` for `day`, taking turns in a fixed order. */
+function rotate(pool, day) {
+  const start = dayNumber(day) * dailyStep(pool.length);
+  return Array.from({ length: DAILY_COUNT }, (_, k) => pool[(start + k) % pool.length]);
+}
+
 /**
  * The daily set for a day ("YYYY-MM-DD"): four of the daily puzzles, the same for everyone.
- * The puzzles take turns in a fixed order, so each one comes up 4 days in every 7.
+ * The puzzles take turns in a fixed order, so each one comes up 4 days in every
+ * DAILY_PUZZLES.length.
  */
-export function dailyRotation(day) {
-  const start = dayNumber(day) * DAILY_COUNT;
-  return Array.from({ length: DAILY_COUNT }, (_, k) => DAILY_PUZZLES[(start + k) % DAILY_PUZZLES.length]);
-}
+export const dailyRotation = (day) => rotate(DAILY_PUZZLES, day);
+
+/**
+ * The second rotation (from when Code Breaker and Zip arrived until Binary Grid did): four of
+ * seven. Kept so streaks from those days still count.
+ */
+export const secondDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => puzzle.id !== "binary"), day);
 
 /**
  * The first rotation (from when Nonogram arrived until Code Breaker and Zip did): four of five,
  * each sitting out one day in five. Kept so streaks from those days still count.
  */
 export function firstDailyRotation(day) {
-  const pool = DAILY_PUZZLES.filter((puzzle) => !["codebreaker", "zip"].includes(puzzle.id));
+  const pool = DAILY_PUZZLES.filter((puzzle) => !["codebreaker", "zip", "binary"].includes(puzzle.id));
   const rest = dayNumber(day) % pool.length;
   return pool.filter((_, i) => i !== rest);
+}
+
+/**
+ * How many times `id` has come up in the current daily rotation, up to and including `day`
+ * (0 on its first day). Nonogram uses it to show its pictures in turn on its own days, so every
+ * picture gets a turn whatever the length of the rotation.
+ */
+export function dailyTurn(id, day) {
+  const length = DAILY_PUZZLES.length;
+  const today = dayNumber(day);
+  const cycles = Math.floor(today / length);
+  let turns = cycles * DAILY_COUNT; // every `length` days, each puzzle comes up DAILY_COUNT times
+  for (let d = cycles * length; d <= today; d++) {
+    const start = d * dailyStep(length);
+    for (let k = 0; k < DAILY_COUNT; k++) if (DAILY_PUZZLES[(start + k) % length].id === id) turns++;
+  }
+  return turns - 1;
 }
 export const puzzleById = (id) => PUZZLES.find((puzzle) => puzzle.id === id);

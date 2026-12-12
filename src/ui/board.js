@@ -148,7 +148,27 @@ function zipCell(state, i, { hinted }) {
   };
 }
 
-const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell, codebreaker: codeCell, zip: zipCell };
+function binaryCell(state, i, { clashes, hinted }) {
+  const { size, givens, marks } = state;
+  const row = Math.floor(i / size);
+  const col = i % size;
+  const value = marks[i];
+  const given = givens[i] !== null;
+  const clash = value !== null && clashes.has(i);
+  // Thicker lines through the middle make it easier to count halves.
+  const lines = `${col === size / 2 - 1 ? " midr" : ""}${row === size / 2 - 1 ? " midb" : ""}`;
+  // The hinted square previews its number; a wrong number is crossed in orange.
+  let preview = "";
+  const binary = puzzleById("binary");
+  if (hinted.has(i) && binary.hintTarget(state) === i) preview = value === null ? ` hint-v${binary.hintPreview(state)}` : " hint-wrong";
+  return {
+    className: `cell bin${value === null ? "" : ` is-v${value}`}${given ? " is-given" : ""}${clash ? " is-clash" : ""}${lines}${preview}`,
+    label: `${value === null ? "Empty" : String(value)}${given ? " (given)" : ""}${clash ? ", breaks a rule" : ""}`,
+    text: value === null ? "" : String(value),
+  };
+}
+
+const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell, codebreaker: codeCell, zip: zipCell, binary: binaryCell };
 
 const cellsOf = (boardEl) => boardEl.querySelectorAll(":scope > [data-index]");
 

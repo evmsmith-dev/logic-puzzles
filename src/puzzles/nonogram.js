@@ -203,16 +203,16 @@ const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
  * name, emoji }. Mostly hand-drawn pictures; sometimes a generated pattern for variety. A
  * daily puzzle (seeded with a date) always shows a picture, going through them in turn.
  */
-export function createNonogram(level, seed) {
+export function createNonogram(level, seed, { turn = null } = {}) {
   const { size } = NONOGRAM_LEVELS[level];
   const random = seededRandom(`nonogram-${level}-${seed}`);
   const pictures = PICTURES[size];
   const day = DAY.exec(String(seed));
   let picture = null;
   if (day) {
-    const index = Math.floor(Date.UTC(+day[1], +day[2] - 1, +day[3]) / 86_400_000);
-    // The daily set repeats every 7 days, and no picture list is a multiple of 7 long (the tests
-    // check), so going by the day number still gives every picture a turn on Nonogram's days.
+    // `turn` counts Nonogram's own daily appearances (see dailyTurn in index.js), so every
+    // picture gets a turn however many puzzles share the daily set. Without it, the day number.
+    const index = turn ?? Math.floor(Date.UTC(+day[1], +day[2] - 1, +day[3]) / 86_400_000);
     picture = pictures[index % pictures.length];
   }
   // Mostly pictures; sometimes a generated pattern, or a picture if no good pattern turns up.
