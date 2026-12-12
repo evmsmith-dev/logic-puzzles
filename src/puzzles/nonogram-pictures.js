@@ -53,3 +53,16 @@ export const PICTURES = {
     { name: "a rocket", emoji: "🚀", rows: ["....##....", "...####...", "...####...", "...#..#...", "...####...", "...####...", "..######..", ".########.", "##.#..#.##", "...#..#..."] },
   ],
 };
+
+/**
+ * Pictures for seasonal events, by theme. An event names which door shows which (see EVENTS in
+ * src/lib/challenges.js); they're checked by the same tests as the pictures above.
+ */
+export const THEMED_PICTURES = {
+  christmas: [
+    { name: "a present", emoji: "🎁", rows: [".#.#.", "..#..", "#####", "#.#.#", "#####"] },
+    { name: "a snowman", emoji: "⛄", rows: [".###.", ".#.#.", ".###.", "##.##", "#####"] },
+    { name: "a candy cane", emoji: "🍬", rows: [".###.", "##.##", "#..##", "...##", "...##"] },
+    { name: "a Christmas tree", emoji: "🎄", rows: ["...##...", "..####..", "...##...", "..####..", ".######.", "########", "...##...", "..####.."] },
+  ],
+};
