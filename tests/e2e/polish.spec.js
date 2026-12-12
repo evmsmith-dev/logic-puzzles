@@ -3,7 +3,8 @@ import { createQueens } from "../../src/puzzles/queens.js";
 import { createNonogram } from "../../src/puzzles/nonogram.js";
 import { createCode } from "../../src/puzzles/codebreaker.js";
 import { createZip } from "../../src/puzzles/zip.js";
-import { dailyRotation, firstDailyRotation } from "../../src/puzzles/index.js";
+import { dailyRotation, firstDailyRotation, secondDailyRotation } from "../../src/puzzles/index.js";
+import { createBinary } from "../../src/puzzles/binary.js";
 import { solve as solveLights } from "../../src/puzzles/lights-out.js";
 import * as h from "./helpers.js";
 
@@ -269,7 +270,7 @@ test("the daily share includes a link to the game", async ({ page }) => {
     navigator.share = async ({ text }) => { window.shared = text; };
   });
   const done = { time: 60_000, moves: 10 };
-  const daily = { [h.TODAY]: { zip: done, "lights-out": done, "sliding-tiles": done, minesweeper: done } };
+  const daily = { [h.TODAY]: { queens: done, "lights-out": done, "sliding-tiles": done, minesweeper: done } };
   await h.openApp(page, { storage: { daily } });
   await page.locator("#daily-share-btn").click();
   const text = await page.evaluate(() => window.shared);
@@ -500,7 +501,7 @@ for (const [name, [width, height]] of Object.entries(SCREENS)) {
   test(`every puzzle fits a ${name} (${width}×${height}) with nothing cut off`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await h.openApp(page);
-    for (const id of ["lights-out", "sliding-tiles", "minesweeper", "queens", "nonogram", "peg-jump"]) {
+    for (const id of ["lights-out", "sliding-tiles", "minesweeper", "queens", "nonogram", "binary", "peg-jump"]) {
       await h.play(page, id, "hard");
       const fit = await page.evaluate(() => {
         const off = [...document.querySelectorAll("#game .control:not([hidden]), #game .game-header, #game .game-status")]
@@ -630,6 +631,17 @@ for (const theme of ["light", "dark"]) test(`Zip (${theme}): a hint shows the ne
   }
 });
 
+test("after Binary Grid arrives, days from the four-of-seven rotation still count for the streak", async ({ page }) => {
+  const done = { time: 1 };
+  const setOn = (rotation, day) => Object.fromEntries(rotation(day).map((p) => [p.id, done]));
+  const daily = { "2026-11-01": setOn(secondDailyRotation, "2026-11-01"), "2026-11-02": setOn(secondDailyRotation, "2026-11-02") };
+  const firstSeen = { queens: "2026-10-01", nonogram: "2026-10-10", codebreaker: "2026-10-20", zip: "2026-10-20" };
+  await h.openApp(page, { storage: { daily, firstSeen } });
+  await expect(page.locator("#daily-streak")).toHaveText("🔥 2-day streak");
+  // Today (the day Binary Grid first shows up) uses the new rotation.
+  for (const { id } of dailyRotation(h.TODAY)) await expect(page.locator(`[data-daily="${id}"]`)).toHaveCount(1);
+});
+
 test("the daily set is today's four of seven, and days from the first rotation still count for the streak", async ({ page }) => {
   const done = { time: 1 };
   const setOn = (rotation, day) => Object.fromEntries(rotation(day).map((p) => [p.id, done]));
@@ -641,7 +653,7 @@ test("the daily set is today's four of seven, and days from the first rotation s
   for (const id of today) await expect(page.locator(`[data-daily="${id}"]`)).toHaveCount(1);
 });
 
-for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["minesweeper", "queens", "zip"]) test(`held sideways (${width}×${height}), ${id} hint messages never cover the buttons, the timer or a glowing square`, async ({ page }) => {
+for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["minesweeper", "queens", "zip", "binary"]) test(`held sideways (${width}×${height}), ${id} hint messages never cover the buttons, the timer or a glowing square`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   {
     await h.openApp(page);
@@ -662,7 +674,7 @@ for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["mines
 
 // ---------- Home ----------
 
-for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on about one screen on a ${width}×${height} phone, with all 8 puzzles in a grid`, async ({ page }) => {
+for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on about one screen on a ${width}×${height} phone, with all 9 puzzles in a grid`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await h.openApp(page, { storage: { stats: { "lights-out": { easy: { solved: 2, bestTime: 42_000, bestMoves: 5 } } } } });
   const layout = await page.evaluate(() => {
@@ -791,7 +803,7 @@ for (const [width, height, screens] of [[384, 832, 1.0], [360, 780, 1.15]]) test
   await h.openApp(page);
   await page.locator("#help-btn").click();
   await expect(page.locator("#guide-overlay")).toBeVisible();
-  await expect(page.locator("#guide-body .guide-row")).toHaveCount(8);
+  await expect(page.locator("#guide-body .guide-row")).toHaveCount(9);
   await expect(page.locator("#guide-body")).toContainText("streak");
   await expect(page.locator("#guide-body .guide-list ul")).toHaveCount(0); // no rules until a game is picked
   const [scroll, view] = await page.locator("#guide-body").evaluate((el) => [el.scrollHeight, el.clientHeight]);
@@ -865,4 +877,85 @@ test("Nonogram row clues take only the room their numbers need, and never spill 
     }
     await page.goBack();
   }
+});
+
+// ---------- Binary Grid ----------
+
+test("Binary Grid: taps cycle 0 → 1 → empty, givens are fixed, breaking a rule turns red, and hints solve it", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "binary", "easy");
+  await expect(h.cells(page)).toHaveCount(36);
+  await expect(page.locator("#game-moves-label")).toHaveText("Filled");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { givens, solution } = createBinary("easy", seed);
+  await expect(page.locator("#board .is-given")).toHaveCount(givens.filter((v) => v !== null).length);
+  const given = givens.findIndex((v) => v !== null);
+  await h.tapCell(page, given);
+  await expect(page.locator(`#board [data-index="${given}"]`)).toHaveText(String(givens[given]));
+  const free = givens.findIndex((v) => v === null);
+  const cell = page.locator(`#board [data-index="${free}"]`);
+  await h.tapCell(page, free);
+  await expect(cell).toHaveText("0");
+  await h.tapCell(page, free);
+  await expect(cell).toHaveText("1");
+  await h.tapCell(page, free);
+  await expect(cell).toHaveText("");
+  // Three 1s side by side turn red.
+  const row = [0, 1, 2, 3, 4, 5].find((r) => [0, 1, 2].every((c) => givens[r * 6 + c] === null || givens[r * 6 + c] === 1));
+  if (row !== undefined) {
+    for (const c of [0, 1, 2]) {
+      const i = row * 6 + c;
+      if (givens[i] === null) { await h.tapCell(page, i); await h.tapCell(page, i); }
+    }
+    for (const c of [0, 1, 2]) await expect(page.locator(`#board [data-index="${row * 6 + c}"]`)).toHaveClass(/is-clash/);
+  }
+  // Hints catch the mistake first, then lead to the answer; follow each as its words say.
+  for (let n = 0; n < 80 && (await page.locator("#game-moves").textContent()) !== "36/36"; n++) {
+    await page.locator("#hint-btn").click();
+    const text = await page.locator("#toast").textContent();
+    const target = Number(await page.locator("#board .is-hint.hint-v0, #board .is-hint.hint-v1, #board .is-hint.hint-wrong").first().getAttribute("data-index"));
+    const taps = /tap it twice/.test(text) ? 2 : 1;
+    for (let t = 0; t < taps; t++) await h.tapCell(page, target);
+  }
+  await h.expectSolved(page, "Binary Grid solved!");
+  expect(solution.length).toBe(36);
+});
+
+for (const theme of ["light", "dark"]) test(`Binary Grid (${theme}): a hint's orange outline and preview show on empty, 0 and 1 squares`, async ({ page }) => {
+  await h.openApp(page, { storage: { theme } });
+  await h.play(page, "binary", "medium");
+  await page.locator("#hint-btn").click();
+  const hinted = page.locator("#board .is-hint");
+  expect(await hinted.count()).toBeGreaterThanOrEqual(2); // the square, and the squares that explain it
+  const looks = await hinted.evaluateAll((list) => list.map((el) => {
+    const style = getComputedStyle(el);
+    return { outline: style.outlineColor, width: parseFloat(style.outlineWidth), bg: style.backgroundColor };
+  }));
+  for (const look of looks) {
+    expect(look.outline).toBe("rgb(255, 109, 0)");
+    expect(look.width).toBeGreaterThanOrEqual(3);
+    expect(look.outline).not.toBe(look.bg);
+  }
+  const preview = await page.locator("#board .hint-v0, #board .hint-v1").evaluate((el) => {
+    const after = getComputedStyle(el, "::after");
+    return { content: after.content, color: after.color };
+  });
+  expect(preview.content).toMatch(/"[01]"/);
+  expect(preview.color).toBe("rgb(255, 109, 0)");
+});
+
+for (const [width, height] of [[384, 832], [360, 780], [832, 384], [780, 360]]) test(`Binary Grid Hard fits a ${width}×${height} screen with big squares`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await h.openApp(page);
+  await h.play(page, "binary", "hard");
+  const fit = await page.evaluate(() => {
+    const cell = document.querySelector("#board [data-index]").getBoundingClientRect();
+    const board = document.getElementById("board").getBoundingClientRect();
+    const scrolling = document.getElementById("board-area").classList.contains("is-scrolling");
+    return { cell: cell.width, right: board.right, bottom: board.bottom, scrolling };
+  });
+  expect(fit.scrolling).toBe(false);
+  expect(fit.right).toBeLessThanOrEqual(width + 1);
+  expect(fit.bottom).toBeLessThanOrEqual(height + 1);
+  expect(fit.cell).toBeGreaterThanOrEqual(width > height ? 26 : 33);
 });

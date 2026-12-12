@@ -5,7 +5,8 @@ import { MINESWEEPER_LEVELS, countMines, createMinesweeper, isCleared, open, sol
 import { PEG_LEVELS, allJumps, applyJump, canFinish, createPegJump, fullBoard, goodJump, holeAt, holeCount, legalJumps, pegsLeft, rating, rowCol, startHoles } from "../../src/puzzles/peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clash, clashingQueens, countSolutions, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, touching } from "../../src/puzzles/queens.js";
 import { createSlidingTiles, isSolvable, isSolved as tilesInOrder, slide, solveSmall, solvedBoard } from "../../src/puzzles/sliding-tiles.js";
-import { DAILY_PUZZLES, PUZZLES, dailyRotation, firstDailyRotation } from "../../src/puzzles/index.js";
+import { DAILY_PUZZLES, PUZZLES, dailyRotation, dailyTurn, firstDailyRotation, secondDailyRotation } from "../../src/puzzles/index.js";
+import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextStep as binaryStep, solveByLogic as solveBinary } from "../../src/puzzles/binary.js";
 import { CODE_LEVELS, createCode, possibleCodes, score } from "../../src/puzzles/codebreaker.js";
 import { ZIP_LEVELS, createZip, findPaths } from "../../src/puzzles/zip.js";
 import { PICTURES } from "../../src/puzzles/nonogram-pictures.js";
@@ -407,7 +408,7 @@ test("Peg Jump: stuck with pegs left ends the round with a rating, and hints say
 test("Peg Jump stays out of the daily set", () => {
   assert.equal(pegJump.daily, false);
   assert.ok(!DAILY_PUZZLES.includes(pegJump));
-  assert.equal(DAILY_PUZZLES.length, 7, "the seven that take turns in the daily set");
+  assert.equal(DAILY_PUZZLES.length, 8, "the eight that take turns in the daily set");
 });
 
 // ---------- Moves through the shared puzzle interface ----------
@@ -559,7 +560,7 @@ test("Nonogram: over the daily rotation, every Medium picture comes up as a dail
   const shown = new Set();
   for (let i = 0; i < 200; i++) {
     const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
-    if (dailyRotation(day).some((p) => p.id === "nonogram")) shown.add(createNonogram("medium", day).name);
+    if (dailyRotation(day).some((p) => p.id === "nonogram")) shown.add(nonogram.create("medium", day).name);
   }
   assert.equal(shown.size, PICTURES[8].length);
 });
@@ -567,7 +568,7 @@ test("Nonogram: over the daily rotation, every Medium picture comes up as a dail
 test("Nonogram: daily puzzles are pictures taken in turn; other puzzles are sometimes patterns", () => {
   const playDays = Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10))
     .filter((day) => dailyRotation(day).some((p) => p.id === "nonogram"));
-  const days = playDays.map((day) => createNonogram("medium", day));
+  const days = playDays.map((day) => nonogram.create("medium", day));
   assert.ok(days.every((p) => p.name));
   assert.equal(new Set(days.map((p) => p.name)).size, days.length, "a different picture each day it's played");
   const names = Array.from({ length: 60 }, (_, i) => createNonogram("easy", `x-${i}`).name);
@@ -614,9 +615,10 @@ test("Nonogram: tap cycles fill → ✕ → empty; drags paint and undo in one s
   assert.match(nonogram.winText(solved), start.name ? /You drew/ : /complete/);
 });
 
-test("the daily set rotates: four of the seven each day, each coming up 4 days in 7", () => {
+test("the daily set rotates: four of the eight each day, each coming up 4 days in 8, in different groups", () => {
   const counts = new Map();
-  for (let i = 0; i < 14; i++) {
+  const sets = new Set();
+  for (let i = 0; i < 16; i++) {
     const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
     const set = dailyRotation(day);
     assert.equal(set.length, 4);
@@ -624,19 +626,178 @@ test("the daily set rotates: four of the seven each day, each coming up 4 days i
     assert.deepEqual(dailyRotation(day), set, "the same for everyone");
     assert.ok(!set.some((p) => p.id === "peg-jump"));
     for (const p of set) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
+    sets.add(set.map((p) => p.id).sort().join());
   }
-  assert.equal(counts.size, 7);
-  assert.deepEqual([...counts.values()], [8, 8, 8, 8, 8, 8, 8], "each comes up 8 times in 14 days");
+  assert.equal(counts.size, 8);
+  assert.deepEqual([...counts.values()], [8, 8, 8, 8, 8, 8, 8, 8], "each comes up 8 times in 16 days");
+  assert.ok(sets.size >= 8, "the groups change from day to day, not just two sets taking turns");
+});
+
+test("the second rotation (four of seven) is kept exactly as it was, for streaks from those days", () => {
+  const seven = DAILY_PUZZLES.filter((p) => p.id !== "binary");
+  for (let i = 0; i < 14; i++) {
+    const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+    const n = Math.floor(Date.UTC(2026, 11, 1 + i) / 86_400_000);
+    const before = Array.from({ length: 4 }, (_, k) => seven[(n * 4 + k) % 7].id); // the old formula
+    assert.deepEqual(secondDailyRotation(day).map((p) => p.id), before);
+  }
 });
 
 test("the first rotation (four of five) is kept for streaks from those days", () => {
   const set = firstDailyRotation("2026-12-04");
   assert.equal(set.length, 4);
-  assert.ok(set.every((p) => !["codebreaker", "zip", "peg-jump"].includes(p.id)));
+  assert.ok(set.every((p) => !["codebreaker", "zip", "binary", "peg-jump"].includes(p.id)));
 });
 
-test("no Nonogram picture list is a multiple of 7 long, so every daily picture gets a turn", () => {
-  for (const pictures of Object.values(PICTURES)) assert.notEqual(pictures.length % 7, 0);
+test("Nonogram's daily turn counts its own days, so pictures go in order whatever the rotation's length", () => {
+  let last = null;
+  for (let i = 0; i < 40; i++) {
+    const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+    if (!dailyRotation(day).some((p) => p.id === "nonogram")) continue;
+    const turn = dailyTurn("nonogram", day);
+    if (last !== null) assert.equal(turn, last + 1, `one more turn on ${day}`);
+    last = turn;
+  }
+  assert.ok(last > 0);
+});
+
+// ---------- Binary Grid ----------
+
+const binary = PUZZLES.find((puzzle) => puzzle.id === "binary");
+
+/** Does what each Binary Grid hint says, tapping as the words say, and checks each hint is right. */
+function followBinaryHints(start) {
+  let state = start;
+  const rules = new Set();
+  let hints = 0;
+  while (!binary.isWon(state) && hints++ < 200) {
+    const hint = binary.hint(state);
+    assert.notEqual(hint, null, "there's always a hint until the puzzle is solved");
+    const [cell] = [hint].flat();
+    const text = binary.hintText(state);
+    const taps = /tap it twice/.test(text) ? 2 : /tap it once/.test(text) ? 1 : 0;
+    assert.ok(taps, `every hint says how to tap: ${text}`);
+    const wasEmpty = state.marks[cell] === null;
+    for (let t = 0; t < taps; t++) state = binary.tap(state, cell).state;
+    if (wasEmpty) assert.equal(state.marks[cell], state.solution[cell], `the hint was right: ${text}`);
+    const step = binaryStep(state.marks, state.size); // for the record of which steps came up
+    if (step) rules.add(step.rule);
+  }
+  return { solved: binary.isWon(state), rules };
+}
+
+for (const level of LEVELS) {
+  test(`Binary Grid ${level}: seeded, one answer by logic alone, and following hints solves it`, () => {
+    for (let i = 0; i < 20; i++) {
+      const state = binary.create(level, `b-${i}`);
+      const { size } = BINARY_LEVELS[level];
+      assert.equal(state.size, size);
+      assert.deepEqual(binary.create(level, `b-${i}`).givens, state.givens, "same seed, same puzzle");
+      assert.ok(binarySolved(state.solution, size), "the answer keeps the rules");
+      assert.ok(state.givens.every((v, k) => v === null || v === state.solution[k]));
+      const logic = solveBinary(state.givens, size);
+      assert.ok(logic.solved, "forced steps alone finish it, so there's only one answer");
+      assert.deepEqual(logic.board, state.solution);
+      const simple = solveBinary(state.givens, size, { lookAhead: false }).solved;
+      if (level === "hard") assert.ok(!simple, "Hard needs the look-ahead step");
+      else assert.ok(simple, `${level} needs only the simple steps`);
+      assert.ok(followBinaryHints(state).solved, `${level} b-${i}`);
+    }
+  });
+}
+
+test("Binary Grid: puzzles are made quickly, even Hard", () => {
+  const start = performance.now();
+  for (let i = 0; i < 10; i++) createBinary("hard", `speed-${i}`);
+  assert.ok((performance.now() - start) / 10 < 200, "under 0.2 s each");
+});
+
+test("Binary Grid: taps cycle empty → 0 → 1 → empty; given numbers don't change; drags paint like a tap", () => {
+  const start = binary.create("easy", "taps");
+  const free = start.givens.findIndex((v) => v === null);
+  const given = start.givens.findIndex((v) => v !== null);
+  const zero = binary.tap(start, free).state;
+  assert.equal(zero.marks[free], 0);
+  const one = binary.tap(zero, free).state;
+  assert.equal(one.marks[free], 1);
+  assert.equal(binary.tap(one, free).state.marks[free], null);
+  assert.equal(binary.tap(start, given).moved, 0, "a given number can't be tapped");
+  assert.deepEqual(binary.undo(one).marks, zero.marks);
+  assert.deepEqual(binary.restart(one).marks, start.givens);
+  // A drag from an empty square fills empty squares with 0, and skips given ones.
+  const empties = start.givens.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0);
+  const value = binary.paintValue(start, empties[0]);
+  assert.equal(value, 0);
+  let dragged = binary.paint(start, empties[0], { first: true, value, from: null });
+  dragged = binary.paint(dragged, empties[1], { value, from: null });
+  dragged = binary.paint(dragged, given, { value, from: null });
+  assert.equal(dragged.marks[empties[0]], 0);
+  assert.equal(dragged.marks[empties[1]], 0);
+  assert.equal(dragged.marks[given], start.givens[given]);
+  assert.deepEqual(binary.undo(dragged).marks, start.marks, "a whole drag undoes in one step");
+  assert.equal(binary.paintValue(start, given), undefined, "a drag from a given number does nothing");
+});
+
+test("Binary Grid: three in a row and too many of a number are both marked as broken", () => {
+  const size = 6;
+  const board = new Array(36).fill(null);
+  board[0] = board[1] = board[2] = 1; // three 1s in row 1
+  assert.deepEqual([...brokenSquares(board, size)].sort((a, b) => a - b), [0, 1, 2]);
+  const counted = new Array(36).fill(null);
+  [6, 8, 10, 11].forEach((i) => { counted[i] = 0; }); // four 0s in a row of six
+  assert.deepEqual([...brokenSquares(counted, size)].sort((a, b) => a - b), [6, 8, 10, 11]);
+});
+
+test("Binary Grid: hints catch a wrong number first, then explain the pair, gap and count steps", () => {
+  const start = binary.create("medium", "hint-order");
+  const free = start.givens.findIndex((v) => v === null);
+  const wrongValue = 1 - start.solution[free];
+  const bad = { ...start, marks: start.marks.map((v, i) => (i === free ? wrongValue : v)) };
+  assert.equal([binary.hint(bad)].flat()[0], free);
+  assert.match(binary.hintText(bad), /should be [01], not [01]/);
+  // Each simple step on a hand-made row.
+  const size = 6;
+  const blank = () => new Array(36).fill(null);
+  const pair = blank();
+  pair[1] = pair[2] = 0;
+  assert.deepEqual(binaryStep(pair, size), binaryStep(pair, size)); // stable
+  const p = binaryStep(pair, size);
+  assert.equal(p.rule, "pair");
+  assert.equal(p.value, 1);
+  assert.ok([0, 3].includes(p.cell));
+  const gap = blank();
+  gap[0] = gap[2] = 1;
+  const g = binaryStep(gap, size);
+  assert.equal(g.rule, "gap");
+  assert.deepEqual([g.cell, g.value], [1, 0]);
+  const count = blank();
+  [count[0], count[1], count[2], count[3]] = [1, 1, 0, 1]; // the 1s are all in, so the rest are 0
+  const c = binaryStep(count, size);
+  assert.equal(c.rule, "count");
+  assert.equal(c.value, 0);
+  const texts = { pair: /side by side/, gap: /between two/, count: /already has all three/ };
+  for (const [rule, board] of [["pair", pair], ["gap", gap], ["count", count]]) {
+    const state = { size, givens: blank(), solution: new Array(36).fill(0), marks: board, history: [] };
+    // A made-up solution can't be checked for wrong numbers, so ask for the step's words directly.
+    const step = binaryStep(board, size);
+    state.solution = board.map((v, i) => (i === step.cell ? step.value : v ?? 0));
+    assert.match(binary.hintText(state), texts[rule]);
+  }
+});
+
+test("Binary Grid Hard: the look-ahead hint says what the line still needs", () => {
+  for (let i = 0; i < 10; i++) {
+    let state = binary.create("hard", `ahead-${i}`);
+    for (let n = 0; n < 200 && !binary.isWon(state); n++) {
+      const step = binaryStep(state.marks, state.size);
+      if (step.rule === "ahead") {
+        assert.match(binary.hintText(state), /needs \d+ more 0s? and \d+ more 1s?/);
+        return;
+      }
+      state = { ...state, marks: state.marks.map((v, k) => (k === step.cell ? step.value : v)) };
+    }
+  }
+  assert.fail("no look-ahead step came up");
 });
 
 // ---------- Code Breaker ----------

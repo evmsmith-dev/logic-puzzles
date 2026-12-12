@@ -29,6 +29,7 @@
   --q4: #9fd3ef; --q5: #c3b2ef; --q6: #f2b0dc; --q7: #d3cbc0;
   --q-line: #2b2f5a; --q-thin: rgba(31, 35, 80, 0.18);
   --nono-fill: #2b2f5a; --nono-line: rgba(31, 35, 80, 0.16); --nono-thick: rgba(31, 35, 80, 0.55);
+  --bin-0: #dce8fb; --bin-0-text: #1e4f9c; --bin-1: #3949ab; --bin-1-text: #ffffff; --bin-line: rgba(31, 35, 80, 0.18);
   --wood: #e6bf86; --wood-edge: #c8965a; --hole: #7a4f25; --peg: #e5533d; --peg-hi: #ff9a7a;
   color-scheme: light;
 }
@@ -64,6 +65,7 @@
   --nono-fill: #c9cff7; --nono-line: rgba(232, 234, 255, 0.14); --nono-thick: rgba(232, 234, 255, 0.5);
   --wood: #7a5634; --wood-edge: #5a3d22; --hole: #2c1b0c; --peg: #ff7a5c; --peg-hi: #ffc2ad;
   color-scheme: dark;
+  --bin-0: #2b3d6b; --bin-0-text: #c4dbff; --bin-1: #8c9eff; --bin-1-text: #12142a; --bin-line: rgba(232, 234, 255, 0.16);
 }
 
 * { box-sizing: border-box; }
@@ -435,6 +437,38 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* On a numbered square, a ring around the number instead, so the number stays readable. */
 .zipc.hint-next.has-num::after { inset: 8%; background: transparent; border: 3px solid #ff6d00; }
 
+/* Binary Grid: 0s are pale blue, 1s solid indigo. Given numbers are bold; yours are lighter. */
+.board-binary { border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); }
+.bin {
+  border-radius: 0; background: var(--card); border: 1px solid var(--bin-line);
+  font-size: calc(var(--cell) * 0.5); font-weight: 500; line-height: 1; color: var(--text);
+}
+.bin.midr { border-right: 2px solid var(--nono-thick); }
+.bin.midb { border-bottom: 2px solid var(--nono-thick); }
+.bin.is-v0 { background: var(--bin-0); color: var(--bin-0-text); }
+.bin.is-v1 { background: var(--bin-1); color: var(--bin-1-text); }
+.bin.is-given { font-weight: 900; }
+/* Numbers you place are a lighter shade of the same color, so the given ones stand out. */
+.bin.is-v0:not(.is-given) { background: color-mix(in srgb, var(--bin-0) 70%, var(--card)); font-weight: 600; }
+.bin.is-v1:not(.is-given) { background: color-mix(in srgb, var(--bin-1) 72%, var(--card)); font-weight: 600; }
+.bin.is-given::before {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 5px; height: 5px; border-radius: 50%;
+  background: currentColor; opacity: 0.55;
+}
+.bin.is-clash { color: #fff; background: var(--danger); background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.18) 0 5px, transparent 5px 10px); }
+:root[data-theme="dark"] .bin.is-clash { color: #12142a; }
+.bin:not(.is-given):active { filter: brightness(0.92); }
+/* Hints: a steady orange outline on the square and on the squares that explain it; the square
+   to fill shows its number pulsing, and a wrong number gets an orange ✕. */
+.board-binary .bin.is-hint { outline: 3px solid #ff6d00; outline-offset: -3px; z-index: 1; animation: none; }
+.bin.hint-v0::after, .bin.hint-v1::after, .bin.hint-wrong::after {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: #ff6d00; font-weight: 900; font-size: calc(var(--cell) * 0.55); animation: hint-ring 1s ease-in-out infinite;
+}
+.bin.hint-v0::after { content: "0"; }
+.bin.hint-v1::after { content: "1"; }
+.bin.hint-wrong::after { content: "✕"; font-size: calc(var(--cell) * 0.8); text-shadow: 0 0 3px #fff; }
+
 /* A hint glows until the next move. */
 .cell.is-hint { outline: 4px solid var(--accent); outline-offset: -4px; animation: hint-pulse 1s ease-in-out infinite; }
 @keyframes hint-pulse { 50% { outline-color: transparent; } }
@@ -482,15 +516,16 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .help-daily ul { line-height: 1.35; }
 .help-daily li { margin: 2px 0; }
 .guide-heading { margin: 12px 0 6px; }
-.guide-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+/* Two columns of games, so the list stays on one screen as games are added. */
+.guide-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .guide-row {
-  width: 100%; min-height: 46px; display: flex; align-items: center; gap: 12px; padding: 4px 10px;
+  width: 100%; height: 100%; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 4px 8px;
   border: 0; border-radius: 14px; background: var(--primary-soft); color: var(--text); text-align: left; font: inherit;
 }
-.guide-emoji { font-size: 1.5rem; line-height: 1; width: 1.8rem; text-align: center; flex: none; }
+.guide-emoji { font-size: 1.4rem; line-height: 1; width: 1.6rem; text-align: center; flex: none; }
 .guide-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-.guide-text span { color: var(--muted); font-size: 0.85rem; font-weight: 500; line-height: 1.2; }
-.guide-chevron { font-size: 1.5rem; color: var(--muted); flex: none; }
+.guide-text strong { line-height: 1.15; }
+.help-lead { margin: 0 0 4px; color: var(--muted); font-weight: 600; }
 .help-section h3 { margin: 14px 0 4px; }
 .help-section ul { margin: 0; padding-left: 20px; line-height: 1.45; }
 .help-section li { margin: 4px 0; }
