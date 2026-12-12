@@ -84,3 +84,19 @@ test("an event shows a few days ahead, then opens a door a day; missed doors sta
   await expect(page2.locator(`#event-card .door[data-door="${door}"]`)).toHaveClass(/is-done/);
   await expect(page2.locator(`#event-card .door[data-door="${door}"]`)).toHaveText(EVENT.doorArt[door - 1]);
 });
+
+test("the trophy shelf shows best runs, medals and a badge per holiday", async ({ page }) => {
+  const halloween = findEvent("halloween-2026");
+  const doors = Object.fromEntries(Array.from({ length: halloween.days }, (_, i) => [i + 1, { time: 1 }]));
+  const monday = weekStart(h.TODAY);
+  const weekly = { [monday]: { time: 1 }, [addDays(monday, -7)]: { time: 1 }, [addDays(monday, -21)]: { time: 1 } };
+  await h.openApp(page, { storage: { weekly, events: { "halloween-2026": doors } } });
+  await page.locator("#trophy-btn").click();
+  await expect(page.locator("#trophy-overlay")).toBeVisible();
+  await expect(page.locator(".trophy-stats")).toContainText("3weekly medals");
+  await expect(page.locator(".trophy-stats")).toContainText("best run 2 weeks");
+  await expect(page.locator(".trophy-badge")).toHaveCount(8);
+  await expect(page.locator(".trophy-badge.is-earned")).toHaveCount(1);
+  await expect(page.locator(".trophy-badge.is-earned")).toContainText("Halloween");
+  await expect(page.locator(".trophy-weeks .is-won")).toHaveCount(3);
+});

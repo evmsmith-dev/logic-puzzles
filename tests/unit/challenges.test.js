@@ -97,3 +97,16 @@ test("the card shows the running event, and the next one a few days before it st
   assert.equal(currentEvent("2027-01-02"), null);
   assert.equal(currentEvent("2027-10-31").door, 7);
 });
+
+test("the best weekly run and holiday badges are kept for good", async () => {
+  const { bestWeeklyRun, holidayBadges, findEvent: find } = await import("../../src/lib/challenges.js");
+  const weekly = { "2026-11-02": {}, "2026-11-09": {}, "2026-11-16": {}, "2026-11-30": {}, "2026-12-07": {} };
+  assert.equal(bestWeeklyRun(weekly), 3);
+  assert.equal(bestWeeklyRun({}), 0);
+  const all = (id) => Object.fromEntries(Array.from({ length: find(id).days }, (_, i) => [i + 1, { time: 1 }]));
+  const events = { "halloween-2026": all("halloween-2026"), "halloween-2027": all("halloween-2027"), "christmas-2026": { 1: { time: 1 } } };
+  const badges = Object.fromEntries(holidayBadges(events).map((b) => [b.theme, b.years]));
+  assert.deepEqual(badges.halloween, [2026, 2027]);
+  assert.deepEqual(badges.christmas, []); // one door isn't the badge
+  assert.equal(Object.keys(badges)[0], "newyear");
+});

@@ -3,7 +3,7 @@
 import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, levelName, levelsOf, dailyRotation, firstDailyRotation, puzzleById, fifthDailyRotation, fourthDailyRotation, secondDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { addDays, dateKey, newSeed } from "./lib/random.js";
-import { currentEvent, findEvent, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
+import { bestWeeklyRun, currentEvent, findEvent, holidayBadges, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
 import { KEYS, readJson, writeJson } from "./storage.js";
 import { getSettings, onSettingsChange, setting, updateSettings } from "./lib/settings.js";
 import { audioSettingsChanged, play, setMood, unlockAudio } from "./ui/audio.js";
@@ -947,6 +947,54 @@ function showGuide() {
   openOverlay("guide-overlay");
 }
 
+/** The trophy shelf: best runs, every weekly medal, and a badge per holiday, kept for good. */
+function showTrophies() {
+  const today = dateKey();
+  const { streak, best } = streakInfo(app.daily, today, dailyIds);
+  const medals = Object.keys(app.weekly).length;
+  const run = weeklyRun(app.weekly, today);
+  const bestRun = bestWeeklyRun(app.weekly);
+  const stars = PUZZLES.reduce((sum, puzzle) => sum + LEVELS.filter((level) => levelSolved(puzzle.id, level)).length, 0);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const stat = (emoji, value, label, note) => `<div class="trophy-stat"><span class="trophy-emoji" aria-hidden="true">${emoji}</span><strong>${value}</strong><span>${label}</span>${note ? `<small>${note}</small>` : ""}</div>`;
+
+  // The last twelve weeks of the big one, oldest first.
+  const monday = weekStart(today);
+  const weeks = Array.from({ length: 12 }, (_, i) => {
+    const key = addDays(monday, (i - 11) * 7);
+    const won = Boolean(app.weekly[key]);
+    return `<li class="${won ? "is-won" : key === monday ? "is-now" : ""}" aria-label="Week of ${weekRange(key)}: ${won ? "solved" : "not solved"}">${won ? "🏅" : ""}</li>`;
+  }).join("");
+
+  const showing = currentEvent(today);
+  const badges = holidayBadges(app.events).map(({ theme, holiday, years }) => {
+    const live = showing?.event.theme === theme ? showing : null;
+    const done = live ? Object.keys(app.events[live.event.id] || {}).length : 0;
+    const note = years.length ? years.join(", ")
+      : live?.phase === "on" ? `On now · ${done} of ${live.event.days}`
+        : live ? "Starts soon" : "Not yet";
+    const label = `${holiday.name}: ${years.length ? `badge earned ${plural(years.length, "time")}` : note}`;
+    return `<li class="trophy-badge${years.length ? " is-earned" : ""}" style="--ev-a: ${holiday.colors[0]}; --ev-b: ${holiday.colors[1]}" aria-label="${label}">
+      <span class="trophy-badge-emoji" aria-hidden="true">${holiday.badge}${years.length > 1 ? `<b>×${years.length}</b>` : ""}</span>
+      <strong aria-hidden="true">${holiday.short}</strong>
+      <small aria-hidden="true">${note}</small>
+    </li>`;
+  }).join("");
+
+  byId("trophy-body").innerHTML = `
+    <div class="trophy-stats">
+      ${stat("🔥", plural(best, "day"), "best daily streak", streak ? `${streak} now` : "")}
+      ${stat("🏅", medals, `weekly medal${medals === 1 ? "" : "s"}`, bestRun ? `best run ${plural(bestRun, "week")}${run ? ` · ${run} now` : ""}` : "")}
+      ${stat("⭐", `${stars}/${PUZZLES.length * LEVELS.length}`, "stars", "")}
+    </div>
+    <h3 class="trophy-heading">⛰️ Weekly big one</h3>
+    <ol class="medals trophy-weeks" aria-label="The last twelve weeks">${weeks}</ol>
+    <h3 class="trophy-heading">Holiday badges</h3>
+    <p class="trophy-tip">Solve every door of a holiday event to earn its badge.</p>
+    <ul class="trophy-badges">${badges}</ul>`;
+  openOverlay("trophy-overlay");
+}
+
 const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 // Setting switches: element id → setting name.
@@ -1265,6 +1313,7 @@ function init() {
     if (row) showHelp(row.dataset.rules);
   });
   byId("settings-btn").addEventListener("click", showSettings);
+  byId("trophy-btn").addEventListener("click", showTrophies);
   document.querySelectorAll(".theme-btn").forEach((button) => button.addEventListener("click", () => {
     writeJson(KEYS.theme, button.dataset.themeValue);
     applyTheme(button.dataset.themeValue);

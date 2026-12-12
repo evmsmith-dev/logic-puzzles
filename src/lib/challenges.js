@@ -44,6 +44,19 @@ export function weeklyRun(weekly, today) {
   return run;
 }
 
+/** The most weeks in a row the big one has been solved. */
+export function bestWeeklyRun(weekly) {
+  let best = 0;
+  let run = 0;
+  let last = null;
+  for (const monday of Object.keys(weekly).sort()) {
+    run = last && addDays(last, 7) === monday ? run + 1 : 1;
+    best = Math.max(best, run);
+    last = monday;
+  }
+  return best;
+}
+
 /** Records a solved big one (only the first finish counts). */
 export function recordWeekly(weekly, monday, result) {
   if (weekly[monday]) return weekly;
@@ -143,6 +156,22 @@ export function holidayEvent(theme, year) {
 
 /** Every holiday event in `year`, in date order. */
 export const eventsFor = (year) => Object.keys(HOLIDAYS).map((theme) => holidayEvent(theme, year)).sort((a, b) => (a.start < b.start ? -1 : 1));
+
+/**
+ * Holiday badges: for each holiday, in calendar order, { theme, holiday, years } where `years`
+ * lists the years every door was solved.
+ */
+export function holidayBadges(events) {
+  return Object.entries(HOLIDAYS).map(([theme, holiday]) => ({
+    theme,
+    holiday,
+    years: Object.keys(events)
+      .map(findEvent)
+      .filter((event) => event?.theme === theme && Object.keys(events[event.id]).length >= event.days)
+      .map((event) => Number(event.id.slice(-4)))
+      .sort(),
+  }));
+}
 
 /** The event an id names ("christmas-2026"), or null. */
 export function findEvent(id) {
