@@ -1381,8 +1381,12 @@ test("Light Up: taps cycle bulb → ✕ → empty, bulbs light their lines, and 
 for (const theme of ["light", "dark"]) test(`Light Up (${theme}): hints outline the square and its reason, including numbered walls`, async ({ page }) => {
   await h.openApp(page, { storage: { theme } });
   await h.play(page, "light-up", "medium");
+  // Read the seed now: a puzzle that needs 14 moves or fewer is solved (and its save cleared) by the loop below.
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { walls, solution } = createLightUp("medium", seed);
+  const moves = solution.filter(Boolean).length;
   let sawWall = false;
-  for (let k = 0; k < 14; k++) {
+  for (let k = 0; k < Math.min(14, moves - 1); k++) {
     await page.locator("#hint-btn").click();
     const hinted = page.locator("#board .lu.is-hint");
     expect(await hinted.count()).toBeGreaterThanOrEqual(1);
@@ -1397,8 +1401,6 @@ for (const theme of ["light", "dark"]) test(`Light Up (${theme}): hints outline 
   }
   expect(sawWall, "a numbered wall was outlined").toBe(true);
   // A wrong bulb is pointed out with an orange ✕.
-  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
-  const { walls, solution } = createLightUp("medium", seed);
   const marks = await page.locator("#board [data-index]").evaluateAll((list) => list.map((el) => el.classList.contains("is-bulb") || el.classList.contains("is-dot")));
   const wrong = walls.findIndex((v, i) => v === null && !solution[i] && !marks[i]);
   await h.tapCell(page, wrong);
