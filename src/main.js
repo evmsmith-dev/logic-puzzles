@@ -2,7 +2,7 @@
 // src/puzzles (pure logic); this file wires them to the page.
 import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById, fifthDailyRotation, fourthDailyRotation, secondDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
-import { dateKey, newSeed } from "./lib/random.js";
+import { addDays, dateKey, newSeed } from "./lib/random.js";
 import { KEYS, readJson, writeJson } from "./storage.js";
 import { getSettings, onSettingsChange, setting, updateSettings } from "./lib/settings.js";
 import { audioSettingsChanged, play, setMood, unlockAudio } from "./ui/audio.js";
@@ -10,6 +10,7 @@ import { animateMove, fitBoard, renderBoard } from "./ui/board.js";
 import { buzz, hapticsAvailable } from "./ui/haptics.js";
 import { anyOpen, backToHome, closeTop, enterGame, initOverlays, isOpen, openOverlay } from "./ui/overlays.js";
 import { initInstall } from "./ui/install.js";
+import { tileArt, tileColor } from "./ui/previews.js";
 import { registerServiceWorker } from "./ui/update.js";
 
 const byId = (id) => document.getElementById(id);
@@ -90,38 +91,87 @@ const shortDate = (key) => {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 };
 
+// A game counts as new on Home for this many days after its `added` date, until it's played.
+const NEW_FOR_DAYS = 28;
+const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
+
+/** True once a level has been solved (Peg Jump: finished with one peg). */
+const levelSolved = (puzzleId, level) => {
+  const entry = app.stats[puzzleId]?.[level];
+  return Boolean(entry?.solved > 0 || entry?.bestScore === 1);
+};
+
+const isNew = (puzzle, today) =>
+  Boolean(puzzle.added) && today >= puzzle.added && today < addDays(puzzle.added, NEW_FOR_DAYS) && !app.stats[puzzle.id];
+
 function renderHome() {
   const today = dateKey();
   const done = app.daily[today] || {};
   const todays = dailyToday();
   const finished = todays.filter((puzzle) => done[puzzle.id]).length;
+  const allDone = finished === todays.length;
+  const next = todays.find((puzzle) => !done[puzzle.id]);
+
+  // The ring fills a quarter for each of today's four.
+  byId("daily-ring").style.setProperty("--done", String(finished / todays.length));
+  byId("daily-count").innerHTML = allDone ? "✓" : `${finished}/${todays.length}<small>today</small>`;
+  byId("daily-status").textContent = allDone ? "All done for today 🎉" : `${finished} of ${todays.length} done`;
   byId("daily-date").textContent = `· ${shortDate(today)}`;
-  byId("daily-status").textContent = finished === todays.length ? "All done for today 🎉" : `${finished} of ${todays.length} done`;
+  byId("daily-next-name").textContent = allDone ? "All done 🎉" : `${next.emoji} ${next.name}`;
+  const nextBtn = byId("daily-next-btn");
+  nextBtn.hidden = allDone;
+  if (next) {
+    nextBtn.dataset.next = next.id;
+    nextBtn.textContent = finished ? "Play next ▶" : "Play ▶";
+    nextBtn.setAttribute("aria-label", `Play today's ${next.name}`);
+  }
+  byId("daily-share-btn").hidden = !dayComplete(app.daily, today, dailyIds);
+
   byId("daily-list").innerHTML = todays.map((puzzle) => {
     const result = done[puzzle.id];
     const label = `${puzzle.name}, today's ${LEVEL_NAMES[DAILY_LEVEL]} puzzle${result ? `, solved in ${formatTime(result.time)}` : ""}`;
-    return `<button type="button" class="daily-item${result ? " is-done" : ""}" data-daily="${puzzle.id}" aria-label="${label}">
+    return `<button type="button" class="daily-item${result ? " is-done" : ""}${puzzle === next ? " is-next" : ""}" data-daily="${puzzle.id}" aria-label="${label}">
       <span class="daily-emoji" aria-hidden="true">${puzzle.emoji}</span>
-      <span class="daily-name">${puzzle.name}</span>
-      <span class="daily-result">${result ? `✓ ${formatTime(result.time)}` : "Play"}</span>
+      <span class="daily-name">${result ? `✓ ${formatTime(result.time)}` : puzzle.name}</span>
     </button>`;
   }).join("");
+
+  // This week, Monday to Sunday: 🔥 on finished days, a dashed ring on today until it's done.
+  const monday = addDays(today, -((new Date(`${today}T12:00:00`).getDay() + 6) % 7));
+  byId("daily-week").innerHTML = WEEKDAY_LETTERS.map((letter, i) => {
+    const day = addDays(monday, i);
+    const complete = day <= today && dayComplete(app.daily, day, dailyIds);
+    const state = complete ? "is-done" : day === today ? "is-today" : day < today ? "is-past" : "is-future";
+    const words = complete ? "finished" : day === today ? "today" : day < today ? "not finished" : "";
+    return `<li class="week-day ${state}" aria-label="${shortDate(day)}${words ? `, ${words}` : ""}"><span class="week-dot" aria-hidden="true">${complete ? "🔥" : ""}</span><span aria-hidden="true">${letter}</span></li>`;
+  }).join("");
+
   const { streak, freezes } = streakInfo(app.daily, today, dailyIds);
   byId("daily-streak").textContent = streak
     ? `🔥 ${streak}-day streak${freezes ? ` · 🧊 ${freezes} freeze${freezes > 1 ? "s" : ""}` : ""}`
     : `Finish all ${inWords(todays.length)} to start a streak`;
-  byId("daily-share-btn").hidden = !dayComplete(app.daily, today, dailyIds);
+  byId("daily-streak").classList.toggle("is-tip", !streak);
 
-  // One tile per puzzle; tapping it opens the level panel (showLevels).
+  // One coloured tile per puzzle, with a picture of its board and a star per level solved.
+  // Tapping a tile opens the level panel (showLevels).
+  let stars = 0;
   byId("puzzle-list").innerHTML = PUZZLES.map((puzzle) => {
     const level = app.levels[puzzle.id] || "easy";
     const best = bestText(puzzle.id, level);
-    return `<button type="button" class="puzzle-tile" data-puzzle="${puzzle.id}" aria-label="${puzzle.name}: ${LEVEL_NAMES[level]}${best ? `, ${best}` : ""}">
-      <span class="puzzle-emoji" aria-hidden="true">${puzzle.emoji}</span>
+    const solved = LEVELS.map((l) => levelSolved(puzzle.id, l));
+    const count = solved.filter(Boolean).length;
+    stars += count;
+    const fresh = isNew(puzzle, today);
+    const label = `${puzzle.name}${fresh ? ", new" : ""}: ${count} of 3 levels solved; ${LEVEL_NAMES[level]}${best ? `, ${best}` : ""}`;
+    return `<button type="button" class="puzzle-tile" data-puzzle="${puzzle.id}" style="--tile-color: ${tileColor(puzzle.id)}" aria-label="${label}">
+      ${fresh ? `<span class="tile-new" aria-hidden="true">NEW</span>` : ""}
+      <span class="tile-picture" aria-hidden="true">${tileArt(puzzle.id) || puzzle.emoji}</span>
       <span class="puzzle-name">${puzzle.name}</span>
-      <span class="puzzle-best">${LEVEL_NAMES[level]}${best ? ` · ${best}` : ""}</span>
+      <span class="tile-stars" aria-hidden="true">${solved.map((s) => `<span class="${s ? "is-on" : ""}">★</span>`).join("")}</span>
     </button>`;
   }).join("");
+  byId("star-total").textContent = `${stars} of ${PUZZLES.length * LEVELS.length} ★`;
+  byId("star-total").setAttribute("aria-label", `${stars} of ${PUZZLES.length * LEVELS.length} stars`);
 
   const saved = readJson(KEYS.current, null);
   const continueBtn = byId("continue-btn");
@@ -854,6 +904,10 @@ function init() {
     if (saved && puzzleById(saved.puzzleId)) startGame(saved.puzzleId, saved.level, { daily: saved.daily, resume: saved });
   });
   byId("daily-share-btn").addEventListener("click", shareDaily);
+  byId("daily-next-btn").addEventListener("click", (event) => {
+    const id = event.currentTarget.dataset.next;
+    if (id) startNewFromHome(id, DAILY_LEVEL, dateKey());
+  });
   byId("help-btn").addEventListener("click", () => showGuide());
   byId("guide-body").addEventListener("click", (event) => {
     const row = event.target.closest("[data-rules]");

@@ -3,7 +3,7 @@ import { createQueens } from "../../src/puzzles/queens.js";
 import { createNonogram } from "../../src/puzzles/nonogram.js";
 import { createCode } from "../../src/puzzles/codebreaker.js";
 import { createZip } from "../../src/puzzles/zip.js";
-import { dailyRotation, fifthDailyRotation, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
+import { PUZZLES, dailyRotation, fifthDailyRotation, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
 import { createBridges } from "../../src/puzzles/bridges.js";
 import { createSudoku } from "../../src/puzzles/sudoku.js";
 import { createBinary } from "../../src/puzzles/binary.js";
@@ -126,7 +126,8 @@ test("Peg Jump ending with pegs left feels neutral, not like losing", async ({ p
   await page.clock.runFor(600);
   await page.locator("#result-secondary").click(); // Start over
   await page.locator("#game-back-btn").click();
-  await expect(page.locator('[data-puzzle="peg-jump"] .puzzle-best')).toContainText(`Best finish: ${left} pegs`);
+  await expect(page.locator('[data-puzzle="peg-jump"]')).toHaveAttribute("aria-label", new RegExp(`Best finish: ${left} pegs`));
+  await expect(page.locator('[data-puzzle="peg-jump"] .tile-stars .is-on')).toHaveCount(0); // pegs left over isn't a solve
 });
 
 test("a jumping peg hops and the jumped peg pops off when motion is allowed", async ({ page }) => {
@@ -707,7 +708,7 @@ for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["mines
 
 // ---------- Home ----------
 
-for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on one screen on a ${width}×${height} phone, with all 12 puzzles in a grid`, async ({ page }) => {
+for (const [width, height, maxScreens] of [[384, 832, 1.01], [360, 780, 1.02]]) test(`Home fits on one screen on a ${width}×${height} phone, with all 12 puzzles in a grid`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await h.openApp(page, { storage: { stats: { "lights-out": { easy: { solved: 2, bestTime: 42_000, bestMoves: 5 } } } } });
   const layout = await page.evaluate(() => {
@@ -717,37 +718,91 @@ for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on one s
       pageHeight: document.documentElement.scrollHeight / innerHeight,
       columns: new Set(tiles.map((t) => Math.round(t.left))).size,
       dailyRows: new Set(daily.map((t) => Math.round(t.top))).size,
-      smallest: Math.min(...tiles.map((t) => t.height), ...daily.map((t) => t.height)),
+      smallest: Math.min(...tiles.map((t) => t.height), ...daily.map((t) => t.height), document.querySelector("#daily-next-btn").getBoundingClientRect().height),
       firstTileTop: tiles[0].top / innerHeight,
+      helpBottom: document.querySelector("#help-btn").getBoundingClientRect().bottom / innerHeight,
     };
   });
-  expect(layout.columns).toBe(2);
+  expect(layout.columns).toBe(3);
   expect(layout.dailyRows).toBe(1);
-  expect(layout.smallest).toBeGreaterThanOrEqual(48); // big enough to tap
+  expect(layout.smallest).toBeGreaterThanOrEqual(44); // big enough to tap
   expect(layout.firstTileTop).toBeLessThan(0.75); // puzzles start on the first screen
-  expect(layout.pageHeight).toBeLessThan(1.1);
-  await expect(page.locator('[data-puzzle="lights-out"] .puzzle-best')).toHaveText("Easy · Best 0:42");
+  expect(layout.pageHeight).toBeLessThan(maxScreens);
+  await expect(page.locator('[data-puzzle="lights-out"]')).toHaveAttribute("aria-label", "Lights Out: 1 of 3 levels solved; Easy, Best 0:42");
 });
 
-for (const [width, height, maxScreens, maxFirstTop = 0.75] of [[832, 384, 1.5], [780, 360, 1.5], [568, 320, 2.05, 0.95]]) test(`Home sideways on a ${width}×${height} phone shows Today in one slim row and the puzzles below it`, async ({ page }) => {
+for (const [width, height, maxScreens] of [[832, 384, 1.01], [780, 360, 1.01], [568, 320, 1.45]]) test(`Home sideways on a ${width}×${height} phone puts Today beside the puzzles`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await h.openApp(page);
   const layout = await page.evaluate(() => {
     const tiles = [...document.querySelectorAll(".puzzle-tile")].map((t) => t.getBoundingClientRect());
     const daily = [...document.querySelectorAll(".daily-item")].map((t) => t.getBoundingClientRect());
+    const card = document.querySelector(".daily-card").getBoundingClientRect();
     return {
       pageHeight: document.documentElement.scrollHeight / innerHeight,
       dailyRows: new Set(daily.map((t) => Math.round(t.top))).size,
       smallest: Math.min(...tiles.map((t) => t.height), ...daily.map((t) => t.height)),
+      beside: tiles.every((t) => t.left >= card.right),
       firstTileTop: tiles[0].top / innerHeight,
       overflow: document.documentElement.scrollWidth - innerWidth,
     };
   });
   expect(layout.overflow).toBeLessThanOrEqual(0); // nothing sticks out sideways (that would zoom the page out)
   expect(layout.dailyRows).toBe(1);
+  expect(layout.beside).toBe(true);
   expect(layout.smallest).toBeGreaterThanOrEqual(48); // big enough to tap
-  expect(layout.firstTileTop).toBeLessThan(maxFirstTop); // puzzles start on the first screen
+  expect(layout.firstTileTop).toBeLessThan(0.5); // puzzles start at the top
   expect(layout.pageHeight).toBeLessThan(maxScreens);
+});
+
+test("Home's Today panel: a ring for progress, Play goes to the next unsolved daily, and the week shows finished days", async ({ page }) => {
+  const [first, second] = dailyRotation(h.TODAY);
+  const yesterday = "2026-11-02";
+  const done = { time: 61_000, moves: 9 };
+  const daily = {
+    [yesterday]: Object.fromEntries(dailyRotation(yesterday).map((p) => [p.id, done])),
+    [h.TODAY]: { [first.id]: done },
+  };
+  const firstSeen = Object.fromEntries(PUZZLES.filter((p) => p.addedLater).map((p) => [p.id, "2026-01-01"]));
+  await h.openApp(page, { storage: { daily, firstSeen } });
+  await expect(page.locator("#daily-count")).toContainText("1/4");
+  await expect(page.locator("#daily-next-name")).toHaveText(`${second.emoji} ${second.name}`);
+  await expect(page.locator(`.daily-item[data-daily="${first.id}"]`)).toContainText("✓ 1:01");
+  await expect(page.locator(`.daily-item[data-daily="${second.id}"]`)).toHaveClass(/is-next/);
+  // Nov 3, 2026 is a Tuesday: Monday finished, Tuesday is today, the rest to come.
+  await expect(page.locator("#daily-week .week-day")).toHaveCount(7);
+  await expect(page.locator("#daily-week .week-day").nth(0)).toHaveClass(/is-done/);
+  await expect(page.locator("#daily-week .week-day").nth(1)).toHaveClass(/is-today/);
+  await expect(page.locator("#daily-week .week-day").nth(2)).toHaveClass(/is-future/);
+  await expect(page.locator("#daily-streak")).toHaveText("🔥 1-day streak");
+  await expect(page.locator("#daily-share-btn")).toBeHidden();
+  await page.locator("#daily-next-btn").click();
+  await expect(page.locator("#game")).toBeVisible();
+  await expect(page.locator("#game-name")).toContainText(second.name);
+  await expect(page.locator("#game-level")).toContainText("Daily");
+});
+
+test("Home tiles show a star per level solved, the total, and NEW on a recently added game until it's played", async ({ page }) => {
+  const win = { solved: 1, bestTime: 30_000, bestMoves: 5 };
+  const stats = { queens: { easy: win, hard: win }, sudoku: { medium: win } };
+  await h.openApp(page, { storage: { stats }, day: "2026-12-12" });
+  await expect(page.locator(".puzzle-tile")).toHaveCount(12);
+  await expect(page.locator('[data-puzzle="queens"] .tile-stars .is-on')).toHaveCount(2);
+  await expect(page.locator('[data-puzzle="queens"]')).toHaveAttribute("aria-label", /2 of 3 levels solved/);
+  await expect(page.locator("#star-total")).toHaveText("3 of 36 ★");
+  // Every tile has a picture of its board.
+  await expect(page.locator(".puzzle-tile svg.tile-art")).toHaveCount(12);
+  await expect(page.locator(".tile-new")).toHaveCount(1);
+  await expect(page.locator('[data-puzzle="light-up"] .tile-new')).toHaveText("NEW");
+});
+
+test("the NEW mark goes once the game is played, and after a few weeks", async ({ page }) => {
+  await h.openApp(page, { storage: { stats: { "light-up": { easy: { solved: 1, bestTime: 1, bestMoves: 1 } } } }, day: "2026-12-12" });
+  await expect(page.locator(".tile-new")).toHaveCount(0);
+  await page.evaluate(() => localStorage.removeItem("logicPuzzles_stats"));
+  await page.clock.setSystemTime(new Date("2027-02-01T10:00:00"));
+  await page.reload();
+  await expect(page.locator(".tile-new")).toHaveCount(0); // weeks later it's no longer new
 });
 
 test("the level panel shows each level's best, remembers the choice, and plays it", async ({ page }) => {
@@ -759,7 +814,7 @@ test("the level panel shows each level's best, remembers the choice, and plays i
   await expect(page.locator('#level-overlay [data-level="medium"] .level-best')).toHaveText("Best 1:35 · 3 solved");
   await page.locator('#level-overlay [data-level="medium"]').click();
   await expect(page.locator("#level-play")).toHaveText("Play Medium");
-  await expect(page.locator('[data-puzzle="queens"] .puzzle-best')).toContainText("Medium");
+  await expect(page.locator('[data-puzzle="queens"]')).toHaveAttribute("aria-label", /Medium, Best 1:35/);
   await page.locator("#level-play").click();
   await expect(page.locator("#game")).toBeVisible();
   await expect(page.locator("#game-level")).toContainText("Medium");

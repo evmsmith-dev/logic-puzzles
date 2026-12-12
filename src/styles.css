@@ -114,8 +114,8 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .segmented button[aria-pressed="true"] { background: var(--card); color: var(--primary-dark); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
 
 /* ---------- Home ---------- */
-.home-header { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 14px; }
-.home-header h1 { margin: 0; font-size: clamp(1.7rem, 7vw, 2.2rem); color: var(--primary-dark); }
+.home-header { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; }
+.home-header h1 { margin: 0; font-size: clamp(1.5rem, 6.4vw, 2rem); color: var(--primary-dark); }
 .logo { margin-right: 4px; }
 
 .continue-card {
@@ -128,48 +128,85 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .continue-text { flex: 1; }
 .continue-time { font-weight: 700; color: var(--primary); }
 
+/* Today: a ring for progress, the next puzzle with one big Play, today's four, and the week. */
 .daily-card {
   background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-  color: #fff; border-radius: 22px; padding: 16px; box-shadow: var(--shadow);
+  color: #fff; border-radius: 22px; padding: 12px 14px; box-shadow: var(--shadow);
 }
 :root[data-theme="dark"] .daily-card { background: linear-gradient(135deg, #303f9f, #1a237e); }
-.daily-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.daily-head h2 { margin: 0; font-size: 1.3rem; }
-.daily-date { font-weight: 500; font-size: 1rem; opacity: 0.9; }
-.daily-progress { font-weight: 700; white-space: nowrap; }
-/* Today's four in one row. */
-.daily-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.daily-item {
-  border: 0; border-radius: 14px; padding: 8px 4px;
-  background: rgba(255, 255, 255, 0.16); color: #fff;
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
+.daily-top { display: flex; align-items: center; gap: 14px; }
+.daily-ring {
+  --done: 0;
+  flex: none; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--accent) calc(var(--done) * 360deg), rgba(255, 255, 255, 0.2) 0);
 }
+.daily-count {
+  width: 56px; height: 56px; border-radius: 50%; background: #34449c;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 1.25rem; line-height: 1;
+}
+:root[data-theme="dark"] .daily-count { background: #26318a; }
+.daily-count small { font-size: 0.66rem; font-weight: 500; opacity: 0.85; margin-top: 2px; }
+.daily-main { flex: 1; min-width: 0; }
+.daily-main h2 { margin: 0; font-size: 0.95rem; font-weight: 600; opacity: 0.92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.daily-date { font-weight: 500; }
+.daily-next-name { margin: 0 0 6px; font-size: 1.35rem; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.daily-next {
+  border: 0; border-radius: 999px; min-height: 44px; padding: 6px 22px; font-weight: 700; font-size: 1.05rem;
+  background: var(--accent); color: var(--accent-text); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+/* Today's four in one row. */
+.daily-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.daily-item {
+  position: relative; min-width: 0; min-height: 56px; border: 0; border-radius: 14px; padding: 5px 3px;
+  background: rgba(255, 255, 255, 0.14); color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+}
+.daily-item.is-next { box-shadow: inset 0 0 0 2px var(--accent); }
 .daily-item.is-done { background: rgba(255, 255, 255, 0.95); color: var(--good); }
 :root[data-theme="dark"] .daily-item.is-done { background: #e8eaff; color: #1b5e20; }
-.daily-emoji { font-size: 1.8rem; line-height: 1.1; }
-.daily-name { font-weight: 700; font-size: 0.86rem; line-height: 1.15; min-height: 2.3em; display: flex; align-items: center; }
-.daily-result { font-weight: 700; font-size: 0.88rem; }
-.daily-item:not(.is-done) .daily-result { background: var(--accent); color: var(--accent-text); border-radius: 999px; padding: 1px 10px; }
-.daily-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; min-height: 28px; }
-.daily-streak { font-weight: 600; font-size: 0.95rem; }
-.daily-share {
-  border: 0; border-radius: 999px; min-height: 40px; padding: 6px 18px; font-weight: 700;
-  background: rgba(255, 255, 255, 0.95); color: var(--primary-dark);
+.daily-emoji { font-size: 1.5rem; line-height: 1.1; }
+.daily-name { font-weight: 600; font-size: 0.78rem; line-height: 1.05; max-width: 100%; text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.daily-item.is-done .daily-name { font-weight: 700; }
+.daily-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-top: 8px; }
+.daily-week { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; flex: none; }
+.week-day { display: flex; flex-direction: column; align-items: center; width: 24px; font-size: 0.68rem; font-weight: 600; line-height: 1.2; opacity: 0.9; }
+.week-dot {
+  width: 20px; height: 20px; border-radius: 50%; background: rgba(255, 255, 255, 0.16);
+  display: grid; place-items: center; font-size: 0.7rem;
 }
+.week-day.is-done .week-dot { background: #ff9100; }
+.week-day.is-today .week-dot { background: none; border: 2px dashed var(--accent); }
+.week-day.is-today { opacity: 1; }
+.week-day.is-future { opacity: 0.6; }
+.daily-streak { flex: 1; font-weight: 600; font-size: 0.85rem; line-height: 1.25; text-align: right; white-space: nowrap; }
+.daily-streak.is-tip { white-space: normal; min-width: 7em; font-size: 0.8rem; }
 
-.section-title { margin: 16px 0 8px; font-size: 1.2rem; color: var(--muted); }
-/* All puzzles: compact tiles, icon beside the name, two to a row on phones. Each tile is one button. */
-.puzzle-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.section-title { display: flex; justify-content: space-between; align-items: baseline; margin: 10px 2px 8px; font-size: 1.15rem; color: var(--muted); }
+.star-total { font-size: 0.85rem; font-weight: 600; }
+/* All puzzles: bold coloured tiles, three to a row on phones, each with a picture of its board.
+   Each tile is one button. */
+.puzzle-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .puzzle-tile {
-  display: grid; grid-template-columns: auto 1fr; grid-template-areas: "emoji name" "emoji best";
-  align-items: center; column-gap: 10px; row-gap: 2px;
-  min-height: 64px; padding: 8px 12px; text-align: left;
-  border: 0; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); color: var(--text);
+  position: relative; min-width: 0; min-height: 100px; padding: 6px 4px 4px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  border: 0; border-radius: 18px; background: var(--tile-color, var(--primary)); color: #fff;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.16);
 }
-.puzzle-tile:active { transform: scale(0.98); }
-.puzzle-emoji { grid-area: emoji; font-size: 1.9rem; line-height: 1; }
-.puzzle-name { grid-area: name; font-weight: 800; font-size: 1rem; line-height: 1.15; align-self: end; }
-.puzzle-best { grid-area: best; color: var(--muted); font-size: 0.85rem; font-weight: 600; line-height: 1.2; align-self: start; }
+.puzzle-tile:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.16); }
+.tile-picture { width: 48px; height: 48px; display: grid; place-items: center; font-size: 2rem; line-height: 1; }
+.tile-art { width: 100%; height: 100%; display: block; font-family: inherit; }
+.puzzle-name {
+  max-width: 100%; font-weight: 700; font-size: 0.92rem; line-height: 1.15; margin-top: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.tile-stars { font-size: 0.75rem; letter-spacing: 2px; line-height: 1.2; color: rgba(255, 255, 255, 0.38); }
+.tile-stars .is-on { color: #fff; }
+.tile-new {
+  position: absolute; top: 5px; right: 5px; padding: 1px 6px; border-radius: 7px;
+  background: #e53935; color: #fff; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.3px;
+}
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* The level panel: slides up from the bottom on phones. */
 .overlay.sheet { align-items: flex-end; padding: 0; }
@@ -713,6 +750,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (min-width: 700px) {
   .screen { max-width: 760px; }
   .puzzle-grid { grid-template-columns: repeat(4, 1fr); }
+  .tile-picture { width: 60px; height: 60px; }
   .game-title h2 { font-size: 1.6rem; }
   .status-item { font-size: 1.15rem; }
   .control { font-size: 1.1rem; min-height: 54px; }
@@ -754,26 +792,39 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #game .game-level { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
   .toast { font-size: 0.82rem; line-height: 1.25; padding: 8px 10px; }
 }
-/* Phones held sideways: Today's games lie flat (icon, name, Play in a row), so the home screen
-   shows the puzzles below them without a full screen of scrolling. */
+/* Phones held sideways: Today on the left, the puzzles four to a row on the right, so the
+   whole home screen fits on one screen. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .home-header { margin: 0 0 8px; }
-  .home-header h1 { font-size: 1.6rem; }
-  .daily-card { padding: 10px 14px; border-radius: 18px; }
-  .daily-head { margin-bottom: 6px; }
-  .daily-item { padding: 6px 4px; min-width: 0; }
-  .daily-emoji { font-size: 1.4rem; }
-  .daily-foot { margin-top: 6px; }
+  #home.screen {
+    max-width: 1000px; display: grid; grid-template-columns: minmax(280px, 40%) 1fr; column-gap: 16px; align-content: start;
+    padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+  #home > * { grid-column: 2; }
+  #home .icon-button { width: 40px; height: 40px; }
+  #home .home-header { grid-column: 1 / -1; margin: 0 0 6px; }
+  .home-header h1 { font-size: 1.4rem; }
+  #home .continue-card { grid-row: 2; margin-bottom: 8px; padding: 6px 12px; }
+  #home .section-title { grid-row: 3; margin: 0 2px 6px; }
+  #home .puzzle-grid { grid-row: 4; }
+  #home .install-card { grid-row: 5; margin-top: 8px; }
+  #home .daily-card { grid-column: 1; grid-row: 2 / 5; align-self: start; padding: 10px 12px; border-radius: 18px; }
+  .puzzle-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .puzzle-tile { min-height: 78px; padding: 4px 3px 3px; }
+  .tile-picture { width: 36px; height: 36px; font-size: 1.6rem; }
+  .puzzle-name { font-size: 0.85rem; }
+  #home .home-foot { grid-column: 1; grid-row: 5; align-self: start; margin: 0; }
+  #home .home-foot .link-button { padding: 2px 6px; }
 }
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 699px) {
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 640px) {
   .puzzle-grid { grid-template-columns: repeat(3, 1fr); }
-  .puzzle-tile { column-gap: 8px; padding: 8px 10px; }
-  .puzzle-emoji { font-size: 1.6rem; }
+  .puzzle-name { font-size: 0.78rem; }
 }
-/* Wide enough for icon, name and Play side by side (S26 sideways is 832 wide). */
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 700px) {
-  .daily-item { flex-direction: row; justify-content: center; gap: 6px; min-height: 48px; }
-  .daily-name { min-height: 0; }
+/* Shorter phones held upright (360×780 and smaller): slimmer tiles keep Home near one screen. */
+@media (orientation: portrait) and (max-height: 800px) {
+  .puzzle-tile { min-height: 90px; }
+  .tile-picture { width: 42px; height: 42px; }
+  .daily-ring { width: 64px; height: 64px; }
+  .daily-count { width: 50px; height: 50px; }
 }
 /* Tall narrow phones: a little less side padding gives the board more width. */
 @media (orientation: portrait) and (max-width: 520px) {
