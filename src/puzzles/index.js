@@ -18,7 +18,15 @@ import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clashingQueens, createQueens, 
 import { SLIDING_LEVELS, createSlidingTiles, nextStep, isSolved as tilesInOrder, slide, solveSmall } from "./sliding-tiles.js";
 
 export const LEVELS = ["easy", "medium", "hard"];
-export const LEVEL_NAMES = { easy: "Easy", medium: "Medium", hard: "Hard" };
+export const LEVEL_NAMES = { easy: "Easy", medium: "Medium", hard: "Hard", twist: "Twist" };
+/**
+ * The levels a puzzle offers: the three, plus "twist" for a puzzle with a `twist` (the usual
+ * rules and one more, described by twist.name and twist.rule). Twists aren't in the daily set,
+ * and don't count towards the stars on Home.
+ */
+export const levelsOf = (puzzle) => (puzzle.twist ? [...LEVELS, "twist"] : LEVELS);
+/** The level's name as shown: "Twist: Diagonals" for a twist. */
+export const levelName = (puzzle, level) => (level === "twist" && puzzle.twist ? `Twist: ${puzzle.twist.name}` : LEVEL_NAMES[level]);
 export const DAILY_LEVEL = "medium";
 
 const lightsOut = {
@@ -796,7 +804,11 @@ const binary = {
   emoji: "0️⃣",
   tagline: "Balance the 0s and 1s",
   addedLater: true,
-  sizes: Object.fromEntries(Object.entries(BINARY_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  sizes: Object.fromEntries(Object.entries(BINARY_LEVELS).map(([level, { size }]) => [level, `${size}×${size}${level === "twist" ? " · = and × signs" : ""}`])),
+  twist: {
+    name: "Signs",
+    rule: "Some neighbours have a sign between them: <strong>=</strong> means the two squares are the <strong>same</strong> number, and <strong>×</strong> means they're <strong>different</strong>. Only a few numbers are given, so the signs do most of the work. The usual rules still apply.",
+  },
   rules: [
     "Fill every square with a <strong>0</strong> or a <strong>1</strong>.",
     "Never put <strong>three of the same number</strong> side by side in a row or column. Two together is fine.",
@@ -805,8 +817,8 @@ const binary = {
     "Numbers that break a rule turn red. Every puzzle has one answer you can reach by logic, with no guessing — tap 💡 Hint to see the next step and why.",
   ],
   create(level, seed) {
-    const { size, givens, solution } = createBinary(level, seed);
-    return { size, givens, solution, marks: givens, history: [], par: null };
+    const { size, givens, solution, signs } = createBinary(level, seed);
+    return { size, givens, solution, ...(signs ? { signs } : {}), marks: givens, history: [], par: null };
   },
   restart: (state) => ({ ...state, marks: state.givens, history: [] }),
   tap(state, index) {
@@ -828,13 +840,33 @@ const binary = {
   paintFeel: (value) => ({ sound: value === null ? "clear" : value === 1 ? "fill" : "cross", haptic: "tap" }),
   undo: (state) => (state.history.length ? { ...state, marks: state.history.at(-1), history: state.history.slice(0, -1) } : state),
   canUndo: (state) => state.history.length > 0,
-  isWon: (state) => binarySolved(state.marks, state.size),
+  isWon: (state) => binarySolved(state.marks, state.size, state.signs),
   winText: () => "Perfectly balanced!",
   // The square to fill first, then the squares that show why (outlined too).
   hint(state) {
     const next = binHint(state);
     return next ? [next.cell, ...next.proof] : null;
   },
+  // The Twist's signs sit on the lines between squares, drawn over the board (taps go through).
+  extras(state) {
+    if (!state.signs) return [];
+    const { size } = state;
+    const marks = state.signs.map(({ a, b, same }) => {
+      const x = (a % size) + (b === a + 1 ? 1 : 0.5);
+      const y = Math.floor(a / size) + (b === a + 1 ? 0.5 : 1);
+      return `<g transform="translate(${x} ${y})"><circle r="0.25"/><text>${same ? "=" : "×"}</text></g>`;
+    }).join("");
+    return [{
+      row: `1 / ${size + 1}`,
+      col: `1 / ${size + 1}`,
+      className: "bin-signs",
+      html: `<svg viewBox="0 0 ${size} ${size}" aria-hidden="true">${marks}</svg>`,
+      label: `${state.signs.filter((s) => s.same).length} = signs and ${state.signs.filter((s) => !s.same).length} × signs between squares`,
+    }];
+  },
+  // Fixed spots for the squares, so the signs can share the grid with them.
+  place: (state, index) => ({ row: Math.floor(index / state.size) + 1, col: (index % state.size) + 1 }),
+  boardVars: (state) => ({ "--cols": state.size }),
   hintText(state) {
     const next = binHint(state);
     if (!next) return "Nothing left to work out.";
@@ -846,6 +878,12 @@ const binary = {
     }
     const v = value;
     const w = 1 - v;
+    if (rule === "sign") {
+      const known = next.proof[0];
+      return next.sign.same
+        ? `The = sign says the glowing square matches its outlined neighbour, so it's ${state.marks[known]}. (${binTaps(v)})`
+        : `The × sign says the glowing square is different from its outlined neighbour (${state.marks[known]}), so it's ${v}. (${binTaps(v)})`;
+    }
     const where = binLine(line);
     const half = state.size / 2;
     if (rule === "pair") return `Two ${w}s side by side in ${where.toLowerCase()}, so the glowing square must be ${v} — never three in a row. (${binTaps(v)})`;
@@ -854,19 +892,20 @@ const binary = {
     const cells = line.cells.map((i) => state.marks[i]);
     const need = [0, 1].map((x) => half - cells.filter((c) => c === x).length);
     const plural = (n, x) => `${n} more ${x}${n === 1 ? "" : "s"}`;
-    return `${where} needs ${plural(need[0], 0)} and ${plural(need[1], 1)}. A ${w} here would leave no way to finish it without three in a row, so it's ${v}. (${binTaps(v)})`;
+    const without = next.why === "signs" ? "that keeps its signs" : "without three in a row";
+    return `${where} needs ${plural(need[0], 0)} and ${plural(need[1], 1)}. A ${w} here would leave no way to finish it ${without}, so it's ${v}. (${binTaps(v)})`;
   },
   /** The number a hint suggests for its square, shown faintly inside it. */
   hintPreview: (state) => binHint(state)?.value ?? null,
   hintTarget: (state) => binHint(state)?.cell ?? null,
   feel(before, after, index) {
     const v = after.marks[index];
-    if (v !== null && brokenSquares(after.marks, after.size).has(index)) return { sound: "clash", haptic: "clash" };
+    if (v !== null && brokenSquares(after.marks, after.size, after.signs).has(index)) return { sound: "clash", haptic: "clash" };
     return { sound: v === null ? "clear" : v === 1 ? "fill" : "cross", haptic: v === null ? null : "tap" };
   },
   counter: (state) => ["Filled", `${state.marks.filter((v) => v !== null).length}/${state.size * state.size}`],
   showMoves: false,
-  clashes: (state) => brokenSquares(state.marks, state.size),
+  clashes: (state) => brokenSquares(state.marks, state.size, state.signs),
   grid: (state) => [state.size, state.size],
   look: { gap: 0 },
 };
@@ -878,13 +917,14 @@ export const sudokuKeys = (state) => {
   const squares = state.size * state.size;
   return { squares, digit: (d) => squares + d - 1, notes: squares + state.size, erase: squares + state.size + 1 };
 };
-const sdShape = (state) => shapeOf(state.size, state.boxRows, state.boxCols);
+const sdShape = (state) => shapeOf(state.size, state.boxRows, state.boxCols, Boolean(state.diagonal));
 const sdHints = new WeakMap(); // worked out once per state
 const sdHint = (state) => {
   if (!sdHints.has(state)) sdHints.set(state, nextSudokuHint(state));
   return sdHints.get(state);
 };
-const sdUnitName = (unit) => (unit.kind === "box" ? "its box" : `${unit.kind} ${unit.n + 1}`);
+const sdUnitName = (unit) => (unit.kind === "box" ? "its box"
+  : unit.kind === "diagonal" ? `the ${unit.n === 0 ? "↘" : "↙"} diagonal` : `${unit.kind} ${unit.n + 1}`);
 /** How many times each number is on the board (a number used `size` times is done). */
 const sdCounts = (state) => {
   const counts = new Array(state.size + 1).fill(0);
@@ -903,8 +943,9 @@ function sdRuleOut(step) {
   const where = step.unit.kind === "box" ? "their box" : sdUnitName(step.unit);
   return `The two outlined squares in ${where} can only be ${a} or ${b}, so nothing else in ${where} can be ${a} or ${b}.`;
 }
-/** The other two kinds of unit, for "it would repeat in a row or column". */
+/** The other kinds of unit, for "it would repeat in a row or column". */
 const SD_OTHERS = { box: "a row or column", row: "a column or box", column: "a row or box" };
+const SD_OTHERS_DIAGONAL = { box: "a row, column or diagonal", row: "a column, box or diagonal", column: "a row, box or diagonal", diagonal: "a row, column or box" };
 /** A number written as a small grid of notes: rows of three, a blank space for a number not noted. */
 export const sdNotesText = (bits, size) => Array.from({ length: size / 3 }, (_, r) =>
   [1, 2, 3].map((k) => { const d = r * 3 + k; return bits & (1 << d) ? String(d) : " "; }).join("")).join("\n");
@@ -915,7 +956,11 @@ const sudoku = {
   emoji: "✏️",
   tagline: "Every number once in each row, column and box",
   addedLater: true,
-  sizes: { easy: "6×6", medium: "9×9", hard: "9×9 · tricky" },
+  sizes: { easy: "6×6", medium: "9×9", hard: "9×9 · tricky", twist: "9×9 · both diagonals too" },
+  twist: {
+    name: "Diagonals",
+    rule: "The two long <strong>diagonals</strong> (shaded) must also have each number from 1 to 9 exactly once, just like every row, column and box.",
+  },
   rules: [
     "Fill the grid so every <strong>row</strong>, every <strong>column</strong> and every <strong>box</strong> (the areas with thick borders) has each number exactly once.",
     "Easy uses the numbers 1 to 6 in boxes of 2 rows by 3 columns. Medium and Hard use 1 to 9 in 3×3 boxes.",
@@ -924,8 +969,8 @@ const sudoku = {
     "A number repeated in a row, column or box turns red. Every puzzle has one answer you can reach by logic, with no guessing — tap 💡 Hint to see the next step and why.",
   ],
   create(level, seed) {
-    const { size, boxRows, boxCols, givens, solution } = createSudoku(level, seed);
-    return { size, boxRows, boxCols, givens, solution, marks: givens, notes: givens.map(() => 0), selected: null, notesMode: false, history: [], par: null };
+    const { size, boxRows, boxCols, diagonal, givens, solution } = createSudoku(level, seed);
+    return { size, boxRows, boxCols, ...(diagonal ? { diagonal } : {}), givens, solution, marks: givens, notes: givens.map(() => 0), selected: null, notesMode: false, history: [], par: null };
   },
   restart: (state) => ({ ...state, marks: state.givens, notes: state.givens.map(() => 0), selected: null, notesMode: false, history: [] }),
   tap(state, index) {
@@ -986,11 +1031,12 @@ const sudoku = {
     if (next.rule === "hidden") {
       why = next.before.length
         ? `That leaves the glowing square as the only place for ${digit} in ${sdUnitName(next.unit)}.`
-        : `In ${sdUnitName(next.unit)}, ${digit} can only go in the glowing square: anywhere else, it would repeat in ${SD_OTHERS[next.unit.kind]}.`;
+        : `In ${sdUnitName(next.unit)}, ${digit} can only go in the glowing square: anywhere else, it would repeat in ${(state.diagonal ? SD_OTHERS_DIAGONAL : SD_OTHERS)[next.unit.kind]}.`;
     } else {
+      const onDiagonal = sdShape(state).unitsOf[cell].some((u) => u.kind === "diagonal");
       why = next.before.length
         ? `That leaves ${digit} as the only number the glowing square can be.`
-        : `The glowing square can only be ${digit}: its row, column and box already have every other number.`;
+        : `The glowing square can only be ${digit}: its row, column${onDiagonal ? ", box and diagonal" : " and box"} already have every other number.`;
     }
     return `${lead ? `${lead} ` : ""}${why} ${taps}`;
   },

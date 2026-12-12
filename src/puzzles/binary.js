@@ -11,7 +11,16 @@ export const BINARY_LEVELS = {
   easy: { size: 6, keep: 13 }, // keeps a few extra numbers, so first games are gentle
   medium: { size: 8, keep: 0 },
   hard: { size: 10, keep: 0 }, // needs the look-ahead step at least once
+  // Twist: Signs. Some neighbours have a sign between them: = means the same number, × means
+  // different. Fewer numbers are given, so the signs carry the logic.
+  twist: { size: 8, keep: 0, signs: true },
 };
+
+/**
+ * A sign between two neighbouring squares, as { a, b, same }: b is a's right-hand (a + 1) or
+ * lower (a + size) neighbour, and `same` is true for = and false for ×.
+ */
+const signOk = (board, { a, b, same }) => board[a] === null || board[b] === null || (board[a] === board[b]) === same;
 
 /** The squares of row or column `n`, in order. */
 export function lineCells(size, kind, n) {
@@ -55,9 +64,15 @@ function validLines(size) {
   return VALID.get(size);
 }
 
-/** Squares that break a rule: three the same in a line, or too many of one number in a line. */
-export function brokenSquares(board, size) {
+/** Squares that break a rule: three the same in a line, too many of one number in a line, or a sign not kept. */
+export function brokenSquares(board, size, signs = []) {
   const bad = new Set();
+  for (const sign of signs) {
+    if (!signOk(board, sign)) {
+      bad.add(sign.a);
+      bad.add(sign.b);
+    }
+  }
   for (const { cells } of linesOf(size)) {
     for (let k = 0; k + 2 < size; k++) {
       const [a, b, c] = [cells[k], cells[k + 1], cells[k + 2]];
@@ -72,7 +87,7 @@ export function brokenSquares(board, size) {
 }
 
 export const isFull = (board) => board.every((v) => v !== null);
-export const isSolved = (board, size) => isFull(board) && brokenSquares(board, size).size === 0;
+export const isSolved = (board, size, signs = []) => isFull(board) && brokenSquares(board, size, signs).size === 0;
 
 /** A random finished grid that keeps both rules. */
 function randomSolution(size, random) {
@@ -150,16 +165,39 @@ function simpleStep(board, size) {
 }
 
 /**
- * The look-ahead step: in some line, one number in an empty square would leave no way to
- * finish the line, so the square must be the other number. `why` says what goes wrong.
+ * The sign step (Twist): a sign with a number on one side and an empty square on the other, so
+ * the empty one is the same number (=) or the other one (×).
  */
-function lookAheadStep(board, size) {
+function signStep(board, signs) {
+  for (const sign of signs) {
+    const { a, b, same } = sign;
+    if ((board[a] === null) === (board[b] === null)) continue;
+    const [cell, known] = board[a] === null ? [a, b] : [b, a];
+    return { cell, value: same ? board[known] : other(board[known]), rule: "sign", sign, proof: [known] };
+  }
+  return null;
+}
+
+/** The signs with both squares in `line`, as pairs of positions along it: [k, k + 1, same]. */
+function signsIn(line, signs) {
+  const at = new Map(line.cells.map((cell, k) => [cell, k]));
+  return signs.filter(({ a, b }) => at.has(a) && at.has(b)).map(({ a, b, same }) => [at.get(a), at.get(b), same]);
+}
+const keepsSigns = (full, pairs) => pairs.every(([j, k, same]) => (full[j] === full[k]) === same);
+
+/**
+ * The look-ahead step: in some line, one number in an empty square would leave no way to
+ * finish the line (keeping its signs, on the Twist), so the square must be the other number.
+ * `why` says what goes wrong: too many of one number, three in a row, or a sign broken.
+ */
+function lookAheadStep(board, size, signs = []) {
   const all = validLines(size);
   for (const line of linesOf(size)) {
     const { cells } = line;
     const known = cells.map((i) => board[i]);
     if (!known.includes(null)) continue;
-    const fits = all.filter((full) => full.every((v, k) => known[k] === null || known[k] === v));
+    const pairs = signsIn(line, signs);
+    const fits = all.filter((full) => full.every((v, k) => known[k] === null || known[k] === v) && keepsSigns(full, pairs));
     if (!fits.length) continue;
     for (let k = 0; k < size; k++) {
       if (known[k] !== null) continue;
@@ -169,7 +207,8 @@ function lookAheadStep(board, size) {
       const tried = known.slice();
       tried[k] = other(v);
       const count = tried.filter((x) => x === other(v)).length;
-      const why = count > size / 2 ? "count" : "three";
+      const withoutSigns = all.some((full) => full.every((x, j) => tried[j] === null || tried[j] === x));
+      const why = count > size / 2 ? "count" : withoutSigns ? "signs" : "three";
       return { cell: cells[k], value: v, rule: "ahead", line, proof: cells.filter((i) => i !== cells[k]), why };
     }
   }
@@ -177,24 +216,26 @@ function lookAheadStep(board, size) {
 }
 
 /** The next forced step on `board` (a list of 0, 1 or null), or null if there is none. */
-export function nextStep(board, size, { lookAhead = true } = {}) {
-  return simpleStep(board, size) ?? (lookAhead ? lookAheadStep(board, size) : null);
+export function nextStep(board, size, { lookAhead = true, signs = [] } = {}) {
+  return signStep(board, signs) ?? simpleStep(board, size) ?? (lookAhead ? lookAheadStep(board, size, signs) : null);
 }
 
 /**
  * Solves by forced steps only. Returns { board, solved, usedLookAhead }. When `solved` is true
  * the puzzle has exactly one answer.
  */
-export function solveByLogic(givens, size, { lookAhead = true } = {}) {
+export function solveByLogic(givens, size, { lookAhead = true, signs = [] } = {}) {
   const board = givens.slice();
   let usedLookAhead = false;
+  let signSteps = 0;
   for (;;) {
-    const step = nextStep(board, size, { lookAhead });
+    const step = nextStep(board, size, { lookAhead, signs });
     if (!step) break;
     if (step.rule === "ahead") usedLookAhead = true;
+    if (step.rule === "sign" || step.why === "signs") signSteps++;
     board[step.cell] = step.value;
   }
-  return { board, solved: isSolved(board, size), usedLookAhead };
+  return { board, solved: isSolved(board, size, signs), usedLookAhead, signSteps };
 }
 
 /** Takes numbers away, in a random order, while the puzzle stays solvable by logic. */
@@ -213,12 +254,53 @@ function carve(solution, size, random, lookAhead, keep) {
   return givens;
 }
 
+/** Every pair of neighbours in the solution, with the sign it would get. */
+const allSigns = (solution, size) => solution.flatMap((v, a) => [
+  ...(a % size < size - 1 ? [{ a, b: a + 1, same: v === solution[a + 1] }] : []),
+  ...(a + size < solution.length ? [{ a, b: a + size, same: v === solution[a + size] }] : []),
+]);
+
 /**
- * A new puzzle, the same every time for the same level and seed: { size, givens, solution }.
- * Easy and Medium need only the simple steps; Hard needs the look-ahead step too.
+ * The Twist: starts from a handful of numbers and a sign on every third pair of neighbours,
+ * then takes numbers and signs away, in a random order, while the puzzle stays solvable by
+ * logic. Numbers go first when either could, so the signs carry the puzzle.
+ */
+function carveSigns(solution, size, random) {
+  const givens = solution.slice();
+  let signs = shuffle(allSigns(solution, size), random).slice(0, Math.round(size * size / 3));
+  const solvable = () => solveByLogic(givens, size, { signs, lookAhead: false }).solved;
+  if (!solvable()) signs = allSigns(solution, size);
+  for (const i of shuffle(solution.map((_, k) => k), random)) {
+    givens[i] = null;
+    if (!solvable()) givens[i] = solution[i];
+  }
+  for (const sign of shuffle(signs.slice(), random)) {
+    const kept = signs;
+    signs = signs.filter((s) => s !== sign);
+    if (!solvable()) signs = kept;
+  }
+  // In reading order, so a hint names the first sign it can.
+  signs.sort((x, y) => x.a - y.a || x.b - y.b);
+  return { givens, signs };
+}
+
+/**
+ * A new puzzle, the same every time for the same level and seed: { size, givens, solution }
+ * (and `signs` on the Twist). Easy and Medium need only the simple steps; Hard needs the
+ * look-ahead step too.
  */
 export function createBinary(level, seed) {
-  const { size, keep } = BINARY_LEVELS[level];
+  const { size, keep, signs } = BINARY_LEVELS[level];
+  if (signs) {
+    const random = seededRandom(`binary-${level}-${seed}`);
+    let best = null;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const solution = randomSolution(size, random);
+      best = { size, solution, ...carveSigns(solution, size, random) };
+      if (solveByLogic(best.givens, size, { signs: best.signs }).signSteps >= size) break;
+    }
+    return best;
+  }
   const random = seededRandom(`binary-${level}-${seed}`);
   const hard = level === "hard";
   let best = null;
@@ -235,8 +317,8 @@ export function createBinary(level, seed) {
  * The next hint for a game in progress: a wrong number first ({ cell, wrong: true }), then the
  * next forced step on the player's board (see nextStep).
  */
-export function nextBinaryHint({ size, marks, solution }) {
+export function nextBinaryHint({ size, marks, solution, signs = [] }) {
   const wrong = marks.findIndex((v, i) => v !== null && v !== solution[i]);
   if (wrong !== -1) return { cell: wrong, value: solution[wrong], wrong: true, proof: [] };
-  return nextStep(marks, size);
+  return nextStep(marks, size, { signs });
 }

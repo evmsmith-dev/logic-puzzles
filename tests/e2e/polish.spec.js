@@ -1393,3 +1393,55 @@ for (const [width, height] of [[384, 832], [360, 780], [320, 568], [832, 384], [
   expect(fit.bottom).toBeLessThanOrEqual(height + 1);
   expect(fit.cell).toBeGreaterThanOrEqual(width > height ? 26 : 28);
 });
+
+// ---------- Twists ----------
+
+test("Twist: only Sudoku and Binary Grid offer it; it has its own rules the first time, its own best, and no star", async ({ page }) => {
+  await h.openApp(page);
+  await h.openLevels(page, "queens");
+  await expect(page.locator('#level-overlay [data-level="twist"]')).toHaveCount(0);
+  await page.locator("#level-overlay .overlay-close").click();
+  await h.openLevels(page, "sudoku");
+  const twist = page.locator('#level-overlay [data-level="twist"]');
+  await expect(twist).toContainText("Twist: Diagonals");
+  await twist.click();
+  await expect(page.locator("#level-play")).toHaveText("Play Twist");
+  await page.locator("#level-play").click();
+  // The twist's rules show first, even though Sudoku's own were seen before.
+  await expect(page.locator("#help-overlay")).toBeVisible();
+  await expect(page.locator("#help-body .help-twist")).toContainText("diagonals");
+  await page.locator("#help-overlay .overlay-close").click();
+  await expect(page.locator("#game-level")).toHaveText("🌀 Twist: Diagonals");
+  await expect(page.locator("#board .sd.is-diag")).toHaveCount(17);
+  await page.locator("#game-back-btn").click();
+  await expect(page.locator("#star-total")).toHaveText("0 of 36 ★");
+});
+
+test("Binary Grid Twist: signs show on the board, a broken sign turns red, and following hints solves it", async ({ page }) => {
+  await h.openApp(page, { storage: { introSeen: { binary: true, "binary:twist": true, sudoku: true, queens: true } } });
+  await h.play(page, "binary", "twist");
+  await expect(page.locator("#game-level")).toHaveText("🌀 Twist: Signs");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { givens, signs } = createBinary("twist", seed);
+  await expect(page.locator("#board .bin-signs g")).toHaveCount(signs.length);
+  // Taps go through the signs to the squares under them.
+  const sign = signs.find(({ a, b }) => givens[a] === null && givens[b] === null);
+  if (sign) {
+    await h.tapCell(page, sign.a);
+    await h.tapCell(page, sign.b);
+    if (sign.same) await h.tapCell(page, sign.b); // = needs the same number, so make it 1 next to the 0; × needs different, so leave it 0
+    await expect(page.locator(`#board [data-index="${sign.a}"]`)).toHaveClass(/is-clash/);
+    for (const i of [sign.a, sign.b]) while ((await page.locator(`#board [data-index="${i}"]`).textContent()) !== "") await h.tapCell(page, i);
+  }
+  let saidSign = false;
+  for (let n = 0; n < 90 && (await page.locator("#game-moves").textContent()) !== "64/64"; n++) {
+    await page.locator("#hint-btn").click();
+    const text = await page.locator("#toast").textContent();
+    if (/sign says/.test(text)) saidSign = true;
+    const target = Number(await page.locator("#board .is-hint.hint-v0, #board .is-hint.hint-v1, #board .is-hint.hint-wrong").first().getAttribute("data-index"));
+    const taps = /tap it twice/.test(text) ? 2 : 1;
+    for (let t = 0; t < taps; t++) await h.tapCell(page, target);
+  }
+  expect(saidSign).toBe(true);
+  await h.expectSolved(page, "Binary Grid solved!");
+});
