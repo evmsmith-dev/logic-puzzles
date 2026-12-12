@@ -670,10 +670,11 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   flex: none; width: 30px; height: 30px; padding: 4px; border-radius: 8px; display: grid; place-items: center;
   background: var(--tile-color, var(--primary)); font-size: 1.3rem; line-height: 1;
 }
+.game-icon.is-medium { width: 44px; height: 44px; padding: 6px; border-radius: 12px; }
 .game-icon.is-large { width: 56px; height: 56px; padding: 8px; border-radius: 15px; font-size: 2rem; }
 .guide-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
 .guide-text strong { line-height: 1.15; }
-.help-lead { margin: 0 0 4px; color: var(--muted); font-weight: 600; }
+.help-lead { margin: 0 0 4px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 10px; }
 .help-section h3 { margin: 14px 0 4px; }
 .help-section ul { margin: 0; padding-left: 20px; line-height: 1.45; }
 .help-section li { margin: 4px 0; }

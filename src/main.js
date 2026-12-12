@@ -596,7 +596,7 @@ function showHelp(puzzleId, { onClose = null } = {}) {
   byId("help-title").textContent = `How to play ${puzzle.name}`;
   byId("help-back").hidden = !fromGuide;
   byId("help-body").innerHTML = `
-    <p class="help-lead">${puzzle.emoji} ${puzzle.tagline}.</p>
+    <p class="help-lead"><span class="game-icon is-medium" aria-hidden="true" style="--tile-color: ${tileColor(puzzle.id)}">${tileArt(puzzle.id) || puzzle.emoji}</span><span>${puzzle.tagline}.</span></p>
     <section class="help-section">
       <ul>${puzzle.rules.map((rule) => `<li>${rule}</li>`).join("")}</ul>
     </section>`;
