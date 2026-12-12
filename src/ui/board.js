@@ -2,7 +2,7 @@
 // updated in place after each move, so CSS transitions play, moves can be animated, and
 // keyboard and screen-reader focus stays where it was.
 import { allJumps, has, legalJumps, rowCol } from "../puzzles/peg-jump.js";
-import { puzzleById } from "../puzzles/index.js";
+import { puzzleById, sdNotesText, sudokuKeys } from "../puzzles/index.js";
 
 const NUMBER_CLASS = ["", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"];
 
@@ -168,7 +168,45 @@ function binaryCell(state, i, { clashes, hinted }) {
   };
 }
 
-const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell, codebreaker: codeCell, zip: zipCell, binary: binaryCell };
+function sudokuCell(state, i, { clashes, hinted }) {
+  const { size, boxRows, boxCols, givens, marks, notes, selected, notesMode } = state;
+  const sudoku = puzzleById("sudoku");
+  const keys = sudokuKeys(state);
+  const chosen = selected === null ? 0 : marks[selected];
+  if (i >= keys.squares) {
+    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: `✏️ Notes ${notesMode ? "on" : "off"}` };
+    if (i === keys.erase) return { className: "cell sd-key sd-erase", label: "Erase", text: "⌫ Erase" };
+    const digit = i - keys.squares + 1;
+    const used = marks.filter((v) => v === digit).length >= size;
+    return { className: `cell sd-key sd-digit${used ? " is-used" : ""}${chosen === digit ? " is-chosen" : ""}`, label: `${digit}${used ? " (all placed)" : ""}`, text: String(digit) };
+  }
+  const row = Math.floor(i / size);
+  const col = i % size;
+  const value = marks[i];
+  const given = givens[i] > 0;
+  // Thick lines between boxes.
+  const lines = `${col % boxCols === boxCols - 1 && col < size - 1 ? " bxr" : ""}${row % boxRows === boxRows - 1 && row < size - 1 ? " bxb" : ""}`;
+  const sees = selected !== null && selected !== i && (Math.floor(selected / size) === row || selected % size === col
+    || (Math.floor(Math.floor(selected / size) / boxRows) === Math.floor(row / boxRows) && Math.floor((selected % size) / boxCols) === Math.floor(col / boxCols)));
+  const looks = [
+    given ? " is-given" : "",
+    value && !given ? " is-mine" : "",
+    i === selected ? " is-selected" : sees ? " is-peer" : "",
+    value && chosen && value === chosen && i !== selected ? " is-same" : "",
+    value && clashes.has(i) ? " is-clash" : "",
+    !value && notes[i] ? " has-notes" : "",
+  ].join("");
+  let preview = "";
+  if (hinted.has(i) && sudoku.hintTarget(state) === i) preview = value ? " hint-wrong" : " hint-digit";
+  return {
+    className: `cell sd${lines}${looks}${preview}`,
+    label: `${value ? String(value) : "Empty"}${given ? " (given)" : ""}${value && clashes.has(i) ? ", repeats" : ""}${!value && notes[i] ? `, notes ${sdNotesText(notes[i], size).replace(/[\s\u2007]+/g, " ").trim()}` : ""}`,
+    text: value ? String(value) : notes[i] ? sdNotesText(notes[i], size) : "",
+    letter: preview === " hint-digit" ? String(sudoku.hintPreview(state)) : null,
+  };
+}
+
+const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell, codebreaker: codeCell, zip: zipCell, binary: binaryCell, sudoku: sudokuCell };
 
 const cellsOf = (boardEl) => boardEl.querySelectorAll(":scope > [data-index]");
 

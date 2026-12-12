@@ -5,7 +5,8 @@ import { MINESWEEPER_LEVELS, countMines, createMinesweeper, isCleared, open, sol
 import { PEG_LEVELS, allJumps, applyJump, canFinish, createPegJump, fullBoard, goodJump, holeAt, holeCount, legalJumps, pegsLeft, rating, rowCol, startHoles } from "../../src/puzzles/peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clash, clashingQueens, countSolutions, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, touching } from "../../src/puzzles/queens.js";
 import { createSlidingTiles, isSolvable, isSolved as tilesInOrder, slide, solveSmall, solvedBoard } from "../../src/puzzles/sliding-tiles.js";
-import { DAILY_PUZZLES, PUZZLES, dailyRotation, dailyTurn, firstDailyRotation, secondDailyRotation } from "../../src/puzzles/index.js";
+import { DAILY_PUZZLES, PUZZLES, dailyRotation, dailyTurn, firstDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
+import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextPlacement, shapeOf, solveByLogic as solveSudoku } from "../../src/puzzles/sudoku.js";
 import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextStep as binaryStep, solveByLogic as solveBinary } from "../../src/puzzles/binary.js";
 import { CODE_LEVELS, createCode, possibleCodes, score } from "../../src/puzzles/codebreaker.js";
 import { ZIP_LEVELS, createZip, findPaths } from "../../src/puzzles/zip.js";
@@ -408,7 +409,7 @@ test("Peg Jump: stuck with pegs left ends the round with a rating, and hints say
 test("Peg Jump stays out of the daily set", () => {
   assert.equal(pegJump.daily, false);
   assert.ok(!DAILY_PUZZLES.includes(pegJump));
-  assert.equal(DAILY_PUZZLES.length, 8, "the eight that take turns in the daily set");
+  assert.equal(DAILY_PUZZLES.length, 9, "the nine that take turns in the daily set");
 });
 
 // ---------- Moves through the shared puzzle interface ----------
@@ -615,10 +616,10 @@ test("Nonogram: tap cycles fill → ✕ → empty; drags paint and undo in one s
   assert.match(nonogram.winText(solved), start.name ? /You drew/ : /complete/);
 });
 
-test("the daily set rotates: four of the eight each day, each coming up 4 days in 8, in different groups", () => {
+test("the daily set rotates: four of the nine each day, each coming up 4 days in 9, in different groups", () => {
   const counts = new Map();
   const sets = new Set();
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 18; i++) {
     const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
     const set = dailyRotation(day);
     assert.equal(set.length, 4);
@@ -628,9 +629,21 @@ test("the daily set rotates: four of the eight each day, each coming up 4 days i
     for (const p of set) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
     sets.add(set.map((p) => p.id).sort().join());
   }
+  assert.equal(counts.size, 9);
+  assert.deepEqual([...counts.values()], new Array(9).fill(8), "each comes up 8 times in 18 days");
+  assert.ok(sets.size >= 9, "the groups change from day to day");
+});
+
+test("the third rotation (four of eight, before Sudoku) is kept for streaks from those days", () => {
+  const counts = new Map();
+  for (let i = 0; i < 16; i++) {
+    const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+    for (const p of thirdDailyRotation(day)) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
+  }
   assert.equal(counts.size, 8);
-  assert.deepEqual([...counts.values()], [8, 8, 8, 8, 8, 8, 8, 8], "each comes up 8 times in 16 days");
-  assert.ok(sets.size >= 8, "the groups change from day to day, not just two sets taking turns");
+  assert.ok(!counts.has("sudoku"));
+  assert.deepEqual([...counts.values()], new Array(8).fill(8));
+  assert.deepEqual(thirdDailyRotation("2026-11-03").map((p) => p.id), ["lights-out", "sliding-tiles", "minesweeper", "queens"], "as it was");
 });
 
 test("the second rotation (four of seven) is kept exactly as it was, for streaks from those days", () => {
@@ -646,7 +659,7 @@ test("the second rotation (four of seven) is kept exactly as it was, for streaks
 test("the first rotation (four of five) is kept for streaks from those days", () => {
   const set = firstDailyRotation("2026-12-04");
   assert.equal(set.length, 4);
-  assert.ok(set.every((p) => !["codebreaker", "zip", "binary", "peg-jump"].includes(p.id)));
+  assert.ok(set.every((p) => !["codebreaker", "zip", "binary", "sudoku", "peg-jump"].includes(p.id)));
 });
 
 test("Nonogram's daily turn counts its own days, so pictures go in order whatever the rotation's length", () => {
@@ -1017,4 +1030,138 @@ test("Zip: a line that reaches the last number but skips squares is called out (
   const before = { ...state, path: path.slice(0, -1) };
   assert.match(zipPuzzle.notice(before, state), /every square — 4 are still empty/);
   assert.equal(zipPuzzle.notice(before, before), null);
+});
+
+// ---------- Sudoku ----------
+
+const sudoku = PUZZLES.find((puzzle) => puzzle.id === "sudoku");
+const sdShapeOf = (state) => shapeOf(state.size, state.boxRows, state.boxCols);
+
+/** Does what each Sudoku hint says: tap the square, then the number. Checks each hint is right. */
+function followSudokuHints(start) {
+  let state = start;
+  const keys = sudokuKeys(start);
+  let hints = 0;
+  let advanced = 0;
+  while (!sudoku.isWon(state) && hints++ < 120) {
+    const hint = sudoku.hint(state);
+    assert.notEqual(hint, null, "there's always a hint until the puzzle is solved");
+    const [cell] = [hint].flat();
+    const text = sudoku.hintText(state);
+    const digit = Number(/the (\d) key/.exec(text)?.[1]);
+    assert.ok(digit, `every hint says which number to tap: ${text}`);
+    assert.equal(digit, state.solution[cell], `the hint is right: ${text}`);
+    if (/outlined/.test(text)) advanced++;
+    if (/Tap it, then/.test(text)) state = sudoku.tap(state, cell).state;
+    assert.equal(state.selected, cell);
+    state = sudoku.tap(state, keys.digit(digit)).state;
+  }
+  return { solved: sudoku.isWon(state), advanced };
+}
+
+for (const level of LEVELS) {
+  test(`Sudoku ${level}: seeded, one answer by logic alone, and following hints solves it`, () => {
+    let needsMore = 0;
+    for (let i = 0; i < 12; i++) {
+      const state = sudoku.create(level, `s-${i}`);
+      const shape = sdShapeOf(state);
+      assert.equal(state.size, SUDOKU_LEVELS[level].size);
+      assert.deepEqual(sudoku.create(level, `s-${i}`).givens, state.givens, "same seed, same puzzle");
+      assert.ok(sudokuSolved(state.solution, shape), "the answer keeps the rules");
+      assert.ok(state.givens.every((v, k) => !v || v === state.solution[k]));
+      const logic = solveSudoku(state.givens, shape);
+      assert.ok(logic.solved, "forced steps alone finish it, so there's only one answer");
+      assert.deepEqual(logic.board, state.solution);
+      const singles = solveSudoku(state.givens, shape, { advanced: false }).solved;
+      if (level === "hard") needsMore += singles ? 0 : 1;
+      else assert.ok(singles, `${level} needs only the two basic steps`);
+      const followed = followSudokuHints(state);
+      assert.ok(followed.solved, `${level} s-${i}`);
+      if (level === "hard" && !singles) assert.ok(followed.advanced > 0, "Hard hints explain the harder steps");
+    }
+    if (level === "hard") assert.ok(needsMore >= 11, `nearly every Hard puzzle needs pointing or a pair (${needsMore} of 12)`);
+  });
+}
+
+test("Sudoku: Medium keeps 30 numbers and Easy 14; puzzles are made quickly, even Hard", () => {
+  assert.equal(createSudoku("medium", "count").givens.filter(Boolean).length, 30);
+  assert.equal(createSudoku("easy", "count").givens.filter(Boolean).length, 14);
+  const start = performance.now();
+  for (let i = 0; i < 10; i++) createSudoku("hard", `speed-${i}`);
+  assert.ok((performance.now() - start) / 10 < 200, "under 0.2 s each");
+});
+
+test("Sudoku: select a square, place and remove numbers, notes, erase, and undo", () => {
+  const start = sudoku.create("easy", "taps");
+  const keys = sudokuKeys(start);
+  const shape = sdShapeOf(start);
+  const free = start.givens.findIndex((v) => !v);
+  const given = start.givens.findIndex((v) => v);
+  let state = sudoku.tap(start, free).state;
+  assert.equal(state.selected, free);
+  assert.equal(sudoku.tap(state, free).state, state, "tapping the selected square again changes nothing");
+  state = sudoku.tap(state, keys.digit(3)).state;
+  assert.equal(state.marks[free], 3);
+  assert.equal(sudoku.tap(state, keys.digit(3)).state.marks[free], 0, "the same number again takes it out");
+  state = sudoku.tap(state, keys.digit(5)).state;
+  assert.equal(state.marks[free], 5, "another number replaces it");
+  // A given number can't change.
+  const onGiven = sudoku.tap(sudoku.tap(state, given).state, keys.digit(1));
+  assert.equal(onGiven.moved, 0);
+  // Notes: toggle numbers in an empty square; placing a number clears it from notes it can see.
+  const other = shape.peers[free].find((p) => !start.givens[p]);
+  state = sudoku.tap(state, other).state;
+  state = sudoku.tap(state, keys.notes).state;
+  assert.equal(state.notesMode, true);
+  state = sudoku.tap(state, keys.digit(2)).state;
+  state = sudoku.tap(state, keys.digit(4)).state;
+  assert.equal(state.notes[other], (1 << 2) | (1 << 4));
+  state = sudoku.tap(state, keys.digit(4)).state;
+  assert.equal(state.notes[other], 1 << 2, "a second tap takes a note out");
+  state = sudoku.tap(state, keys.notes).state;
+  state = sudoku.tap(state, free).state;
+  state = sudoku.tap(state, keys.digit(2)).state;
+  assert.equal(state.notes[other], 0, "placing 2 next door clears the noted 2");
+  state = sudoku.tap(state, keys.erase).state;
+  assert.equal(state.marks[free], 0);
+  state = sudoku.undo(state);
+  assert.equal(state.marks[free], 2);
+  assert.deepEqual(sudoku.restart(state).marks, start.givens);
+});
+
+test("Sudoku: repeats are marked, and a wrong number is the first thing a hint points out", () => {
+  const start = sudoku.create("medium", "repeats");
+  const shape = sdShapeOf(start);
+  const free = start.givens.findIndex((v) => !v);
+  const seen = shape.peers[free].find((p) => start.givens[p]);
+  const marks = start.marks.slice();
+  marks[free] = start.givens[seen];
+  assert.ok(clashingSquares(marks, shape).has(free));
+  assert.ok(clashingSquares(marks, shape).has(seen));
+  const wrongValue = (start.solution[free] % 9) + 1;
+  const bad = { ...start, marks: start.marks.map((v, i) => (i === free ? wrongValue : v)) };
+  assert.equal([sudoku.hint(bad)].flat()[0], free);
+  assert.match(sudoku.hintText(bad), new RegExp(`isn't right: that square is ${start.solution[free]}`));
+});
+
+test("Sudoku Hard: a hint explains pointing and pairs before the number it leads to", () => {
+  const seen = new Set();
+  for (let i = 0; i < 12 && seen.size < 2; i++) {
+    const state = sudoku.create("hard", `explain-${i}`);
+    const shape = sdShapeOf(state);
+    const board = state.givens.slice();
+    for (;;) {
+      const step = nextPlacement(board, shape);
+      if (!step) break;
+      assert.ok(step.before.length <= 2, "at most two ruling-out steps per hint, so the words stay short");
+      for (const before of step.before) {
+        const text = sudoku.hintText({ ...state, marks: board.slice() });
+        if (before.rule === "pair") assert.match(text, /can only be \d or \d/);
+        else assert.match(text, /can only go/);
+        seen.add(before.rule === "pair" ? "pair" : "pointing");
+      }
+      board[step.cell] = step.digit;
+    }
+  }
+  assert.deepEqual([...seen].sort(), ["pair", "pointing"]);
 });
