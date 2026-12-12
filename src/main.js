@@ -1012,13 +1012,15 @@ function toast(message, { untilMove = false, avoid = [], top = false } = {}) {
   // Beside the board the message has only the gap between the timer and the buttons. A long one
   // (or one drawn before the font has loaded, which runs wider) gets smaller text rather than
   // spilling over the buttons.
-  el.style.fontSize = "";
+  el.style.fontSize = el.style.lineHeight = "";
   if (beside) {
     const box = el.getBoundingClientRect();
     const buttons = [...document.querySelectorAll("#game .control:not([hidden])")].map((b) => b.getBoundingClientRect())
       .filter((b) => b.right > box.left && b.left < box.right).map((b) => b.top);
     const room = Math.min(innerHeight, ...buttons) - 6 - parseFloat(underStatus);
-    for (let size = parseFloat(getComputedStyle(el).fontSize); el.offsetHeight > room && size > 10; size -= 0.5) el.style.fontSize = `${size - 0.5}px`;
+    // Never below 10 px; past that, the lines close up a little instead.
+    for (let size = parseFloat(getComputedStyle(el).fontSize) - 0.5; el.offsetHeight > room && size >= 10; size -= 0.5) el.style.fontSize = `${size}px`;
+    if (el.offsetHeight > room) el.style.lineHeight = "1.12";
   }
   el.classList.add("is-visible");
   clearTimeout(toastHandle);

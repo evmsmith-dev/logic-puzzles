@@ -719,6 +719,8 @@ test("held sideways (568×320), a long Bridges hint drawn before the font loads 
   const current = { puzzleId: "bridges", level: "hard", seed: "x1488", state, moves: 0, elapsed: 1000, hinted: false, daily: null, finished: false };
   await h.openApp(page, { storage: { current } });
   await page.locator("#continue-btn").click();
+  // A wide stand-in font, the same on every machine (CI's fallback is wider than this machine's).
+  await page.addStyleTag({ content: '.toast { font-family: "DejaVu Sans", sans-serif !important; }' });
   await page.locator("#hint-btn").click();
   await page.clock.runFor(400);
   const layout = await page.evaluate(() => {
