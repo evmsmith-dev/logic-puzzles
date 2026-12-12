@@ -696,7 +696,7 @@ for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["mines
 
 // ---------- Home ----------
 
-for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on about one screen on a ${width}×${height} phone, with all 11 puzzles in a grid`, async ({ page }) => {
+for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on one screen on a ${width}×${height} phone, with all 11 puzzles in a grid`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await h.openApp(page, { storage: { stats: { "lights-out": { easy: { solved: 2, bestTime: 42_000, bestMoves: 5 } } } } });
   const layout = await page.evaluate(() => {
@@ -714,8 +714,29 @@ for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on about
   expect(layout.dailyRows).toBe(1);
   expect(layout.smallest).toBeGreaterThanOrEqual(48); // big enough to tap
   expect(layout.firstTileTop).toBeLessThan(0.75); // puzzles start on the first screen
-  expect(layout.pageHeight).toBeLessThan(1.6);
+  expect(layout.pageHeight).toBeLessThan(1.1);
   await expect(page.locator('[data-puzzle="lights-out"] .puzzle-best')).toHaveText("Easy · Best 0:42");
+});
+
+for (const [width, height, maxScreens, maxFirstTop = 0.75] of [[832, 384, 1.5], [780, 360, 1.5], [568, 320, 2.05, 0.95]]) test(`Home sideways on a ${width}×${height} phone shows Today in one slim row and the puzzles below it`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await h.openApp(page);
+  const layout = await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll(".puzzle-tile")].map((t) => t.getBoundingClientRect());
+    const daily = [...document.querySelectorAll(".daily-item")].map((t) => t.getBoundingClientRect());
+    return {
+      pageHeight: document.documentElement.scrollHeight / innerHeight,
+      dailyRows: new Set(daily.map((t) => Math.round(t.top))).size,
+      smallest: Math.min(...tiles.map((t) => t.height), ...daily.map((t) => t.height)),
+      firstTileTop: tiles[0].top / innerHeight,
+      overflow: document.documentElement.scrollWidth - innerWidth,
+    };
+  });
+  expect(layout.overflow).toBeLessThanOrEqual(0); // nothing sticks out sideways (that would zoom the page out)
+  expect(layout.dailyRows).toBe(1);
+  expect(layout.smallest).toBeGreaterThanOrEqual(48); // big enough to tap
+  expect(layout.firstTileTop).toBeLessThan(maxFirstTop); // puzzles start on the first screen
+  expect(layout.pageHeight).toBeLessThan(maxScreens);
 });
 
 test("the level panel shows each level's best, remembers the choice, and plays it", async ({ page }) => {
