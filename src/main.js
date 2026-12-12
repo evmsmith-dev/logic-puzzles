@@ -3,6 +3,7 @@
 import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById, fifthDailyRotation, fourthDailyRotation, secondDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { addDays, dateKey, newSeed } from "./lib/random.js";
+import { EVENTS, currentEvent, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
 import { KEYS, readJson, writeJson } from "./storage.js";
 import { getSettings, onSettingsChange, setting, updateSettings } from "./lib/settings.js";
 import { audioSettingsChanged, play, setMood, unlockAudio } from "./ui/audio.js";
@@ -21,10 +22,12 @@ const LONG_PRESS_MS = 450;
 const app = {
   stats: readJson(KEYS.stats, {}),
   daily: readJson(KEYS.daily, {}),
+  weekly: readJson(KEYS.weekly, {}), // the weekly big one solved, by its week's Monday
+  events: readJson(KEYS.events, {}), // event doors solved: { [eventId]: { [door]: result } }
   levels: readJson("levels", {}), // last level chosen per puzzle
   firstSeen: readJson("firstSeen", {}), // the day a puzzle added in an update first appeared here
   introSeen: readJson("introSeen", null), // puzzles whose rules have been shown once
-  game: null, // { puzzleId, level, seed, daily, state, moves, elapsed, hinted, finished }
+  game: null, // { puzzleId, level, seed, daily, challenge, state, moves, elapsed, hinted, finished }
   flagMode: false,
   hint: null,
 };
@@ -156,6 +159,8 @@ function renderHome() {
     : `Finish all ${inWords(todays.length)} to start a streak`;
   byId("daily-streak").classList.toggle("is-tip", !streak);
 
+  renderChallenges(today, allDone);
+
   // One coloured tile per puzzle, with a picture of its board and a star per level solved.
   // Tapping a tile opens the level panel (showLevels).
   let stars = 0;
@@ -182,7 +187,7 @@ function renderHome() {
   const puzzle = saved && puzzleById(saved.puzzleId);
   continueBtn.hidden = !puzzle;
   if (puzzle) {
-    const label = saved.daily ? `Today's ${puzzle.name}` : `${puzzle.name} · ${LEVEL_NAMES[saved.level]}`;
+    const label = saved.challenge ? challengeName(saved.challenge) : saved.daily ? `Today's ${puzzle.name}` : `${puzzle.name} · ${LEVEL_NAMES[saved.level]}`;
     continueBtn.innerHTML = `${gameIcon(puzzle, "is-continue")}
       <span class="continue-text"><strong>Continue</strong> ${label}</span>
       <span class="continue-time">${formatTime(saved.elapsed)} ›</span>`;
@@ -196,6 +201,238 @@ function bestText(puzzleId, level, { long = false } = {}) {
   if (best?.solved) return `${best.solved} solved`;
   if (best?.bestScore != null) return `Best finish: ${best.bestScore} pegs`; // Peg Jump before a one-peg finish
   return "";
+}
+
+// ---------- Challenges (the cards beside Today) ----------
+
+let pickCard = true; // on opening Home, turn to the card with the most to do
+const EVENT_GAMES = DAILY_PUZZLES.map((puzzle) => puzzle.id);
+
+const challengeSaveKey = (challenge) => `challenge_${challenge.kind}`;
+
+/** "Dec 7–13", or "Nov 30 – Dec 6" across a month's end. */
+function weekRange(monday) {
+  const date = (key) => {
+    const [y, m, d] = key.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  };
+  const [from, to] = [date(monday), date(addDays(monday, 6))];
+  const month = (d) => d.toLocaleDateString(undefined, { month: "short" });
+  return month(from) === month(to)
+    ? `${month(from)} ${from.getDate()}–${to.getDate()}`
+    : `${month(from)} ${from.getDate()} – ${month(to)} ${to.getDate()}`;
+}
+
+/** "Dec 13". */
+const monthDay = (key) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+};
+
+const eventById = (id) => EVENTS.find((event) => event.id === id);
+
+/** The name a challenge goes by on the game screen and the Continue card. */
+function challengeName(challenge) {
+  if (challenge.kind === "weekly") return `Weekly big one · ${weekRange(challenge.key)}`;
+  return `${eventById(challenge.key)?.name ?? "Event"} · Door ${challenge.door}`;
+}
+
+function weeklyChallenge(today) {
+  const monday = weekStart(today);
+  const { id, level, seed } = weeklyPuzzle(monday);
+  return { puzzleId: id, level, challenge: { kind: "weekly", key: monday, seed } };
+}
+
+function doorChallenge(event, door) {
+  const { id, level, seed } = doorPuzzle(event, door, EVENT_GAMES);
+  return { puzzleId: id, level, challenge: { kind: "event", key: event.id, door, seed } };
+}
+
+/** The door to play next: today's if it's still shut, otherwise the first one missed, or 0. */
+function nextDoor(event, today) {
+  const solved = app.events[event.id] || {};
+  if (!solved[today]) return today;
+  for (let n = 1; n < today; n++) if (!solved[n]) return n;
+  return 0;
+}
+
+/** The saved, unfinished copy of a challenge (if it's still the current one). */
+function savedChallenge(challenge) {
+  const own = readJson(challengeSaveKey(challenge), null);
+  return own && own.seed === challenge.seed ? own : null;
+}
+
+function renderChallenges(today, todayDone) {
+  const cards = [{ card: "today", emoji: "🔥", name: "Today", todo: !todayDone }];
+
+  // A seasonal event, while it runs and for a few days before.
+  const showing = currentEvent(today);
+  const eventCard = byId("event-card");
+  eventCard.hidden = !showing;
+  if (showing) {
+    const { event, door, phase } = showing;
+    const solved = app.events[event.id] || {};
+    const count = Object.keys(solved).length;
+    const next = phase === "on" ? nextDoor(event, door) : 0;
+    const left = phase === "on" ? eventDaysLeft(event, today) : 0;
+    const until = daysUntil(today, event.start);
+    const range = `${monthDay(event.start)} – ${monthDay(addDays(event.start, event.days - 1))}`;
+    const tag = phase === "soon"
+      ? `<span class="cc-tag is-hot">${until === 1 ? "Starts tomorrow" : `Starts in ${until} days`}</span>`
+      : count === event.days ? `<span class="cc-tag">${event.badge} Done</span>`
+        : `<span class="cc-tag is-hot">${left === 1 ? "Last day" : `${left} days left`}</span>`;
+    const doors = Array.from({ length: event.days }, (_, i) => {
+      const n = i + 1;
+      const done = Boolean(solved[n]);
+      const open = phase === "on" && n <= door;
+      const state = done ? "is-done" : n === door && phase === "on" ? "is-today" : open ? "is-open" : "is-shut";
+      const words = done ? "solved" : n === door && phase === "on" ? "today's door" : open ? "missed, still open" : "not open yet";
+      return `<button type="button" class="door ${state}" data-door="${n}" aria-label="Door ${n}, ${words}"${open ? "" : " disabled"}>${done ? "★" : n}</button>`;
+    }).join("");
+    const nextPuzzle = next ? puzzleById(doorChallenge(event, next).puzzleId) : null;
+    eventCard.style.setProperty("--cols", String(event.days <= 12 ? Math.ceil(event.days / 2) : 8));
+    eventCard.innerHTML = `<span class="cc-snow" aria-hidden="true">${event.emoji}</span>
+      <div class="cc-head"><h2 id="event-title">${event.emoji} ${event.name}</h2>${tag}</div>
+      <div class="doors" role="group" aria-label="Doors">${doors}</div>
+      <div class="cc-row">
+        <div class="cc-main">
+          ${phase === "soon"
+            ? `<p class="cc-name">A door a day</p><p class="cc-sub">${range} · a new puzzle each day</p>`
+            : nextPuzzle
+              ? `<p class="cc-name">Door ${next}: ${gameIcon(nextPuzzle, "is-inline")} ${nextPuzzle.name}</p><p class="cc-sub">${count} of ${event.days} · ${event.badge} badge for all ${event.days}</p>`
+              : count === event.days
+                ? `<p class="cc-name">All ${event.days} done ${event.badge}</p><p class="cc-sub">You earned the ${event.badge} badge.</p>`
+                : `<p class="cc-name">Door ${door} solved ✓</p><p class="cc-sub">${count} of ${event.days} · next door tomorrow</p>`}
+        </div>
+        ${nextPuzzle ? `<button type="button" class="daily-next" id="event-play" data-door="${next}" aria-label="Open door ${next}, ${nextPuzzle.name}">Open</button>` : ""}
+      </div>`;
+    cards.push({ card: "event", emoji: event.emoji, name: event.short, todo: Boolean(nextPuzzle) });
+  }
+
+  // The weekly big one.
+  const week = weeklyChallenge(today);
+  const monday = week.challenge.key;
+  const puzzle = puzzleById(week.puzzleId);
+  const result = app.weekly[monday];
+  const saved = !result && savedChallenge(week.challenge);
+  const daysLeft = weekDaysLeft(today);
+  const run = weeklyRun(app.weekly, today);
+  const medals = Array.from({ length: 6 }, (_, i) => {
+    const key = addDays(monday, (i - 5) * 7);
+    const won = Boolean(app.weekly[key]);
+    const now = i === 5 && !won;
+    return `<li class="${won ? "is-won" : now ? "is-now" : ""}" aria-label="Week of ${weekRange(key)}: ${won ? "solved" : now ? "this week" : "not solved"}">${won ? "🏅" : ""}</li>`;
+  }).join("");
+  byId("weekly-card").innerHTML = `
+    <div class="cc-head"><h2 id="weekly-title">⛰️ This week's big one</h2>${result ? "" : `<span class="cc-tag">${daysLeft === 1 ? "Last day" : `${daysLeft} days left`}</span>`}</div>
+    <div class="cc-row">
+      <span class="game-icon cc-art${result ? "" : " is-mystery"}" aria-hidden="true" style="--tile-color: ${tileColor(puzzle.id)}">${tileArt(puzzle.id) || puzzle.emoji}${result ? "" : `<span class="cc-q">?</span>`}</span>
+      <div class="cc-main">
+        <p class="cc-name">${puzzle.name}</p>
+        <p class="cc-sub">${LEVEL_NAMES[week.level]} · ${puzzle.sizes[week.level]} · ${weekRange(monday)}</p>
+        <p class="cc-sub">${saved ? `${formatTime(saved.elapsed)} so far, saved as you go` : "Saved as you go"}</p>
+        ${result
+          ? `<p class="cc-done">✓ Solved in ${formatTime(result.time)}</p>`
+          : `<button type="button" class="daily-next" id="weekly-play" aria-label="${saved ? "Keep going with" : "Play"} this week's ${puzzle.name}">${saved ? "Keep going" : "Play"} ▶</button>`}
+      </div>
+    </div>
+    <div class="cc-foot"><ol class="medals" aria-label="Last six weeks">${medals}</ol><span>${run ? `🏅 ${run} week${run > 1 ? "s" : ""} in a row` : result ? "" : "Solve it for a 🏅"}</span></div>`;
+  cards.push({ card: "weekly", emoji: "⛰️", name: "Weekly", todo: !result });
+
+  // Dots under the row: one per card; the current card's is named.
+  byId("challenges").classList.toggle("is-single", cards.length === 1);
+  const current = currentCard();
+  byId("challenge-dots").innerHTML = cards.map(({ card, emoji, name, todo }) =>
+    `<button type="button" class="challenge-dot" data-goto="${card}" aria-label="${name}${todo && card !== "today" ? ", something to play" : ""}" aria-current="${card === current}"><span aria-hidden="true">${emoji}</span><span class="dot-name" aria-hidden="true">${name}</span>${todo && card !== "today" ? `<span class="dot-pip" aria-hidden="true"></span>` : ""}</button>`).join("");
+
+  if (pickCard) {
+    pickCard = false;
+    // Today until the daily set is done; then the first card with something left to play.
+    const target = todayDone ? cards.find((c) => c.todo)?.card ?? "today" : "today";
+    requestAnimationFrame(() => showCard(target, { instant: true }));
+  }
+}
+
+/** The card most in view in the row. */
+function currentCard() {
+  const track = byId("challenge-track");
+  const middle = track.scrollLeft + track.clientWidth / 2;
+  let best = "today";
+  let bestGap = Infinity;
+  for (const card of track.querySelectorAll(".challenge-card:not([hidden])")) {
+    const gap = Math.abs(card.offsetLeft - track.offsetLeft + card.offsetWidth / 2 - middle);
+    if (gap < bestGap) [best, bestGap] = [card.dataset.card, gap];
+  }
+  return best;
+}
+
+function showCard(name, { instant = false } = {}) {
+  const track = byId("challenge-track");
+  const card = track.querySelector(`[data-card="${name}"]`);
+  if (!card || card.hidden) return;
+  const left = card.offsetLeft - track.offsetLeft - (track.clientWidth - card.offsetWidth) / 2;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  track.scrollTo({ left: Math.max(0, left), behavior: instant || reduce ? "instant" : "smooth" });
+  markDots();
+}
+
+function markDots() {
+  const current = currentCard();
+  for (const dot of byId("challenge-dots").children) dot.setAttribute("aria-current", String(dot.dataset.goto === current));
+}
+
+/** The words and buttons of a solved challenge's result pop-up. */
+function challengeResult(challenge, bestNote) {
+  const home = ["Home", () => backToHome()];
+  if (challenge.kind === "weekly") {
+    const run = weeklyRun(app.weekly, dateKey());
+    return {
+      text: `${bestNote ? `${bestNote} ` : ""}🏅 ${run > 1 ? `${run} weeks in a row!` : "This week's medal is yours."} A new big one comes on Monday.`,
+      primary: home,
+      secondary: ["Share", () => shareWeekly(challenge)],
+    };
+  }
+  const event = eventById(challenge.key);
+  const showing = currentEvent(dateKey());
+  const count = Object.keys(app.events[event.id] || {}).length;
+  const next = showing?.event === event && showing.phase === "on" ? nextDoor(event, showing.door) : 0;
+  if (count === event.days) return { text: `${event.badge} All ${event.days} doors done! The ${event.badge} badge is yours.`, primary: home, secondary: ["Share", () => shareEvent(event)] };
+  if (next) {
+    const { puzzleId, level, challenge: c } = doorChallenge(event, next);
+    return { text: `${count} of ${event.days} doors done. Door ${next} is still open.`, primary: ["Next door", () => startGame(puzzleId, level, { challenge: c })], secondary: home };
+  }
+  return { text: `${count} of ${event.days} doors done. The next door opens tomorrow.`, primary: home, secondary: ["Share", () => shareEvent(event)] };
+}
+
+async function shareText(lines) {
+  const url = new URL(".", location.href).href;
+  const text = [...lines, "", `Play free: ${url}`].join("\n");
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else {
+      await navigator.clipboard.writeText(text);
+      toast("Copied — paste it to share.");
+    }
+  } catch {
+    // Sharing was cancelled.
+  }
+}
+
+function shareWeekly(challenge) {
+  const result = app.weekly[challenge.key];
+  const puzzle = puzzleById(weeklyPuzzle(challenge.key).id);
+  const run = weeklyRun(app.weekly, dateKey());
+  return shareText([
+    `Logic Puzzles weekly big one ⛰️ ${weekRange(challenge.key)}`,
+    `${puzzle.emoji} ${puzzle.name} ${result ? formatTime(result.time) : "—"}${result?.hinted ? " (hint)" : ""}`,
+    ...(run > 1 ? [`🏅 ${run} weeks in a row`] : []),
+  ]);
+}
+
+function shareEvent(event) {
+  const solved = app.events[event.id] || {};
+  const doors = Array.from({ length: event.days }, (_, i) => (solved[i + 1] ? "⭐" : "⬜")).join("");
+  return shareText([`Logic Puzzles ${event.emoji} ${event.name}`, doors, `${Object.keys(solved).length} of ${event.days} doors`]);
 }
 
 // ---------- Choosing a level ----------
@@ -265,12 +502,16 @@ function stopClock() {
 
 function saveGame() {
   if (!app.game) return;
+  const { puzzleId, level, seed, daily, challenge, state, moves, hinted } = app.game;
   if (app.game.finished) {
     writeJson(KEYS.current, null);
+    if (challenge) writeJson(challengeSaveKey(challenge), null);
     return;
   }
-  const { puzzleId, level, seed, daily, state, moves, hinted } = app.game;
-  writeJson(KEYS.current, { puzzleId, level, seed, daily, state, moves, hinted, elapsed: elapsed() });
+  const saved = { puzzleId, level, seed, daily, challenge, state, moves, hinted, elapsed: elapsed() };
+  writeJson(KEYS.current, saved);
+  // A challenge keeps its own copy too, so playing something else doesn't lose it.
+  if (challenge) writeJson(challengeSaveKey(challenge), saved);
 }
 
 function updateStatus() {
@@ -304,13 +545,14 @@ function showGame() {
   byId("home").hidden = true;
   byId("game").hidden = false;
   byId("game-name").innerHTML = `${gameIcon(puzzle, "is-inline")} ${puzzle.name}`;
-  byId("game-level").textContent = game.daily ? `Daily · ${shortDate(game.daily)}` : `${LEVEL_NAMES[game.level]} · ${puzzle.sizes[game.level]}`;
-  byId("game-level").classList.toggle("is-daily", Boolean(game.daily));
+  byId("game-level").textContent = game.challenge ? challengeName(game.challenge)
+    : game.daily ? `Daily · ${shortDate(game.daily)}` : `${LEVEL_NAMES[game.level]} · ${puzzle.sizes[game.level]}`;
+  byId("game-level").classList.toggle("is-daily", Boolean(game.daily || game.challenge));
   byId("flag-btn").hidden = game.puzzleId !== "minesweeper";
   setFlagMode(false);
   byId("hint-btn").dataset.off = String(puzzle.hasHint ? !puzzle.hasHint(game.state) : false);
   byId("undo-btn").hidden = !puzzle.undo;
-  byId("new-btn").hidden = Boolean(game.daily); // the daily puzzle is fixed for the day
+  byId("new-btn").hidden = Boolean(game.daily || game.challenge); // these puzzles are fixed
   app.hint = null;
   hideHintToast();
   window.scrollTo(0, 0);
@@ -329,15 +571,18 @@ function showIntroOnce() {
   showHelp(puzzleId, { onClose: () => startClock() });
 }
 
-/** Starts a puzzle. `daily` is today's date key for the daily puzzle. */
-function startGame(puzzleId, level, { daily = null, resume = null } = {}) {
+/**
+ * Starts a puzzle. `daily` is today's date key for the daily puzzle; `challenge` is
+ * { kind, key, door?, seed } for a challenge from the carousel.
+ */
+function startGame(puzzleId, level, { daily = null, challenge = null, resume = null } = {}) {
   const puzzle = puzzleById(puzzleId);
   lastResult = null;
   if (resume) {
     app.game = { ...resume, finished: false };
   } else {
-    const seed = daily || newSeed();
-    app.game = { puzzleId, level, seed, daily, state: puzzle.create(level, seed), moves: 0, elapsed: 0, hinted: false, finished: false };
+    const seed = challenge?.seed || daily || newSeed();
+    app.game = { puzzleId, level, seed, daily, challenge, state: puzzle.create(level, seed), moves: 0, elapsed: 0, hinted: false, finished: false };
   }
   const wasOnGame = !byId("game").hidden;
   showGame();
@@ -354,6 +599,7 @@ function leaveGame() {
   app.game = null;
   byId("game").hidden = true;
   byId("home").hidden = false;
+  pickCard = true;
   renderHome();
 }
 
@@ -489,7 +735,7 @@ function finishGame(won) {
       primary: undo ? ["↶ Undo", () => undoMove()] : ["Try again", () => restartGame()],
       secondary: undo
         ? ["Start over", () => restartGame()]
-        : game.daily ? ["Home", () => backToHome()] : ["New puzzle", () => startGame(game.puzzleId, game.level)],
+        : game.daily || game.challenge ? ["Home", () => backToHome()] : ["New puzzle", () => startGame(game.puzzleId, game.level)],
       delay: RESULT_DELAY.lost,
     });
     return;
@@ -499,6 +745,14 @@ function finishGame(won) {
   if (game.daily) {
     app.daily = recordDaily(app.daily, game.daily, game.puzzleId, result);
     writeJson(KEYS.daily, app.daily);
+  }
+  if (game.challenge?.kind === "weekly") {
+    app.weekly = recordWeekly(app.weekly, game.challenge.key, result);
+    writeJson(KEYS.weekly, app.weekly);
+  }
+  if (game.challenge?.kind === "event") {
+    app.events = recordDoor(app.events, game.challenge.key, game.challenge.door, result);
+    writeJson(KEYS.events, app.events);
   }
   ({ stats: app.stats, newBest } = recordSolve(app.stats, game.puzzleId, game.level, result));
   writeJson(KEYS.stats, app.stats);
@@ -523,16 +777,19 @@ function finishGame(won) {
       ? `${bestNote ? `${bestNote} ` : ""}${remaining.length} more daily puzzle${remaining.length > 1 ? "s" : ""} to go.`
       : `That's all ${inWords(dailyToday().length)} for today! 🔥 ${dailyStreak(app.daily, today, dailyIds)}-day streak.`;
   }
+  let primary = null;
+  let secondary = ["Home", () => backToHome()];
+  if (game.challenge) ({ text, primary, secondary } = challengeResult(game.challenge, bestNote));
   showResult({
     emoji: "🎉",
     art: puzzle.resultArt?.(game.state) ?? null,
     title: `${puzzle.name} solved!`,
     text,
     stats,
-    primary: game.daily
+    primary: primary || (game.daily
       ? (remaining.length ? ["Next puzzle", () => startGame(remaining[0].id, DAILY_LEVEL, { daily: today })] : ["Share", () => shareDaily()])
-      : ["New puzzle", () => startGame(game.puzzleId, game.level)],
-    secondary: ["Home", () => backToHome()],
+      : ["New puzzle", () => startGame(game.puzzleId, game.level)]),
+    secondary,
   });
 }
 
@@ -648,6 +905,7 @@ function showGuide() {
         <li>${cap(inWords(dailyToday().length))} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles a day, the same for everyone. Finish them all to keep your streak.</li>
         <li>🧊 ${FREEZE_EVERY} days in a row earns a freeze (hold up to ${MAX_FREEZES}). It saves your streak if you miss a day.</li>
         <li>💡 A puzzle solved with a hint doesn't set a best time.</li>
+        <li>⛰️ Swipe the Today card for more challenges: a big Hard puzzle each week (solve it for a 🏅) and events with a door a day. These never affect your streak.</li>
       </ul>
     </section>
     <h3 class="guide-heading">The games</h3>
@@ -929,9 +1187,31 @@ function init() {
   });
   byId("continue-btn").addEventListener("click", () => {
     const saved = readJson(KEYS.current, null);
-    if (saved && puzzleById(saved.puzzleId)) startGame(saved.puzzleId, saved.level, { daily: saved.daily, resume: saved });
+    if (saved && puzzleById(saved.puzzleId)) startGame(saved.puzzleId, saved.level, { daily: saved.daily, challenge: saved.challenge, resume: saved });
   });
   byId("daily-share-btn").addEventListener("click", shareDaily);
+  byId("challenge-track").addEventListener("scroll", () => markDots(), { passive: true });
+  byId("challenge-dots").addEventListener("click", (event) => {
+    const dot = event.target.closest("[data-goto]");
+    if (dot) showCard(dot.dataset.goto);
+  });
+  byId("weekly-card").addEventListener("click", (event) => {
+    if (!event.target.closest("#weekly-play")) return;
+    const { puzzleId, level, challenge } = weeklyChallenge(dateKey());
+    startNewFromHome(puzzleId, level, null, challenge);
+  });
+  byId("event-card").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-door]:not([disabled])");
+    const showing = currentEvent(dateKey());
+    if (!button || showing?.phase !== "on") return;
+    const door = Number(button.dataset.door);
+    if (app.events[showing.event.id]?.[door]) {
+      toast(`Door ${door} is already solved.`);
+      return;
+    }
+    const { puzzleId, level, challenge } = doorChallenge(showing.event, door);
+    startNewFromHome(puzzleId, level, null, challenge);
+  });
   byId("daily-next-btn").addEventListener("click", (event) => {
     const id = event.currentTarget.dataset.next;
     if (id) startNewFromHome(id, DAILY_LEVEL, dateKey());
@@ -995,19 +1275,28 @@ function init() {
 }
 
 /** From Home: an unfinished puzzle is replaced only after asking. */
-async function startNewFromHome(puzzleId, level, daily = null) {
+async function startNewFromHome(puzzleId, level, daily = null, challenge = null) {
+  if (challenge) {
+    // A challenge carries on from its own saved copy.
+    const own = readJson(challengeSaveKey(challenge), null);
+    if (own && own.seed === challenge.seed) {
+      startGame(puzzleId, level, { challenge, resume: own });
+      return;
+    }
+  }
   const saved = readJson(KEYS.current, null);
-  const same = saved && saved.puzzleId === puzzleId && saved.level === level && saved.daily === daily;
+  const same = saved && saved.puzzleId === puzzleId && saved.level === level && saved.daily === daily && saved.seed === (challenge?.seed ?? saved.seed) && Boolean(saved.challenge) === Boolean(challenge);
   if (same) {
-    startGame(puzzleId, level, { daily, resume: saved });
+    startGame(puzzleId, level, { daily, challenge, resume: saved });
     return;
   }
-  if (saved && saved.moves > 0) {
+  // An unfinished challenge has its own saved copy, so it isn't lost.
+  if (saved && saved.moves > 0 && !saved.challenge) {
     const name = puzzleById(saved.puzzleId)?.name || "puzzle";
     const ok = await askConfirm({ title: `Leave your ${name}?`, text: "You have an unfinished puzzle. Starting a new one will replace it.", ok: "Start new" });
     if (!ok) return;
   }
-  startGame(puzzleId, level, { daily });
+  startGame(puzzleId, level, { daily, challenge });
 }
 
 init();

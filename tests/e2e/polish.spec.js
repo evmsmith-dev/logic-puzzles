@@ -708,7 +708,8 @@ for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["mines
 
 // ---------- Home ----------
 
-for (const [width, height, maxScreens] of [[384, 832, 1.01], [360, 780, 1.02]]) test(`Home fits on one screen on a ${width}×${height} phone, with all 12 puzzles in a grid`, async ({ page }) => {
+// The dots under the challenge cards push "How to play" just below the fold; every puzzle stays on the first screen.
+for (const [width, height, maxScreens] of [[384, 832, 1.04], [360, 780, 1.08]]) test(`Home fits on one screen on a ${width}×${height} phone, with all 12 puzzles in a grid`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await h.openApp(page, { storage: { stats: { "lights-out": { easy: { solved: 2, bestTime: 42_000, bestMoves: 5 } } } } });
   const layout = await page.evaluate(() => {
@@ -720,6 +721,7 @@ for (const [width, height, maxScreens] of [[384, 832, 1.01], [360, 780, 1.02]]) 
       dailyRows: new Set(daily.map((t) => Math.round(t.top))).size,
       smallest: Math.min(...tiles.map((t) => t.height), ...daily.map((t) => t.height), document.querySelector("#daily-next-btn").getBoundingClientRect().height),
       firstTileTop: tiles[0].top / innerHeight,
+      lastTileBottom: tiles.at(-1).bottom / innerHeight,
       helpBottom: document.querySelector("#help-btn").getBoundingClientRect().bottom / innerHeight,
     };
   });
@@ -727,6 +729,7 @@ for (const [width, height, maxScreens] of [[384, 832, 1.01], [360, 780, 1.02]]) 
   expect(layout.dailyRows).toBe(1);
   expect(layout.smallest).toBeGreaterThanOrEqual(44); // big enough to tap
   expect(layout.firstTileTop).toBeLessThan(0.75); // puzzles start on the first screen
+  expect(layout.lastTileBottom).toBeLessThanOrEqual(1); // and all of them fit on it
   expect(layout.pageHeight).toBeLessThan(maxScreens);
   await expect(page.locator('[data-puzzle="lights-out"]')).toHaveAttribute("aria-label", "Lights Out: 1 of 3 levels solved; Easy, Best 0:42");
 });
