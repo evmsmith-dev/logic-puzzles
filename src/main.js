@@ -202,7 +202,9 @@ let levelPuzzle = null; // the puzzle the level panel is for
 function showLevels(puzzleId) {
   const puzzle = puzzleById(puzzleId);
   levelPuzzle = puzzleId;
-  byId("level-emoji").textContent = puzzle.emoji;
+  const icon = byId("level-emoji");
+  icon.style.setProperty("--tile-color", tileColor(puzzle.id));
+  icon.innerHTML = tileArt(puzzle.id) || puzzle.emoji;
   byId("level-title").textContent = puzzle.name;
   byId("level-tagline").textContent = puzzle.tagline;
   drawLevelChoices();
@@ -615,7 +617,7 @@ function showHelp(puzzleId, { onClose = null } = {}) {
 function showGuide() {
   byId("guide-body").innerHTML = `
     <section class="help-section help-daily">
-      <h3>📅 Daily puzzles &amp; streaks</h3>
+      <h3>🔥 Daily puzzles &amp; streaks</h3>
       <ul>
         <li>${cap(inWords(dailyToday().length))} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles a day, the same for everyone. Finish them all to keep your streak.</li>
         <li>🧊 ${FREEZE_EVERY} days in a row earns a freeze (hold up to ${MAX_FREEZES}). It saves your streak if you miss a day.</li>
@@ -625,7 +627,7 @@ function showGuide() {
     <h3 class="guide-heading">The games</h3>
     <ul class="guide-list">${PUZZLES.map((puzzle) => `
       <li><button type="button" class="guide-row" data-rules="${puzzle.id}" aria-label="${puzzle.name} rules: ${puzzle.tagline}">
-        <span class="guide-emoji" aria-hidden="true">${puzzle.emoji}</span>
+        <span class="game-icon" aria-hidden="true" style="--tile-color: ${tileColor(puzzle.id)}">${tileArt(puzzle.id) || puzzle.emoji}</span>
         <span class="guide-text"><strong>${puzzle.name}</strong></span>
       </button></li>`).join("")}
     </ul>`;
