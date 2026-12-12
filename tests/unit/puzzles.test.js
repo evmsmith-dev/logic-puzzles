@@ -1192,11 +1192,13 @@ function followBridgesHints(start) {
     assert.notEqual(hint, null, "there's always a hint until the puzzle is solved");
     const [a, b, ...path] = hint;
     const text = bridgesGame.hintText(state);
+    // Longer messages don't fit beside the board on a small phone held sideways (568×320).
+    assert.ok(text.length <= 150, `hint fits a small sideways phone: ${text}`);
     const k = state.links.findIndex((link) => [state.islands[link.a].cell, state.islands[link.b].cell].sort().join() === [a, b].sort().join());
     if (/Tap it once/.test(text)) state = bridgesGame.tap(state, path[0]).state;
     else if (/Tap it twice/.test(text)) state = bridgesGame.tap(bridgesGame.tap(state, path[0]).state, path[0]).state;
     else {
-      assert.match(text, /Drag from one to the other/);
+      assert.match(text, /Add a bridge/);
       assert.ok(state.counts[k] < state.solution[k], `the hinted bridge belongs in the answer: ${text}`);
       rules.add(/their only way out/.test(text) ? "ahead" : "room");
       state = bridgesGame.tap(bridgesGame.tap(state, a).state, b).state;

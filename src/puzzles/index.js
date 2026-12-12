@@ -1119,13 +1119,12 @@ const bridges = {
     if (!next) return "Nothing left to work out.";
     const { a, b } = state.links[next.link];
     const pair = `the ${state.islands[a].need} and the ${state.islands[b].need}`;
-    const how = "(Drag from one to the other.)";
     if (next.wrong) {
       const taps = state.counts[next.link] === 2 ? "Tap it once to take both away." : "Tap it twice to take it away.";
       return `There shouldn't be ${state.counts[next.link] === 2 ? "two bridges" : "a bridge"} between ${pair} (outlined). ${taps}`;
     }
     if (next.rule === "ahead") {
-      return `The outlined islands are cut off from the rest; their only way out is between ${pair}. Add a bridge there. ${how}`;
+      return `The outlined islands are cut off from the rest; their only way out is between ${pair}. Add a bridge there.`;
     }
     const island = state.islands[next.island];
     const other = state.islands[next.island === a ? b : a];
@@ -1134,8 +1133,8 @@ const bridges = {
     // Say so when a link to a neighbor was ruled out because it would cut a pair off.
     const cutOff = (want) => state.links.some(({ a: x, b: y }, k) => (x === next.island || y === next.island) && k !== next.link
       && state.islands[x].need === want && state.islands[y].need === want);
-    const note = island.need === 1 && cutOff(1) ? " (It can't join the other 1: the pair would be cut off from the rest.)"
-      : island.need === 2 && cutOff(2) ? " (Two 2s can't share two bridges: they'd be cut off from the rest.)" : "";
+    const note = island.need === 1 && cutOff(1) ? " (Joined to the other 1, the pair would be cut off.)"
+      : island.need === 2 && cutOff(2) ? " (Two 2s with a double bridge would be cut off.)" : "";
     // When both islands have the same number, say which one: the left or right, upper or lower.
     let which = `This ${island.need}`;
     if (island.need === other.need) {
@@ -1143,7 +1142,7 @@ const bridges = {
       const first = island.cell < other.cell;
       which = `The ${across ? (first ? "left" : "right") : (first ? "upper" : "lower")} ${island.need}`;
     }
-    return `${which} needs ${next.left} more; ${reach}.${note} Add a bridge between ${pair}. ${how}`;
+    return `${which} needs ${next.left} more; ${reach}.${note} Add a bridge between ${pair}.`;
   },
   feel(before, after) {
     if ((after.blocked ?? 0) > (before.blocked ?? 0)) return { sound: "clash", haptic: "clash" };
