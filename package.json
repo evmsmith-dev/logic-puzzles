@@ -2,7 +2,7 @@
   "name": "logic-puzzles",
   "private": true,
   "version": "1.0.0",
-  "description": "Logic puzzle progressive web app with 11 games and a daily set",
+  "description": "Logic puzzle progressive web app with 12 games and a daily set",
   "type": "module",
   "scripts": {
     "start": "node scripts/serve.mjs . 8080",
