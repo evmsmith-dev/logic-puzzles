@@ -123,7 +123,7 @@ test("Peg Jump ending with pegs left feels neutral, not like losing", async ({ p
   expect(f.vibrations).toContain(12); // pegs landing
   expect(f.vibrations.at(-1)).toBe(20);
   expect(f.vibrations).not.toContainEqual([60, 40, 60]);
-  await page.clock.runFor(600);
+  await page.clock.runFor(900);
   await page.locator("#result-secondary").click(); // Start over
   await page.locator("#game-back-btn").click();
   await expect(page.locator('[data-puzzle="peg-jump"]')).toHaveAttribute("aria-label", new RegExp(`Best finish: ${left} pegs`));
@@ -916,7 +916,7 @@ test("Code Breaker: a hint's words never block taps on the colors", async ({ pag
   for (let g = 0; g < 5; g++) {
     for (let c = 0; c < pegs; c++) await h.tapCell(page, palette + ((g + c) % 6));
     await h.tapCell(page, palette + 6);
-    if (await page.locator("#result-overlay").isVisible()) return; // cracked by luck
+    if (await page.locator("#board.is-finished").count()) return; // cracked by luck
   }
   await page.locator("#hint-btn").click();
   await page.clock.runFor(400);
@@ -1339,11 +1339,11 @@ test("Light Up: taps cycle bulb → ✕ → empty, bulbs light their lines, and 
     await page.locator("#undo-btn").click();
     await page.locator("#undo-btn").click();
   }
-  for (let n = 0; n < 80 && !(await page.locator("#result-overlay").isVisible()); n++) {
+  for (let n = 0; n < 80 && !(await page.locator("#board.is-finished").count()); n++) {
     await followLightUpHint(page);
     await page.clock.runFor(700);
   }
-  await expect(page.locator("#result-title")).toHaveText("Light Up solved!");
+  await h.expectSolved(page, "Light Up solved!");
   expect(solution.filter(Boolean).length).toBeGreaterThan(0);
 });
 

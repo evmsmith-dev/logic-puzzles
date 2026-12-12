@@ -94,6 +94,7 @@
       <button type="button" id="flag-btn" class="control" aria-pressed="false" hidden>⛏️ Dig</button>
       <button type="button" id="undo-btn" class="control" hidden>↶ Undo</button>
       <button type="button" id="hint-btn" class="control">💡 Hint</button>
+      <button type="button" id="result-btn" class="control" hidden>🏁 Result</button>
       <button type="button" id="restart-btn" class="control">↺ Restart</button>
       <button type="button" id="new-btn" class="control">✨ New</button>
     </div>
@@ -197,7 +198,7 @@
 
   <!-- ==================== Result (won or hit a mine) ==================== -->
   <div id="result-overlay" class="overlay" hidden>
-    <div class="overlay-backdrop"></div>
+    <div class="overlay-backdrop" data-close></div>
     <div class="overlay-card result-card" role="dialog" aria-modal="true" aria-labelledby="result-title">
       <div id="result-emoji" class="result-emoji" aria-hidden="true"></div>
       <h2 id="result-title"></h2>
@@ -207,6 +208,7 @@
         <button type="button" id="result-primary" class="primary"></button>
         <button type="button" id="result-secondary" class="secondary"></button>
       </div>
+      <button type="button" id="result-view" class="link-button result-view" data-close>See the board</button>
     </div>
   </div>
 
