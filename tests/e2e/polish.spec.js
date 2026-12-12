@@ -1161,6 +1161,29 @@ test("Bridges: dragging from one island to another adds a bridge", async ({ page
   await expect(page.locator("#board .br-bridge")).toHaveCount(0);
 });
 
+for (const [width, height] of [[384, 832], [832, 384]]) test(`Bridges: dragging with a finger on a ${width}×${height} phone adds a bridge`, async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touch drags are sent through Chrome's DevTools protocol");
+  await page.setViewportSize({ width, height });
+  await h.openApp(page);
+  await h.play(page, "bridges", "easy");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { islands, links } = createBridges("easy", seed);
+  const { a, b } = links[0];
+  const centre = async (cell) => {
+    const r = await page.locator(`#board [data-index="${cell}"]`).boundingBox();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+  const [p, q] = [await centre(islands[a].cell), await centre(islands[b].cell)];
+  // A real finger drag: touch down, slide in small steps, lift. If the browser takes the slide as a
+  // scroll, it cancels the pointer and no bridge is drawn.
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, pt) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pt ? [{ x: pt.x, y: pt.y, id: 1 }] : [] });
+  await touch("touchStart", p);
+  for (let i = 1; i <= 10; i++) await touch("touchMove", { x: p.x + ((q.x - p.x) * i) / 10, y: p.y + ((q.y - p.y) * i) / 10 });
+  await touch("touchEnd");
+  await expect(page.locator("#board .br-bridge")).toHaveCount(1);
+});
+
 for (const theme of ["light", "dark"]) test(`Bridges (${theme}): a hint outlines both islands and the water between, and previews the bridge`, async ({ page }) => {
   await h.openApp(page, { storage: { theme } });
   await h.play(page, "bridges", "medium");
