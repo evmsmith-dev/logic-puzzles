@@ -75,14 +75,14 @@ const run = (start, count) => Array.from({ length: count }, (_, i) => addDays(st
 test("a missed day ends a short streak", () => {
   const today = "2026-11-20";
   const daily = allDone([...run("2026-11-14", 4), "2026-11-19"]); // 14–17, missed 18, 19
-  assert.deepEqual(streakInfo(daily, today, IDS), { streak: 1, freezes: 0 });
+  assert.deepEqual(streakInfo(daily, today, IDS), { streak: 1, freezes: 0, best: 4 });
 });
 
 test("every 7 days in a row earns a freeze that saves the streak on a missed day", () => {
   const today = "2026-11-20";
   // 7 days (Nov 10–16) earn a freeze; Nov 17 is missed; Nov 18–19 done.
   const daily = allDone([...run("2026-11-10", 7), "2026-11-18", "2026-11-19"]);
-  assert.deepEqual(streakInfo(daily, today, IDS), { streak: 9, freezes: 0 });
+  assert.deepEqual(streakInfo(daily, today, IDS), { streak: 9, freezes: 0, best: 9 });
   // Two missed days in a row with one freeze: the second ends it.
   const twoMissed = allDone([...run("2026-11-08", 7), "2026-11-17", "2026-11-18", "2026-11-19"]);
   assert.equal(dailyStreak(twoMissed, today, IDS), 3);
@@ -91,7 +91,7 @@ test("every 7 days in a row earns a freeze that saves the streak on a missed day
 test("freezes add up to two, and today's unfinished set never uses one", () => {
   const today = "2026-11-30";
   const daily = allDone(run("2026-11-01", 29)); // Nov 1–29: 29 days, freezes at 7, 14, 21, 28
-  assert.deepEqual(streakInfo(daily, today, IDS), { streak: 29, freezes: 2 });
+  assert.deepEqual(streakInfo(daily, today, IDS), { streak: 29, freezes: 2, best: 29 });
   const withToday = { ...daily, ...allDone([today]) };
   assert.equal(streakInfo(withToday, today, IDS).streak, 30);
 });
@@ -118,4 +118,11 @@ test("a long streak with a freeze survives two months of history", () => {
   const ids = ["a"];
   assert.equal(streakInfo(daily, "2026-03-31", ids).streak, 89);
   assert.ok("2026-01-01" in daily, "history isn't cut at two months");
+});
+
+test("the best streak is remembered after a streak ends", () => {
+  const days = ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-10"];
+  const info = streakInfo(allDone(days), "2026-10-10", IDS);
+  assert.equal(info.streak, 1);
+  assert.equal(info.best, 3);
 });
