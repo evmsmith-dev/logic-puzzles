@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LIGHTS_OUT_LEVELS, createLightsOut, isSolved as lightsOff, neighbors as lightNeighbors, press, solve } from "../../src/puzzles/lights-out.js";
-import { MINESWEEPER_LEVELS, countMines, createMinesweeper, isCleared, open, solvableWithoutGuessing } from "../../src/puzzles/minesweeper.js";
+import { MINESWEEPER_LEVELS, around, countMines, createMinesweeper, isCleared, open, provedSafe, solvableWithoutGuessing } from "../../src/puzzles/minesweeper.js";
 import { PEG_LEVELS, allJumps, applyJump, canFinish, createPegJump, fullBoard, goodJump, holeAt, holeCount, legalJumps, pegsLeft, rating, rowCol, startHoles } from "../../src/puzzles/peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clash, clashingQueens, countSolutions, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, touching } from "../../src/puzzles/queens.js";
 import { createSlidingTiles, isSolvable, isSolved as tilesInOrder, slide, solveSmall, solvedBoard } from "../../src/puzzles/sliding-tiles.js";
@@ -10,7 +10,7 @@ import { BRIDGES_LEVELS, createBridges, crossingsOf, isSolved as bridgesSolved, 
 import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextPlacement, nextSudokuHint, shapeOf, solveByLogic as solveSudoku } from "../../src/puzzles/sudoku.js";
 import { BULB, DOT, LIGHTUP_LEVELS, WALL, brokenSquares as luBroken, createLightUp, isSolved as lightUpSolved, litSquares, nextStep as lightUpStep, solveByLogic as solveLightUp } from "../../src/puzzles/light-up.js";
 import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextBinaryHint, nextStep as binaryStep, solveByLogic as solveBinary } from "../../src/puzzles/binary.js";
-import { CODE_LEVELS, createCode, possibleCodes, score } from "../../src/puzzles/codebreaker.js";
+import { CODE_LEVELS, allCodes, answerFor, createCode, nextCodeHint, possibleCodes, score } from "../../src/puzzles/codebreaker.js";
 import { ZIP_LEVELS, createZip, findPaths, nextZipHint, wallKey, wallSet } from "../../src/puzzles/zip.js";
 import { PICTURES, THEMED_PICTURES } from "../../src/puzzles/nonogram-pictures.js";
 import { CROSS as NONO_CROSS, FILLED, clueOf, cluesFor, createNonogram, nextNonogramHint, parsePicture, solveLine, solvedByLines } from "../../src/puzzles/nonogram.js";
@@ -1423,8 +1423,8 @@ test("Light Up: taps cycle empty → bulb → ✕ → empty; walls don't change;
 
 // ---------- Twists ----------
 
-test("Twists: Sudoku, Binary Grid, Zip and Lights Out have one, with a name, rule and size", () => {
-  assert.deepEqual(PUZZLES.filter((p) => p.twist).map((p) => p.id).sort(), ["binary", "lights-out", "sudoku", "zip"]);
+test("Twists: six games have one, with a name, rule and size", () => {
+  assert.deepEqual(PUZZLES.filter((p) => p.twist).map((p) => p.id).sort(), ["binary", "codebreaker", "lights-out", "minesweeper", "sudoku", "zip"]);
   for (const p of PUZZLES) assert.deepEqual(levelsOf(p), p.twist ? [...LEVELS, "twist"] : LEVELS);
   for (const p of PUZZLES.filter((x) => x.twist)) assert.ok(p.sizes.twist && p.twist.name && p.twist.rule);
 });
@@ -1578,4 +1578,63 @@ test("Zip Twist (Walls): walls never block the answer, it's the only path, and h
   const [a, b] = state.walls[0];
   const at = { ...state, path: [a] };
   assert.equal(zip.tap(at, b).moved, 0);
+});
+
+test("Code Breaker Twist (Right spots only): answers show no ○, and following hints always cracks it in 10", () => {
+  const L = CODE_LEVELS.twist;
+  assert.deepEqual(answerFor(L, [0, 1, 2, 3], [1, 0, 2, 4]), { exact: 1, near: 0 });
+  assert.deepEqual(answerFor(CODE_LEVELS.easy, [0, 1, 2, 3], [1, 0, 2, 4]), { exact: 1, near: 2 });
+  const codes = allCodes(L);
+  let worst = 0;
+  for (let k = 0; k < codes.length; k += 7) {
+    const code = codes[k];
+    const guesses = [];
+    for (let g = 0; g < L.guesses; g++) {
+      let current = new Array(L.pegs).fill(null);
+      let guess = null;
+      for (let s = 0; s <= L.pegs && !guess; s++) {
+        const hint = nextCodeHint(L, guesses, current);
+        if (hint.code) guess = hint.code;
+        else {
+          assert.equal(hint.kind, "known");
+          current = current.slice();
+          current[hint.spot] = hint.color;
+        }
+      }
+      const answer = answerFor(L, guess, code);
+      guesses.push({ guess, ...answer });
+      if (answer.exact === L.pegs) break;
+    }
+    assert.equal(guesses.at(-1).exact, L.pegs);
+    worst = Math.max(worst, guesses.length);
+  }
+  assert.ok(worst <= L.guesses);
+  // In the game, a checked guess records no near pegs.
+  const cb = PUZZLES.find((p) => p.id === "codebreaker");
+  let state = cb.create("twist", "a");
+  const wrong = [0, 1, 2, 3].some((c, i) => state.code[i] === c) ? [5, 4, 3, 2] : [0, 1, 2, 3];
+  const slots = state.maxGuesses * state.pegs;
+  for (const c of wrong) state = cb.tap(state, slots + c).state;
+  state = cb.tap(state, slots + state.colors).state;
+  assert.equal(state.guesses[0].near, 0);
+});
+
+test("Minesweeper Twist (Wraparound): every square has 8 neighbours, and boards solve without guessing", () => {
+  assert.deepEqual(around(9, 9, 0, true).sort((a, b) => a - b), [1, 8, 9, 10, 17, 72, 73, 80]);
+  assert.equal(around(9, 9, 0).length, 3);
+  for (const seed of ["a", "b", "c", "d", "e"]) {
+    const board = createMinesweeper("twist", seed);
+    assert.equal(board.wrap, true);
+    assert.equal(board.mines.filter(Boolean).length, MINESWEEPER_LEVELS.twist.mines);
+    assert.deepEqual(board.counts, countMines(board.mines, 9, 9, true));
+    assert.ok(solvableWithoutGuessing(board));
+    // Following the proved-safe squares clears it.
+    let revealed = board.revealed;
+    for (let n = 0; n < 81 && !isCleared(revealed, board.mines); n++) {
+      const proved = provedSafe({ ...board, revealed });
+      assert.ok(proved && !board.mines[proved.cell]);
+      revealed = open(revealed, board.counts, board.mines, 9, 9, proved.cell, true);
+    }
+    assert.ok(isCleared(revealed, board.mines));
+  }
 });
