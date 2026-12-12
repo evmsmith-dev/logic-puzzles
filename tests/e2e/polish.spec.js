@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createQueens } from "../../src/puzzles/queens.js";
 import { createNonogram } from "../../src/puzzles/nonogram.js";
 import { createCode } from "../../src/puzzles/codebreaker.js";
+import { createMinesweeper } from "../../src/puzzles/minesweeper.js";
 import { createZip } from "../../src/puzzles/zip.js";
 import { PUZZLES, dailyRotation, fifthDailyRotation, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
 import { createBridges } from "../../src/puzzles/bridges.js";
@@ -1484,4 +1485,42 @@ test("Zip Twist: walls show on the board, the line can't cross one, and followin
     await h.tapCell(page, Number(await page.locator("#board .is-hint").first().getAttribute("data-index")));
   }
   await h.expectSolved(page, "Zip solved!");
+});
+
+test("Code Breaker Twist: a guess with every color right but in the wrong spots shows no ○, then cracking it wins", async ({ page }) => {
+  await h.openApp(page, { storage: { introSeen: { codebreaker: true, "codebreaker:twist": true } } });
+  await h.play(page, "codebreaker", "twist");
+  await expect(page.locator("#game-level")).toHaveText("🌀 Twist: Right spots only");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const code = createCode("twist", seed);
+  const palette = 10 * 4;
+  const check = palette + 6;
+  await expect(page.locator("#game-moves")).toHaveText("1/10");
+  const reversed = [...code].reverse();
+  for (const color of reversed) await h.tapCell(page, palette + color);
+  await h.tapCell(page, check);
+  const exact = code.filter((c, i) => c === reversed[i]).length;
+  await expect(page.locator("#board .code-answer").first().locator("i.exact")).toHaveCount(exact);
+  await expect(page.locator("#board .code-answer i.near")).toHaveCount(0);
+  for (const color of code) await h.tapCell(page, palette + color);
+  await h.tapCell(page, check);
+  await h.expectSolved(page, "Code Breaker solved!");
+});
+
+test("Minesweeper Twist: dashed edges show the wrap, and following hints clears it without touching a mine", async ({ page }) => {
+  await h.openApp(page, { storage: { introSeen: { minesweeper: true, "minesweeper:twist": true } } });
+  await h.play(page, "minesweeper", "twist");
+  await expect(page.locator("#game-level")).toHaveText("🌀 Twist: Wraparound");
+  await expect(page.locator('#board .mine[class*="wrap-"]')).toHaveCount(32);
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { mines } = createMinesweeper("twist", seed);
+  const mineCount = mines.filter(Boolean).length;
+  for (let n = 0; n < 81 && (await page.locator("#board .mine:not(.is-open)").count()) > mineCount; n++) {
+    await page.locator("#hint-btn").click();
+    // The hidden square to dig glows along with the open numbers that prove it.
+    const target = Number(await page.locator("#board .is-hint:not(.is-open)").first().getAttribute("data-index"));
+    expect(mines[target]).toBe(false);
+    await h.tapCell(page, target);
+  }
+  await h.expectSolved(page, "Minesweeper solved!");
 });

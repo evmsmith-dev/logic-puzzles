@@ -13,11 +13,7 @@ export const gridSize = (puzzleId, state) => puzzleById(puzzleId).grid(state);
 function lightsCell(state, i) {
   const on = state.board[i] === 1;
   // On the Twist, the board's edges are dashed: they join up with the far side.
-  let wrap = "";
-  if (state.wrap) {
-    const [row, col, last] = [Math.floor(i / state.size), i % state.size, state.size - 1];
-    wrap = `${row === 0 ? " wrap-t" : ""}${row === last ? " wrap-b" : ""}${col === 0 ? " wrap-l" : ""}${col === last ? " wrap-r" : ""}`;
-  }
+  const wrap = wrapEdges(state, i, state.size, state.size);
   return { className: `cell light${on ? " is-on" : ""}${wrap}`, label: `Light ${i + 1}, ${on ? "on" : "off"}`, text: "" };
 }
 
@@ -28,7 +24,19 @@ function tileCell(state, i) {
   return { className: `cell tile${inPlace ? " is-home" : ""}`, label: `Tile ${tile}`, text: String(tile) };
 }
 
-function mineCell(state, i, { finished }) {
+/** On a Twist that wraps, the board's edge squares get dashed outer edges: " wrap-t wrap-l" and so on. */
+function wrapEdges(state, i, cols, rows) {
+  if (!state.wrap) return "";
+  const [row, col] = [Math.floor(i / cols), i % cols];
+  return `${row === 0 ? " wrap-t" : ""}${row === rows - 1 ? " wrap-b" : ""}${col === 0 ? " wrap-l" : ""}${col === cols - 1 ? " wrap-r" : ""}`;
+}
+
+function mineCell(state, i, opts) {
+  const look = mineLook(state, i, opts);
+  return state.wrap ? { ...look, className: look.className + wrapEdges(state, i, state.cols, state.rows) } : look;
+}
+
+function mineLook(state, i, { finished }) {
   const { revealed, flags, mines, counts, exploded } = state;
   if (exploded !== null && mines[i]) {
     return { className: `cell mine is-open is-mine${i === exploded ? " is-exploded" : ""}`, label: "Mine", text: "💣" };

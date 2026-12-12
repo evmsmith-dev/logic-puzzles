@@ -7,36 +7,45 @@ export const MINESWEEPER_LEVELS = {
   easy: { cols: 8, rows: 8, mines: 10 },
   medium: { cols: 9, rows: 12, mines: 20 },
   hard: { cols: 10, rows: 14, mines: 30 },
+  // Twist: Wraparound. The edges join up, so every square has 8 neighbours: a number on an
+  // edge also counts the squares across on the far side. Square, so it never turns sideways.
+  twist: { cols: 9, rows: 9, mines: 15, wrap: true },
 };
 
-export function around(cols, rows, index) {
+/** The (up to 8) squares touching `index`; with `wrap`, across the edges too (always 8). */
+export function around(cols, rows, index, wrap = false) {
   const row = Math.floor(index / cols);
   const col = index % cols;
   const cells = [];
   for (let dr = -1; dr <= 1; dr++) {
     for (let dc = -1; dc <= 1; dc++) {
-      const r = row + dr;
-      const c = col + dc;
-      if ((dr || dc) && r >= 0 && r < rows && c >= 0 && c < cols) cells.push(r * cols + c);
+      if (!dr && !dc) continue;
+      let r = row + dr;
+      let c = col + dc;
+      if (wrap) {
+        r = (r + rows) % rows;
+        c = (c + cols) % cols;
+      } else if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+      cells.push(r * cols + c);
     }
   }
   return cells;
 }
 
 /** How many mines touch each square. */
-export function countMines(mines, cols, rows) {
-  return mines.map((_, i) => around(cols, rows, i).filter((cell) => mines[cell]).length);
+export function countMines(mines, cols, rows, wrap = false) {
+  return mines.map((_, i) => around(cols, rows, i, wrap).filter((cell) => mines[cell]).length);
 }
 
 /** Opens `index`, spreading through squares with no mines around them. Returns the new revealed array. */
-export function open(revealed, counts, mines, cols, rows, index) {
+export function open(revealed, counts, mines, cols, rows, index, wrap = false) {
   const next = revealed.slice();
   const stack = [index];
   while (stack.length) {
     const cell = stack.pop();
     if (next[cell] || mines[cell]) continue;
     next[cell] = true;
-    if (counts[cell] === 0) stack.push(...around(cols, rows, cell));
+    if (counts[cell] === 0) stack.push(...around(cols, rows, cell, wrap));
   }
   return next;
 }
@@ -47,7 +56,7 @@ export function open(revealed, counts, mines, cols, rows, index) {
  * a number with as many hidden squares as missing mines makes them all mines; and comparing two
  * numbers whose hidden squares overlap (one set inside the other).
  */
-export function solvableWithoutGuessing({ cols, rows, mines, counts, revealed: start }) {
+export function solvableWithoutGuessing({ cols, rows, mines, counts, revealed: start, wrap = false }) {
   const total = mines.filter(Boolean).length;
   let revealed = start.slice();
   const known = new Array(mines.length).fill(false); // squares known to be mines
@@ -59,9 +68,9 @@ export function solvableWithoutGuessing({ cols, rows, mines, counts, revealed: s
     const constraints = [];
     for (let i = 0; i < mines.length; i++) {
       if (!revealed[i] || counts[i] === 0) continue;
-      const hidden = around(cols, rows, i).filter((cell) => !revealed[cell] && !known[cell]);
+      const hidden = around(cols, rows, i, wrap).filter((cell) => !revealed[cell] && !known[cell]);
       if (!hidden.length) continue;
-      const left = counts[i] - around(cols, rows, i).filter((cell) => known[cell]).length;
+      const left = counts[i] - around(cols, rows, i, wrap).filter((cell) => known[cell]).length;
       if (left === 0) hidden.forEach((cell) => safe.add(cell));
       else if (left === hidden.length) hidden.forEach((cell) => mine.add(cell));
       else constraints.push({ cells: hidden, left });
@@ -86,7 +95,7 @@ export function solvableWithoutGuessing({ cols, rows, mines, counts, revealed: s
       else return false;
     }
     for (const cell of mine) known[cell] = true;
-    for (const cell of safe) revealed = open(revealed, counts, mines, cols, rows, cell);
+    for (const cell of safe) revealed = open(revealed, counts, mines, cols, rows, cell, wrap);
   }
 }
 
@@ -97,7 +106,7 @@ export function solvableWithoutGuessing({ cols, rows, mines, counts, revealed: s
  * Mines worked out along the way count, so a proof may lean on mines the player can deduce.
  * Returns null if nothing can be proved (which a no-guessing board never leaves).
  */
-export function provedSafe({ cols, rows, mines, counts, revealed }) {
+export function provedSafe({ cols, rows, mines, counts, revealed, wrap = false }) {
   const total = mines.filter(Boolean).length;
   const known = new Array(mines.length).fill(false); // squares worked out to be mines
   for (;;) {
@@ -105,9 +114,9 @@ export function provedSafe({ cols, rows, mines, counts, revealed }) {
     let foundMine = false;
     for (let i = 0; i < mines.length; i++) {
       if (!revealed[i] || counts[i] === 0) continue;
-      const hidden = around(cols, rows, i).filter((cell) => !revealed[cell] && !known[cell]);
+      const hidden = around(cols, rows, i, wrap).filter((cell) => !revealed[cell] && !known[cell]);
       if (!hidden.length) continue;
-      const left = counts[i] - around(cols, rows, i).filter((cell) => known[cell]).length;
+      const left = counts[i] - around(cols, rows, i, wrap).filter((cell) => known[cell]).length;
       if (left === 0) return { cell: hidden[0], proof: [i], how: "full" };
       if (left === hidden.length) {
         hidden.forEach((cell) => { known[cell] = true; });
@@ -139,7 +148,7 @@ export function provedSafe({ cols, rows, mines, counts, revealed }) {
  * board is redrawn until it can be solved without guessing.
  */
 export function createMinesweeper(level, seed) {
-  const { cols, rows, mines: mineCount } = MINESWEEPER_LEVELS[level];
+  const { cols, rows, mines: mineCount, wrap = false } = MINESWEEPER_LEVELS[level];
   const random = seededRandom(`minesweeper|${level}|${seed}`);
   const size = cols * rows;
   for (;;) {
@@ -147,7 +156,7 @@ export function createMinesweeper(level, seed) {
     const startRow = Math.floor(rows / 4) + randomInt(random, Math.ceil(rows / 2));
     const startCol = Math.floor(cols / 4) + randomInt(random, Math.ceil(cols / 2));
     const start = startRow * cols + startCol;
-    const clear = new Set([start, ...around(cols, rows, start)]);
+    const clear = new Set([start, ...around(cols, rows, start, wrap)]);
     const mines = new Array(size).fill(false);
     let placed = 0;
     while (placed < mineCount) {
@@ -156,10 +165,10 @@ export function createMinesweeper(level, seed) {
       mines[cell] = true;
       placed++;
     }
-    const counts = countMines(mines, cols, rows);
-    const revealed = open(new Array(size).fill(false), counts, mines, cols, rows, start);
-    if (solvableWithoutGuessing({ cols, rows, mines, counts, revealed })) {
-      return { cols, rows, mines, counts, revealed, start };
+    const counts = countMines(mines, cols, rows, wrap);
+    const revealed = open(new Array(size).fill(false), counts, mines, cols, rows, start, wrap);
+    if (solvableWithoutGuessing({ cols, rows, mines, counts, revealed, wrap })) {
+      return { cols, rows, mines, counts, revealed, start, ...(wrap ? { wrap } : {}) };
     }
   }
 }

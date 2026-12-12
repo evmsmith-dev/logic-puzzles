@@ -7,6 +7,9 @@ export const CODE_LEVELS = {
   easy: { pegs: 4, colors: 6, repeats: false, guesses: 8 },
   medium: { pegs: 4, colors: 6, repeats: true, guesses: 8 },
   hard: { pegs: 5, colors: 8, repeats: true, guesses: 10 },
+  // Twist: Right spots only. Each answer shows only ● (right color, right spot), never ○, so
+  // there are two more guesses to work with.
+  twist: { pegs: 4, colors: 6, repeats: false, guesses: 10, exactOnly: true },
 };
 
 // Each color also has a symbol, so the pegs can be told apart without seeing color.
@@ -43,6 +46,12 @@ export function score(guess, code) {
   return { exact, near };
 }
 
+/** The answer a level gives for a guess: on the Twist (`exactOnly`), ○ is never shown. */
+export function answerFor(level, guess, code) {
+  const s = score(guess, code);
+  return level.exactOnly ? { exact: s.exact, near: 0 } : s;
+}
+
 /** Every possible code for a level. */
 export function allCodes({ pegs, colors, repeats }) {
   const codes = [];
@@ -68,7 +77,7 @@ const codesFor = (level) => {
 /** The codes that fit every guess and answer so far. */
 export function possibleCodes(level, guesses) {
   return codesFor(level).filter((code) => guesses.every(({ guess, exact, near }) => {
-    const s = score(guess, code);
+    const s = answerFor(level, guess, code);
     return s.exact === exact && s.near === near;
   }));
 }
@@ -98,7 +107,7 @@ export function bestGuess(level, guesses, current = []) {
   for (const guess of sample(keeps, 150)) {
     const groups = new Map();
     for (const code of targets) {
-      const s = score(guess, code);
+      const s = answerFor(level, guess, code);
       const key = s.exact * 10 + s.near;
       groups.set(key, (groups.get(key) ?? 0) + 1);
     }

@@ -7,7 +7,7 @@ import { LIGHTS_OUT_LEVELS, createLightsOut, isSolved as lightsOff, press, solve
 import { MINESWEEPER_LEVELS, provedSafe, around, createMinesweeper, isCleared, open } from "./minesweeper.js";
 import { doorPicture } from "../lib/challenges.js";
 import { CROSS as NONO_CROSS, EMPTY as NONO_EMPTY, FILLED as NONO_FILLED, NONOGRAM_LEVELS, clueOf, createNonogram, nextNonogramHint } from "./nonogram.js";
-import { CODE_LEVELS, PEG_COLORS, createCode, nextCodeHint, score } from "./codebreaker.js";
+import { CODE_LEVELS, PEG_COLORS, answerFor, createCode, nextCodeHint } from "./codebreaker.js";
 import { ZIP_LEVELS, createZip, nextZipHint, wallKey } from "./zip.js";
 import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextSudokuHint, shapeOf } from "./sudoku.js";
 import { BRIDGES_LEVELS, bridgeTotals, createBridges, isSolved as bridgesSolved, nextBridgesHint } from "./bridges.js";
@@ -110,7 +110,11 @@ const minesweeper = {
   name: "Minesweeper",
   emoji: "💣",
   tagline: "Clear the field — no guessing needed",
-  sizes: Object.fromEntries(Object.entries(MINESWEEPER_LEVELS).map(([level, { cols, rows, mines }]) => [level, `${cols}×${rows} · ${mines} mines`])),
+  sizes: Object.fromEntries(Object.entries(MINESWEEPER_LEVELS).map(([level, { cols, rows, mines }]) => [level, `${cols}×${rows} · ${mines} mines${level === "twist" ? " · edges join up" : ""}`])),
+  twist: {
+    name: "Wraparound",
+    rule: "The edges <strong>join up</strong>, so every square has 8 neighbours. A number on an edge also counts the squares straight across on the <strong>far side</strong>, and a corner's neighbours include the other three corners. The dashed edges show where the board wraps.",
+  },
   rules: [
     "Each number tells you how many mines touch that square (including corners).",
     "Tap a square to dig it. Switch to 🚩 Flag (or press and hold) to mark a mine.",
@@ -118,22 +122,23 @@ const minesweeper = {
     "Every board can be solved by logic alone — you never need to guess.",
   ],
   create(level, seed) {
-    const { cols, rows, mines, counts, revealed } = createMinesweeper(level, seed);
-    return { cols, rows, mines, counts, start: revealed, revealed, flags: mines.map(() => false), exploded: null, par: null };
+    const { cols, rows, mines, counts, revealed, wrap } = createMinesweeper(level, seed);
+    return { cols, rows, ...(wrap ? { wrap } : {}), mines, counts, start: revealed, revealed, flags: mines.map(() => false), exploded: null, par: null };
   },
   restart: (state) => ({ ...state, revealed: state.start, flags: state.mines.map(() => false), exploded: null }),
   tap(state, index, { flagMode = false } = {}) {
     const { cols, rows, mines, counts } = state;
+    const wrap = Boolean(state.wrap);
     if (state.revealed[index]) {
       // Tapping an open number whose mines are all flagged digs everything else around it.
-      const neighbors = around(cols, rows, index);
+      const neighbors = around(cols, rows, index, wrap);
       const flagged = neighbors.filter((cell) => state.flags[cell]).length;
       const toDig = neighbors.filter((cell) => !state.flags[cell] && !state.revealed[cell]);
       if (counts[index] === 0 || flagged !== counts[index] || !toDig.length) return { state, moved: 0 };
       const hit = toDig.find((cell) => mines[cell]);
       if (hit !== undefined) return { state: { ...state, exploded: hit }, moved: 1 };
       let revealed = state.revealed;
-      for (const cell of toDig) revealed = open(revealed, counts, mines, cols, rows, cell);
+      for (const cell of toDig) revealed = open(revealed, counts, mines, cols, rows, cell, wrap);
       return { state: { ...state, revealed }, moved: 1 };
     }
     if (flagMode) {
@@ -143,7 +148,7 @@ const minesweeper = {
     }
     if (state.flags[index]) return { state, moved: 0 }; // flagged squares are protected
     if (mines[index]) return { state: { ...state, exploded: index }, moved: 1 };
-    return { state: { ...state, revealed: open(state.revealed, counts, mines, cols, rows, index) }, moved: 1 };
+    return { state: { ...state, revealed: open(state.revealed, counts, mines, cols, rows, index, wrap) }, moved: 1 };
   },
   flag(state, index) {
     if (state.revealed[index]) return state;
@@ -162,7 +167,7 @@ const minesweeper = {
     if (proved) return [proved.cell, ...proved.proof];
     // Shouldn't happen on a no-guessing board; fall back to any safe square next to the open area.
     const { cols, rows, mines, revealed } = state;
-    const safe = mines.findIndex((mine, i) => !mine && !revealed[i] && around(cols, rows, i).some((cell) => revealed[cell]));
+    const safe = mines.findIndex((mine, i) => !mine && !revealed[i] && around(cols, rows, i, Boolean(state.wrap)).some((cell) => revealed[cell]));
     return safe === -1 ? null : safe;
   },
   hintText(state, hint) {
@@ -170,12 +175,15 @@ const minesweeper = {
     if (state.flags[cell] && !state.mines[cell]) return "That flag isn't on a mine — long-press it (or use 🚩) to take it off.";
     const proved = provedSafe(state);
     if (!proved || proved.cell !== cell) return "That square is safe to dig.";
+    // On the Twist, say so when the proof reaches across an edge to the far side.
+    const across = state.wrap && proved.proof.some((p) => Math.abs((p % state.cols) - (cell % state.cols)) > 1 || Math.abs(Math.floor(p / state.cols) - Math.floor(cell / state.cols)) > 1)
+      ? " (the edges join up, so it touches across the far side)" : "";
     if (proved.how === "full") {
       const n = state.counts[proved.proof[0]];
-      return `${n === 1 ? "The glowing 1's mine is" : `All of the glowing ${n}'s mines are`} already accounted for, so the glowing hidden square next to it is safe to dig.`;
+      return `${n === 1 ? "The glowing 1's mine is" : `All of the glowing ${n}'s mines are`} already accounted for, so the glowing hidden square next to it${across} is safe to dig.`;
     }
     if (proved.how === "compare") {
-      return "Compare the two glowing numbers: the squares they share already hold all the mines the bigger one needs, so the glowing hidden square is safe.";
+      return `Compare the two glowing numbers: the squares they share already hold all the mines the bigger one needs, so the glowing hidden square${across} is safe.`;
     }
     return "Every mine is accounted for, so the glowing square is safe to dig.";
   },
@@ -559,7 +567,11 @@ const codeBreaker = {
   emoji: "🔐",
   tagline: "Crack the secret color code",
   addedLater: true,
-  sizes: { easy: "4 pegs · 6 colors", medium: "4 pegs · repeats", hard: "5 pegs · 8 colors" },
+  sizes: { easy: "4 pegs · 6 colors", medium: "4 pegs · repeats", hard: "5 pegs · 8 colors", twist: "4 pegs · ● only" },
+  twist: {
+    name: "Right spots only",
+    rule: "Each answer shows only <strong>●</strong>, a peg that's the right color in the right spot. There's <strong>no ○</strong>, so a right color in the wrong spot gives no sign at all. Codes use each color once, and you get 10 guesses.",
+  },
   rules: [
     "There's a secret code of colored pegs. Work it out in as few guesses as you can.",
     "Tap colors to fill your guess, left to right (tap a peg in your guess to take it out), then tap <strong>Check</strong>.",
@@ -568,8 +580,8 @@ const codeBreaker = {
     "Tap 💡 Hint to see what your clues prove so far, or a good next guess.",
   ],
   create(level, seed) {
-    const { pegs, colors, repeats, guesses } = CODE_LEVELS[level];
-    return { pegs, colors, repeats, maxGuesses: guesses, code: createCode(level, seed), guesses: [], current: new Array(pegs).fill(null), history: [], par: null };
+    const { pegs, colors, repeats, guesses, exactOnly } = CODE_LEVELS[level];
+    return { pegs, colors, repeats, ...(exactOnly ? { exactOnly } : {}), maxGuesses: guesses, code: createCode(level, seed), guesses: [], current: new Array(pegs).fill(null), history: [], par: null };
   },
   restart: (state) => ({ ...state, guesses: [], current: new Array(state.pegs).fill(null), history: [] }),
   // Squares: the guess rows (row by row), then the color buttons, then Check.
@@ -596,7 +608,7 @@ const codeBreaker = {
       return edit(next);
     }
     if (current.includes(null)) return none;
-    const result = score(current, state.code);
+    const result = answerFor(state, current, state.code);
     return {
       state: { ...state, guesses: [...state.guesses, { guess: current, ...result }], current: new Array(pegs).fill(null), history: [] },
       moved: 1,
@@ -685,7 +697,7 @@ const codeBreaker = {
         col: state.pegs + 1,
         className: `code-answer${result ? "" : " is-empty"}`,
         html: dots || (result ? '<span class="nothing">–</span>' : ""),
-        label: result ? `Guess ${row + 1}: ${result.exact} right spot, ${result.near} wrong spot` : `Guess ${row + 1}`,
+        label: result ? `Guess ${row + 1}: ${result.exact} right spot${state.exactOnly ? "" : `, ${result.near} wrong spot`}` : `Guess ${row + 1}`,
       };
     }), hintBox];
   },
