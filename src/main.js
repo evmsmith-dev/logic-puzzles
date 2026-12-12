@@ -1,6 +1,6 @@
 // Logic Puzzles: Home, the game screen, pop-ups and saving. The puzzles themselves are in
 // src/puzzles (pure logic); this file wires them to the page.
-import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById, secondDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
+import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, dailyRotation, firstDailyRotation, puzzleById, fourthDailyRotation, secondDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { dateKey, newSeed } from "./lib/random.js";
 import { KEYS, readJson, writeJson } from "./storage.js";
@@ -59,12 +59,14 @@ function dailyIds(day) {
   const first = () => firstDailyRotation(day).map((puzzle) => puzzle.id);
   const second = () => secondDailyRotation(day).map((puzzle) => puzzle.id);
   const third = () => thirdDailyRotation(day).map((puzzle) => puzzle.id);
+  const fourth = () => fourthDailyRotation(day).map((puzzle) => puzzle.id);
   const current = () => dailyRotation(day).map((puzzle) => puzzle.id);
   const eras = [
     { since: app.firstSeen.nonogram, ids: first },
     { since: app.firstSeen.zip, ids: second },
     { since: app.firstSeen.binary, ids: third },
-    { since: app.firstSeen.sudoku, ids: current },
+    { since: app.firstSeen.sudoku, ids: fourth },
+    { since: app.firstSeen.bridges, ids: current },
   ];
   let ids = original;
   for (const era of eras) {

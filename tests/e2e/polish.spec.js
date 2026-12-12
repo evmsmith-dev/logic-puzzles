@@ -3,7 +3,8 @@ import { createQueens } from "../../src/puzzles/queens.js";
 import { createNonogram } from "../../src/puzzles/nonogram.js";
 import { createCode } from "../../src/puzzles/codebreaker.js";
 import { createZip } from "../../src/puzzles/zip.js";
-import { dailyRotation, firstDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
+import { dailyRotation, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
+import { createBridges } from "../../src/puzzles/bridges.js";
 import { createSudoku } from "../../src/puzzles/sudoku.js";
 import { createBinary } from "../../src/puzzles/binary.js";
 import { solve as solveLights } from "../../src/puzzles/lights-out.js";
@@ -502,7 +503,7 @@ for (const [name, [width, height]] of Object.entries(SCREENS)) {
   test(`every puzzle fits a ${name} (${width}×${height}) with nothing cut off`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await h.openApp(page);
-    for (const id of ["lights-out", "sliding-tiles", "minesweeper", "queens", "nonogram", "binary", "sudoku", "peg-jump"]) {
+    for (const id of ["lights-out", "sliding-tiles", "minesweeper", "queens", "nonogram", "binary", "sudoku", "bridges", "peg-jump"]) {
       await h.play(page, id, "hard");
       const fit = await page.evaluate(() => {
         const off = [...document.querySelectorAll("#game .control:not([hidden]), #game .game-header, #game .game-status")]
@@ -632,6 +633,16 @@ for (const theme of ["light", "dark"]) test(`Zip (${theme}): a hint shows the ne
   }
 });
 
+test("after Bridges arrives, days from the four-of-nine rotation still count for the streak", async ({ page }) => {
+  const done = { time: 1 };
+  const setOn = (rotation, day) => Object.fromEntries(rotation(day).map((p) => [p.id, done]));
+  const daily = { "2026-11-01": setOn(fourthDailyRotation, "2026-11-01"), "2026-11-02": setOn(fourthDailyRotation, "2026-11-02") };
+  const firstSeen = { queens: "2026-10-01", nonogram: "2026-10-10", codebreaker: "2026-10-20", zip: "2026-10-20", binary: "2026-10-25", sudoku: "2026-10-28" };
+  await h.openApp(page, { storage: { daily, firstSeen } });
+  await expect(page.locator("#daily-streak")).toHaveText("🔥 2-day streak");
+  for (const { id } of dailyRotation(h.TODAY)) await expect(page.locator(`[data-daily="${id}"]`)).toHaveCount(1);
+});
+
 test("after Sudoku arrives, days from the four-of-eight rotation still count for the streak", async ({ page }) => {
   const done = { time: 1 };
   const setOn = (rotation, day) => Object.fromEntries(rotation(day).map((p) => [p.id, done]));
@@ -664,7 +675,7 @@ test("the daily set is today's four of seven, and days from the first rotation s
   for (const id of today) await expect(page.locator(`[data-daily="${id}"]`)).toHaveCount(1);
 });
 
-for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["minesweeper", "queens", "zip", "binary", "sudoku"]) test(`held sideways (${width}×${height}), ${id} hint messages never cover the buttons, the timer or a glowing square`, async ({ page }) => {
+for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["minesweeper", "queens", "zip", "binary", "sudoku", "bridges"]) test(`held sideways (${width}×${height}), ${id} hint messages never cover the buttons, the timer or a glowing square`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   {
     await h.openApp(page);
@@ -685,7 +696,7 @@ for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["mines
 
 // ---------- Home ----------
 
-for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on about one screen on a ${width}×${height} phone, with all 10 puzzles in a grid`, async ({ page }) => {
+for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on about one screen on a ${width}×${height} phone, with all 11 puzzles in a grid`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await h.openApp(page, { storage: { stats: { "lights-out": { easy: { solved: 2, bestTime: 42_000, bestMoves: 5 } } } } });
   const layout = await page.evaluate(() => {
@@ -814,7 +825,7 @@ for (const [width, height, screens] of [[384, 832, 1.0], [360, 780, 1.15]]) test
   await h.openApp(page);
   await page.locator("#help-btn").click();
   await expect(page.locator("#guide-overlay")).toBeVisible();
-  await expect(page.locator("#guide-body .guide-row")).toHaveCount(10);
+  await expect(page.locator("#guide-body .guide-row")).toHaveCount(11);
   await expect(page.locator("#guide-body")).toContainText("streak");
   await expect(page.locator("#guide-body .guide-list ul")).toHaveCount(0); // no rules until a game is picked
   const [scroll, view] = await page.locator("#guide-body").evaluate((el) => [el.scrollHeight, el.clientHeight]);
@@ -1077,4 +1088,82 @@ for (const [width, height] of [[384, 832], [360, 780]]) test(`Sudoku (${width}×
     if (/Tap it, then/.test(text)) await h.tapCell(page, target);
     await h.tapCell(page, keys.digit(Number(/the (\d) key/.exec(text)[1])));
   }
+});
+
+// ---------- Bridges ----------
+
+test("Bridges: tap islands to add bridges, crossing is refused, and following hints solves it", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "bridges", "easy");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { islands, links, solution } = createBridges("easy", seed);
+  await expect(page.locator("#board .br-island")).toHaveCount(islands.length);
+  await expect(page.locator("#game-moves-label")).toHaveText("Done");
+  const k = solution.findIndex((c) => c > 0);
+  const [a, b] = [islands[links[k].a].cell, islands[links[k].b].cell];
+  await h.tapCell(page, a);
+  await expect(page.locator(`#board [data-index="${a}"]`)).toHaveClass(/is-selected/);
+  await h.tapCell(page, b);
+  await expect(page.locator("#board .br-bridge")).toHaveCount(1);
+  await h.tapCell(page, links[k].path[0]);
+  await expect(page.locator("#board .br-bridge")).toHaveCount(2); // a double bridge is two lines
+  await h.tapCell(page, links[k].path[0]);
+  await expect(page.locator("#board .br-bridge")).toHaveCount(0);
+  // Follow hints to the end.
+  for (let n = 0; n < 80 && !(await page.locator("#game-moves").textContent()).startsWith(`${islands.length}/`); n++) {
+    await page.locator("#hint-btn").click();
+    const text = await page.locator("#toast").textContent();
+    const hinted = await page.locator("#board .is-hint").evaluateAll((list) => list.map((el) => ({ i: Number(el.dataset.index), island: el.classList.contains("br-island") })));
+    const ends = hinted.filter((x) => x.island).map((x) => x.i);
+    const water = hinted.find((x) => !x.island).i;
+    if (/Tap it once/.test(text)) await h.tapCell(page, water);
+    else if (/Tap it twice/.test(text)) { await h.tapCell(page, water); await h.tapCell(page, water); }
+    else { await h.tapCell(page, ends[0]); await h.tapCell(page, ends[1]); }
+  }
+  await h.expectSolved(page, "Bridges solved!");
+});
+
+test("Bridges: dragging from one island to another adds a bridge", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "bridges", "easy");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { islands, links } = createBridges("easy", seed);
+  const { a, b } = links[0];
+  const box = async (cell) => page.locator(`#board [data-index="${cell}"]`).boundingBox();
+  const [p, q] = [await box(islands[a].cell), await box(islands[b].cell)];
+  await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(q.x + q.width / 2, q.y + q.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator("#board .br-bridge")).toHaveCount(1);
+  await page.locator("#undo-btn").click();
+  await expect(page.locator("#board .br-bridge")).toHaveCount(0);
+});
+
+for (const theme of ["light", "dark"]) test(`Bridges (${theme}): a hint outlines both islands and the water between, and previews the bridge`, async ({ page }) => {
+  await h.openApp(page, { storage: { theme } });
+  await h.play(page, "bridges", "medium");
+  await page.locator("#hint-btn").click();
+  await expect(page.locator("#board .br-island.is-hint")).toHaveCount(2);
+  expect(await page.locator("#board .brc.is-hint:not(.br-island)").count()).toBeGreaterThanOrEqual(1);
+  const ring = await page.locator("#board .br-island.is-hint").first().evaluate((el) => getComputedStyle(el, "::after").borderTopColor);
+  expect(ring).toBe("rgb(255, 109, 0)");
+  const water = await page.locator("#board .brc.is-hint:not(.br-island)").first().evaluate((el) => getComputedStyle(el).outlineColor);
+  expect(water).toBe("rgb(255, 109, 0)");
+  await expect(page.locator("#board .br-preview")).toHaveCount(1);
+});
+
+for (const [width, height] of [[384, 832], [360, 780], [832, 384], [780, 360]]) test(`Bridges Hard (11×11) fits a ${width}×${height} screen`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await h.openApp(page);
+  await h.play(page, "bridges", "hard");
+  const fit = await page.evaluate(() => {
+    const cell = document.querySelector("#board [data-index]").getBoundingClientRect();
+    const board = document.getElementById("board").getBoundingClientRect();
+    return { cell: cell.width, right: board.right, bottom: board.bottom, scrolling: document.getElementById("board-area").classList.contains("is-scrolling") };
+  });
+  expect(fit.scrolling).toBe(false);
+  expect(fit.right).toBeLessThanOrEqual(width + 1);
+  expect(fit.bottom).toBeLessThanOrEqual(height + 1);
+  expect(fit.cell).toBeGreaterThanOrEqual(width > height ? 26 : 30);
 });
