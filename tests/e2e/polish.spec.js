@@ -1396,7 +1396,7 @@ for (const [width, height] of [[384, 832], [360, 780], [320, 568], [832, 384], [
 
 // ---------- Twists ----------
 
-test("Twist: only Sudoku and Binary Grid offer it; it has its own rules the first time, its own best, and no star", async ({ page }) => {
+test("Twist: games without one (Queens) don't offer it; Sudoku's has its own rules the first time, its own best, and no star", async ({ page }) => {
   await h.openApp(page);
   await h.openLevels(page, "queens");
   await expect(page.locator('#level-overlay [data-level="twist"]')).toHaveCount(0);
@@ -1444,4 +1444,44 @@ test("Binary Grid Twist: signs show on the board, a broken sign turns red, and f
   }
   expect(saidSign).toBe(true);
   await h.expectSolved(page, "Binary Grid solved!");
+});
+
+test("Lights Out Twist: dashed edges show the wrap, an edge tap flips the far side, and hints solve it", async ({ page }) => {
+  await h.openApp(page, { storage: { introSeen: { "lights-out": true, "lights-out:twist": true } } });
+  await h.play(page, "lights-out", "twist");
+  await expect(page.locator("#game-level")).toHaveText("🌀 Twist: Wraparound");
+  await expect(page.locator('#board .light[class*="wrap-"]')).toHaveCount(16);
+  // Tapping the top-left light flips the bottom-left and top-right ones too.
+  const before = await h.readLights(page);
+  await h.tapCell(page, 0);
+  const after = await h.readLights(page);
+  expect([0, 1, 4, 5, 20].every((i) => after[i] !== before[i])).toBe(true);
+  expect(after.filter((v, i) => v !== before[i]).length).toBe(5);
+  await h.tapCell(page, 0);
+  for (let n = 0; n < 30 && (await h.readLights(page)).some(Boolean); n++) {
+    await page.locator("#hint-btn").click();
+    await h.tapCell(page, Number(await page.locator("#board .is-hint").first().getAttribute("data-index")));
+  }
+  await h.expectSolved(page, "Lights Out solved!");
+});
+
+test("Zip Twist: walls show on the board, the line can't cross one, and following hints solves it", async ({ page }) => {
+  await h.openApp(page, { storage: { introSeen: { zip: true, "zip:twist": true } } });
+  await h.play(page, "zip", "twist");
+  await expect(page.locator("#game-level")).toHaveText("🌀 Twist: Walls");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { walls, solution } = createZip("twist", seed);
+  await expect(page.locator("#board .zip-walls line")).toHaveCount(walls.length);
+  // A wall next to the start blocks a tap through it.
+  const start = solution[0];
+  const wall = walls.find(([a, b]) => a === start || b === start);
+  if (wall) {
+    await h.tapCell(page, wall[0] === start ? wall[1] : wall[0]);
+    await expect(page.locator("#game-moves")).toHaveText("1/36");
+  }
+  for (let n = 0; n < 40 && (await page.locator("#game-moves").textContent()) !== "36/36"; n++) {
+    await page.locator("#hint-btn").click();
+    await h.tapCell(page, Number(await page.locator("#board .is-hint").first().getAttribute("data-index")));
+  }
+  await h.expectSolved(page, "Zip solved!");
 });

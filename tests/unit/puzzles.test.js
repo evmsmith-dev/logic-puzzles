@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LIGHTS_OUT_LEVELS, createLightsOut, isSolved as lightsOff, press, solve } from "../../src/puzzles/lights-out.js";
+import { LIGHTS_OUT_LEVELS, createLightsOut, isSolved as lightsOff, neighbors as lightNeighbors, press, solve } from "../../src/puzzles/lights-out.js";
 import { MINESWEEPER_LEVELS, countMines, createMinesweeper, isCleared, open, solvableWithoutGuessing } from "../../src/puzzles/minesweeper.js";
 import { PEG_LEVELS, allJumps, applyJump, canFinish, createPegJump, fullBoard, goodJump, holeAt, holeCount, legalJumps, pegsLeft, rating, rowCol, startHoles } from "../../src/puzzles/peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clash, clashingQueens, countSolutions, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, touching } from "../../src/puzzles/queens.js";
@@ -11,7 +11,7 @@ import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved,
 import { BULB, DOT, LIGHTUP_LEVELS, WALL, brokenSquares as luBroken, createLightUp, isSolved as lightUpSolved, litSquares, nextStep as lightUpStep, solveByLogic as solveLightUp } from "../../src/puzzles/light-up.js";
 import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextBinaryHint, nextStep as binaryStep, solveByLogic as solveBinary } from "../../src/puzzles/binary.js";
 import { CODE_LEVELS, createCode, possibleCodes, score } from "../../src/puzzles/codebreaker.js";
-import { ZIP_LEVELS, createZip, findPaths } from "../../src/puzzles/zip.js";
+import { ZIP_LEVELS, createZip, findPaths, nextZipHint, wallKey, wallSet } from "../../src/puzzles/zip.js";
 import { PICTURES, THEMED_PICTURES } from "../../src/puzzles/nonogram-pictures.js";
 import { CROSS as NONO_CROSS, FILLED, clueOf, cluesFor, createNonogram, nextNonogramHint, parsePicture, solveLine, solvedByLines } from "../../src/puzzles/nonogram.js";
 
@@ -1423,8 +1423,8 @@ test("Light Up: taps cycle empty → bulb → ✕ → empty; walls don't change;
 
 // ---------- Twists ----------
 
-test("Twists: only Sudoku and Binary Grid have one, with a name, rule and size", () => {
-  assert.deepEqual(PUZZLES.filter((p) => p.twist).map((p) => p.id).sort(), ["binary", "sudoku"]);
+test("Twists: Sudoku, Binary Grid, Zip and Lights Out have one, with a name, rule and size", () => {
+  assert.deepEqual(PUZZLES.filter((p) => p.twist).map((p) => p.id).sort(), ["binary", "lights-out", "sudoku", "zip"]);
   for (const p of PUZZLES) assert.deepEqual(levelsOf(p), p.twist ? [...LEVELS, "twist"] : LEVELS);
   for (const p of PUZZLES.filter((x) => x.twist)) assert.ok(p.sizes.twist && p.twist.name && p.twist.rule);
 });
@@ -1529,4 +1529,53 @@ test("Binary Grid Twist: a broken sign turns both squares red, and a wrong grid 
   const flipped = { ...state, marks: state.solution, signs: state.signs.map((s, k) => (k === 0 ? { ...s, same: !s.same } : s)) };
   assert.equal(binary.isWon(flipped), false);
   assert.ok(binary.isWon({ ...state, marks: state.solution }));
+});
+
+test("Lights Out Twist (Wraparound): a tap on an edge flips the far side, and the fewest taps solve it", () => {
+  // A corner flips itself, its two neighbours, and the squares across both edges.
+  assert.deepEqual(lightNeighbors(5, 0, true).sort((a, b) => a - b), [0, 1, 4, 5, 20]);
+  assert.deepEqual(lightNeighbors(5, 0).sort((a, b) => a - b), [0, 1, 5]);
+  for (const seed of ["a", "b", "c", "d", "e"]) {
+    const { size, board, par, wrap } = createLightsOut("twist", seed);
+    assert.equal(size, 5);
+    assert.equal(wrap, true);
+    const taps = solve(board, size, true);
+    assert.equal(taps.length, par);
+    let b = board;
+    for (const cell of taps) b = press(b, size, cell, true);
+    assert.ok(lightsOff(b));
+  }
+  const lights = PUZZLES.find((p) => p.id === "lights-out");
+  const state = lights.create("twist", "a");
+  assert.match(lights.hintText(state, 0), /bottom and right edges/);
+  assert.equal(lights.hintText(state, 12), undefined);
+  assert.equal(lights.hintText(lights.create("easy", "a"), 0), undefined);
+});
+
+test("Zip Twist (Walls): walls never block the answer, it's the only path, and hints solve it", () => {
+  const zip = PUZZLES.find((p) => p.id === "zip");
+  for (const seed of ["a", "b", "c", "d", "e", "f"]) {
+    const { size, numbers, solution, walls } = createZip("twist", seed);
+    assert.equal(size, 6);
+    assert.ok(walls.length >= 1);
+    const blocked = wallSet(walls);
+    for (let k = 1; k < solution.length; k++) assert.ok(!blocked.has(wallKey(solution[k - 1], solution[k])));
+    const paths = findPaths(size, numbers, 2, null, Infinity, blocked);
+    assert.equal(paths.length, 1);
+    assert.deepEqual(paths[0], solution);
+    // Without the walls, the same numbers fit more than one path.
+    assert.equal(findPaths(size, numbers, 2).length, 2);
+    let state = zip.create("twist", seed);
+    for (let n = 0; n < 40 && !zip.isWon(state); n++) {
+      const hint = nextZipHint(state);
+      assert.equal(hint.kind, "next");
+      state = zip.tap(state, hint.cells[0]).state;
+    }
+    assert.ok(zip.isWon(state));
+  }
+  // A tap can't take the line through a wall.
+  const state = zip.create("twist", "a");
+  const [a, b] = state.walls[0];
+  const at = { ...state, path: [a] };
+  assert.equal(zip.tap(at, b).moved, 0);
 });
