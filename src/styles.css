@@ -30,6 +30,7 @@
   --q-line: #2b2f5a; --q-thin: rgba(31, 35, 80, 0.18);
   --nono-fill: #2b2f5a; --nono-line: rgba(31, 35, 80, 0.16); --nono-thick: rgba(31, 35, 80, 0.55);
   --bin-0: #dce8fb; --bin-0-text: #1e4f9c; --bin-1: #3949ab; --bin-1-text: #ffffff; --bin-line: rgba(31, 35, 80, 0.18);
+  --lu-wall: #2b2f5a; --lu-wall-text: #ffffff; --lu-lit: #fff1a8; --lu-dark: #ffffff;
   --wood: #e6bf86; --wood-edge: #c8965a; --hole: #7a4f25; --peg: #e5533d; --peg-hi: #ff9a7a;
   color-scheme: light;
 }
@@ -66,6 +67,7 @@
   --wood: #7a5634; --wood-edge: #5a3d22; --hole: #2c1b0c; --peg: #ff7a5c; --peg-hi: #ffc2ad;
   color-scheme: dark;
   --bin-0: #2b3d6b; --bin-0-text: #c4dbff; --bin-1: #8c9eff; --bin-1-text: #12142a; --bin-line: rgba(232, 234, 255, 0.16);
+  --lu-wall: #05060f; --lu-wall-text: #e8eaff; --lu-lit: #a8862a; --lu-dark: #3d4380;
 }
 
 * { box-sizing: border-box; }
@@ -469,6 +471,30 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .bin.hint-v0::after { content: "0"; }
 .bin.hint-v1::after { content: "1"; }
 .bin.hint-wrong::after { content: "✕"; font-size: calc(var(--cell) * 0.8); text-shadow: 0 0 3px #fff; }
+
+/* Light Up: black walls, white squares that turn yellow when lit. */
+.board-light-up { border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); }
+.lu {
+  border-radius: 0; background: var(--lu-dark); border: 1px solid var(--bin-line);
+  font-size: calc(var(--cell) * 0.55); line-height: 1; color: var(--text);
+}
+.lu.is-lit { background: var(--lu-lit); }
+.lu.is-dot { color: var(--muted); font-size: calc(var(--cell) * 0.36); font-weight: 700; }
+.lu.is-clash { background: var(--danger); background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.25) 0 5px, transparent 5px 10px); }
+.lu-wall { background: var(--lu-wall); color: var(--lu-wall-text); border-color: var(--lu-wall); font-weight: 900; font-size: calc(var(--cell) * 0.5); }
+.lu-wall.is-done { color: #9be7a0; }
+.lu-wall.is-clash { color: #fff; background: #c62828; background-image: none; }
+.lu:not(.lu-wall):active { filter: brightness(0.92); }
+/* Hints: a steady orange outline (with a dark edge, so it shows on yellow too); the square to
+   mark shows a pulsing bulb or ✕, and a wrong mark gets an orange ✕. */
+.board-light-up .lu.is-hint { outline: 3px solid #ff6d00; outline-offset: -3px; box-shadow: inset 0 0 0 4px #1f2350; z-index: 1; animation: none; }
+.board-light-up .lu-wall.is-hint { box-shadow: inset 0 0 0 4px #fff; }
+.lu.hint-bulb::after, .lu.hint-dot::after, .lu.hint-wrong::after {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: #ff6d00; font-weight: 900; animation: hint-ring 1s ease-in-out infinite;
+}
+.lu.hint-bulb::after { content: "💡"; font-size: calc(var(--cell) * 0.55); opacity: 0.6; }
+.lu.hint-dot::after, .lu.hint-wrong::after { content: "✕"; font-size: calc(var(--cell) * 0.7); text-shadow: 0 0 3px #fff; }
 
 /* Upright, Sudoku sits low in its space, so hint messages above it have room and cover nothing. */
 .board-area:has(> .board-sudoku:not([data-wide])) { align-items: flex-end; }

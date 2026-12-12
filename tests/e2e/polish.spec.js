@@ -3,10 +3,11 @@ import { createQueens } from "../../src/puzzles/queens.js";
 import { createNonogram } from "../../src/puzzles/nonogram.js";
 import { createCode } from "../../src/puzzles/codebreaker.js";
 import { createZip } from "../../src/puzzles/zip.js";
-import { dailyRotation, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
+import { dailyRotation, fifthDailyRotation, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
 import { createBridges } from "../../src/puzzles/bridges.js";
 import { createSudoku } from "../../src/puzzles/sudoku.js";
 import { createBinary } from "../../src/puzzles/binary.js";
+import { createLightUp } from "../../src/puzzles/light-up.js";
 import { solve as solveLights } from "../../src/puzzles/lights-out.js";
 import * as h from "./helpers.js";
 
@@ -633,6 +634,16 @@ for (const theme of ["light", "dark"]) test(`Zip (${theme}): a hint shows the ne
   }
 });
 
+test("after Light Up arrives, days from the four-of-ten rotation still count for the streak", async ({ page }) => {
+  const done = { time: 1 };
+  const setOn = (rotation, day) => Object.fromEntries(rotation(day).map((p) => [p.id, done]));
+  const daily = { "2026-11-01": setOn(fifthDailyRotation, "2026-11-01"), "2026-11-02": setOn(fifthDailyRotation, "2026-11-02") };
+  const firstSeen = { queens: "2026-10-01", nonogram: "2026-10-10", codebreaker: "2026-10-20", zip: "2026-10-20", binary: "2026-10-25", sudoku: "2026-10-28", bridges: "2026-10-30" };
+  await h.openApp(page, { storage: { daily, firstSeen } });
+  await expect(page.locator("#daily-streak")).toHaveText("🔥 2-day streak");
+  for (const { id } of dailyRotation(h.TODAY)) await expect(page.locator(`[data-daily="${id}"]`)).toHaveCount(1);
+});
+
 test("after Bridges arrives, days from the four-of-nine rotation still count for the streak", async ({ page }) => {
   const done = { time: 1 };
   const setOn = (rotation, day) => Object.fromEntries(rotation(day).map((p) => [p.id, done]));
@@ -675,7 +686,7 @@ test("the daily set is today's four of seven, and days from the first rotation s
   for (const id of today) await expect(page.locator(`[data-daily="${id}"]`)).toHaveCount(1);
 });
 
-for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["minesweeper", "queens", "zip", "binary", "sudoku", "bridges"]) test(`held sideways (${width}×${height}), ${id} hint messages never cover the buttons, the timer or a glowing square`, async ({ page }) => {
+for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["minesweeper", "queens", "zip", "binary", "sudoku", "bridges", "light-up"]) test(`held sideways (${width}×${height}), ${id} hint messages never cover the buttons, the timer or a glowing square`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   {
     await h.openApp(page);
@@ -696,7 +707,7 @@ for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["mines
 
 // ---------- Home ----------
 
-for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on one screen on a ${width}×${height} phone, with all 11 puzzles in a grid`, async ({ page }) => {
+for (const [width, height] of [[384, 832], [360, 780]]) test(`Home fits on one screen on a ${width}×${height} phone, with all 12 puzzles in a grid`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await h.openApp(page, { storage: { stats: { "lights-out": { easy: { solved: 2, bestTime: 42_000, bestMoves: 5 } } } } });
   const layout = await page.evaluate(() => {
@@ -846,7 +857,7 @@ for (const [width, height, screens] of [[384, 832, 1.0], [360, 780, 1.15]]) test
   await h.openApp(page);
   await page.locator("#help-btn").click();
   await expect(page.locator("#guide-overlay")).toBeVisible();
-  await expect(page.locator("#guide-body .guide-row")).toHaveCount(11);
+  await expect(page.locator("#guide-body .guide-row")).toHaveCount(12);
   await expect(page.locator("#guide-body")).toContainText("streak");
   await expect(page.locator("#guide-body .guide-list ul")).toHaveCount(0); // no rules until a game is picked
   const [scroll, view] = await page.locator("#guide-body").evaluate((el) => [el.scrollHeight, el.clientHeight]);
@@ -1187,4 +1198,94 @@ for (const [width, height] of [[384, 832], [360, 780], [832, 384], [780, 360]]) 
   expect(fit.right).toBeLessThanOrEqual(width + 1);
   expect(fit.bottom).toBeLessThanOrEqual(height + 1);
   expect(fit.cell).toBeGreaterThanOrEqual(width > height ? 26 : 30);
+});
+
+// ---------- Light Up ----------
+
+/** Taps the hinted square as the hint's words say: once, or twice for a ✕. */
+async function followLightUpHint(page) {
+  await page.locator("#hint-btn").click();
+  const text = await page.locator("#toast").textContent();
+  const target = Number(await page.locator("#board .lu.hint-bulb, #board .lu.hint-dot, #board .lu.hint-wrong").first().getAttribute("data-index"));
+  await h.tapCell(page, target);
+  if (/tap it twice|tap twice/i.test(text)) await h.tapCell(page, target);
+}
+
+test("Light Up: taps cycle bulb → ✕ → empty, bulbs light their lines, and following hints solves it", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "light-up", "easy");
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { walls, solution } = createLightUp("easy", seed);
+  await expect(page.locator("#board .lu-wall")).toHaveCount(walls.filter((v) => v !== null).length);
+  await expect(page.locator("#game-moves-label")).toHaveText("Lit");
+  const free = walls.findIndex((v, i) => v === null && i % 7 < 6 && walls[i + 1] === null); // has an open square beside it
+  const square = page.locator(`#board [data-index="${free}"]`);
+  await square.click();
+  await expect(square).toHaveClass(/is-bulb/);
+  await expect(square).toHaveClass(/is-lit/);
+  expect(await page.locator("#board .lu.is-lit").count()).toBeGreaterThan(1); // it shines along its row and column
+  await square.click();
+  await expect(square).toHaveClass(/is-dot/);
+  await expect(square).toHaveText("✕");
+  await square.click();
+  await expect(square).not.toHaveClass(/is-bulb|is-dot/);
+  // Two bulbs that see each other turn red.
+  const seen = walls.findIndex((v, i) => v === null && i !== free && Math.floor(i / 7) === Math.floor(free / 7) && walls.slice(Math.min(i, free), Math.max(i, free)).every((w) => w === null));
+  if (seen !== -1) {
+    await square.click();
+    await h.tapCell(page, seen);
+    await expect(square).toHaveClass(/is-clash/);
+    await page.locator("#undo-btn").click();
+    await page.locator("#undo-btn").click();
+  }
+  for (let n = 0; n < 80 && !(await page.locator("#result-overlay").isVisible()); n++) {
+    await followLightUpHint(page);
+    await page.clock.runFor(700);
+  }
+  await expect(page.locator("#result-title")).toHaveText("Light Up solved!");
+  expect(solution.filter(Boolean).length).toBeGreaterThan(0);
+});
+
+for (const theme of ["light", "dark"]) test(`Light Up (${theme}): hints outline the square and its reason, including numbered walls`, async ({ page }) => {
+  await h.openApp(page, { storage: { theme } });
+  await h.play(page, "light-up", "medium");
+  let sawWall = false;
+  for (let k = 0; k < 14; k++) {
+    await page.locator("#hint-btn").click();
+    const hinted = page.locator("#board .lu.is-hint");
+    expect(await hinted.count()).toBeGreaterThanOrEqual(1);
+    for (const el of await hinted.all()) {
+      const style = await el.evaluate((node) => ({ outline: getComputedStyle(node).outlineColor, width: getComputedStyle(node).outlineWidth, wall: node.classList.contains("lu-wall") }));
+      expect(style.outline).toBe("rgb(255, 109, 0)");
+      expect(style.width).toBe("3px");
+      sawWall ||= style.wall;
+    }
+    await expect(page.locator("#board .lu.hint-bulb, #board .lu.hint-dot, #board .lu.hint-wrong")).toHaveCount(1);
+    await followLightUpHint(page);
+  }
+  expect(sawWall, "a numbered wall was outlined").toBe(true);
+  // A wrong bulb is pointed out with an orange ✕.
+  const { seed } = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_current")));
+  const { walls, solution } = createLightUp("medium", seed);
+  const marks = await page.locator("#board [data-index]").evaluateAll((list) => list.map((el) => el.classList.contains("is-bulb") || el.classList.contains("is-dot")));
+  const wrong = walls.findIndex((v, i) => v === null && !solution[i] && !marks[i]);
+  await h.tapCell(page, wrong);
+  await page.locator("#hint-btn").click();
+  await expect(page.locator(`#board [data-index="${wrong}"]`)).toHaveClass(/hint-wrong/);
+  await expect(page.locator("#toast")).toContainText("doesn't belong");
+});
+
+for (const [width, height] of [[384, 832], [360, 780], [320, 568], [832, 384], [780, 360]]) test(`Light Up Hard (10×10) fits a ${width}×${height} screen`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await h.openApp(page);
+  await h.play(page, "light-up", "hard");
+  const fit = await page.evaluate(() => {
+    const cell = document.querySelector("#board [data-index]").getBoundingClientRect();
+    const board = document.getElementById("board").getBoundingClientRect();
+    return { cell: cell.width, right: board.right, bottom: board.bottom, scrolling: document.getElementById("board-area").classList.contains("is-scrolling") };
+  });
+  expect(fit.scrolling).toBe(false);
+  expect(fit.right).toBeLessThanOrEqual(width + 1);
+  expect(fit.bottom).toBeLessThanOrEqual(height + 1);
+  expect(fit.cell).toBeGreaterThanOrEqual(width > height ? 26 : 28);
 });

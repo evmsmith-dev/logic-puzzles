@@ -10,6 +10,7 @@ import { CODE_LEVELS, PEG_COLORS, createCode, nextCodeHint, score } from "./code
 import { ZIP_LEVELS, createZip, nextZipHint } from "./zip.js";
 import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextSudokuHint, shapeOf } from "./sudoku.js";
 import { BRIDGES_LEVELS, bridgeTotals, createBridges, isSolved as bridgesSolved, nextBridgesHint } from "./bridges.js";
+import { BULB as LU_BULB, DOT as LU_DOT, LIGHTUP_LEVELS, brokenSquares as luBroken, createLightUp, isSolved as lightUpSolved, litSquares, nextLightUpHint } from "./light-up.js";
 import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextBinaryHint } from "./binary.js";
 import { PEG_LEVELS, applyJump, createPegJump, fullBoard, goodJump, has, holeCount, legalJumps, pegsLeft, rating, rowCol } from "./peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clashingQueens, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, withAutoCrosses } from "./queens.js";
@@ -1186,7 +1187,112 @@ const bridges = {
   look: { gap: 0 },
 };
 
-export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, binary, sudoku, bridges, pegJump];
+// ---------- Light Up ----------
+
+const LU_NEXT = new Map([[null, LU_BULB], [LU_BULB, LU_DOT], [LU_DOT, null]]); // a tap goes empty → bulb → ✕ → empty
+const luHints = new WeakMap(); // worked out once per state
+const luHint = (state) => {
+  if (!luHints.has(state)) luHints.set(state, nextLightUpHint(state));
+  return luHints.get(state);
+};
+const luS = (n) => (n === 1 ? "" : "s");
+
+const lightUp = {
+  id: "light-up",
+  name: "Light Up",
+  emoji: "🔦",
+  tagline: "Light every square",
+  addedLater: true,
+  sizes: Object.fromEntries(Object.entries(LIGHTUP_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  rules: [
+    "Put <strong>bulbs</strong> in the open squares until <strong>every open square is lit</strong> (turns yellow).",
+    "A bulb lights its own square and shines along its row and column until a black wall stops it.",
+    "<strong>No bulb may shine on another bulb.</strong>",
+    "A number on a wall says exactly how many bulbs touch it, above, below, left and right. Walls without a number can have any.",
+    "Tap a square for a bulb, again for ✕ (no bulb here), and a third time to clear it. Drag to do the same to several squares.",
+    "Mistakes turn red. Every puzzle has one answer you can reach by logic, with no guessing — tap 💡 Hint to see the next step and why.",
+  ],
+  create(level, seed) {
+    const { size, walls, solution } = createLightUp(level, seed);
+    return { size, walls, solution, marks: walls.map(() => null), history: [], par: null };
+  },
+  restart: (state) => ({ ...state, marks: state.walls.map(() => null), history: [] }),
+  tap(state, index) {
+    if (state.walls[index] !== null) return { state, moved: 0 };
+    const marks = state.marks.slice();
+    marks[index] = LU_NEXT.get(marks[index]);
+    return { state: { ...state, marks, history: [...state.history, state.marks] }, moved: 1 };
+  },
+  // Dragging does what a tap on the first square would, to every square that matches it.
+  paintValue: (state, start) => (state.walls[start] !== null ? undefined : LU_NEXT.get(state.marks[start])),
+  paint(state, index, { first = false, value, from }) {
+    if (value === undefined || state.walls[index] !== null || state.marks[index] !== from) return state;
+    const marks = state.marks.slice();
+    marks[index] = value;
+    return { ...state, marks, history: first ? [...state.history, state.marks] : state.history };
+  },
+  paintFeel: (value) => ({ sound: value === null ? "clear" : value === LU_BULB ? "light" : "cross", haptic: "tap" }),
+  undo: (state) => (state.history.length ? { ...state, marks: state.history.at(-1), history: state.history.slice(0, -1) } : state),
+  canUndo: (state) => state.history.length > 0,
+  isWon: (state) => lightUpSolved(state.walls, state.size, state.marks),
+  winText: () => "Every square is lit!",
+  // The square to mark first, then the squares that show why (outlined too).
+  hint(state) {
+    const next = luHint(state);
+    if (!next) return null;
+    const why = [next.wall, next.dark].filter((i) => i !== undefined && i !== next.cell);
+    const others = next.rule === "number" ? next.open.filter((i) => i !== next.cell) : [];
+    return [next.cell, ...why, ...others];
+  },
+  hintText(state) {
+    const next = luHint(state);
+    if (!next) return "Nothing left to work out.";
+    if (next.wrong) {
+      return next.value === LU_DOT
+        ? "The glowing bulb doesn't belong there. Tap it once to change it to ✕."
+        : "The glowing square needs a bulb, not ✕. Tap it twice (✕ → empty → bulb).";
+    }
+    const n = next.wall === undefined ? null : state.walls[next.wall];
+    if (next.rule === "number") {
+      const { need } = next;
+      return need === next.open.length && need > 1
+        ? `The outlined ${n} needs ${need} more bulbs and has just ${need} open squares beside it, so all of them get bulbs. Tap the glowing one.`
+        : `The outlined ${n} needs ${need} more bulb${luS(need)}, and the glowing square is its only open square left. Tap it once for a bulb.`;
+    }
+    if (next.rule === "only") {
+      return next.dark === next.cell
+        ? "Nothing else can light the glowing square: every square in its row and column is lit or ✕. So it needs a bulb itself. Tap it once."
+        : "The outlined square can only be lit from the glowing square; every other square in its line is lit or ✕. Tap it once for a bulb.";
+    }
+    if (next.rule === "full") {
+      return n === 0
+        ? "The outlined 0 can't touch any bulb, so the glowing square can't have one. Mark it ✕ (tap twice)."
+        : `The outlined ${n} already has its ${n} bulb${luS(n)}, so the glowing square can't have one. Mark it ✕ (tap twice).`;
+    }
+    return next.dark !== undefined
+      ? "A bulb on the glowing square would leave the outlined square with no way to be lit. Mark it ✕ (tap twice)."
+      : `A bulb on the glowing square would leave the outlined ${n} without room for its bulbs. Mark it ✕ (tap twice).`;
+  },
+  /** What a hint suggests for its square: a bulb or a ✕, shown faintly inside it. */
+  hintPreview: (state) => luHint(state)?.value ?? null,
+  hintTarget: (state) => luHint(state)?.cell ?? null,
+  feel(before, after, index) {
+    const m = after.marks[index];
+    if (m === LU_BULB && luBroken(after.walls, after.size, after.marks).has(index)) return { sound: "clash", haptic: "clash" };
+    return { sound: m === null ? "clear" : m === LU_BULB ? "light" : "cross", haptic: m === null ? null : "tap" };
+  },
+  counter(state) {
+    const lit = litSquares(state.walls, state.size, state.marks);
+    const whites = state.walls.filter((v) => v === null).length;
+    return ["Lit", `${state.walls.filter((v, i) => v === null && lit[i]).length}/${whites}`];
+  },
+  showMoves: false,
+  clashes: (state) => luBroken(state.walls, state.size, state.marks),
+  grid: (state) => [state.size, state.size],
+  look: { gap: 0 },
+};
+
+export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, binary, sudoku, bridges, lightUp, pegJump];
 
 /** The puzzles that take turns in the daily set. */
 export const DAILY_PUZZLES = PUZZLES.filter((puzzle) => puzzle.daily !== false);
@@ -1227,26 +1333,32 @@ export const dailyRotation = (day) => rotate(DAILY_PUZZLES, day);
  * The second rotation (from when Code Breaker and Zip arrived until Binary Grid did): four of
  * seven. Kept so streaks from those days still count.
  */
-export const secondDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["binary", "sudoku", "bridges"].includes(puzzle.id)), day);
+export const secondDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["binary", "sudoku", "bridges", "light-up"].includes(puzzle.id)), day);
 
 /**
  * The third rotation (from when Binary Grid arrived until Sudoku did): four of eight. Kept so
  * streaks from those days still count.
  */
-export const thirdDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["sudoku", "bridges"].includes(puzzle.id)), day);
+export const thirdDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["sudoku", "bridges", "light-up"].includes(puzzle.id)), day);
 
 /**
  * The fourth rotation (from when Sudoku arrived until Bridges did): four of nine. Kept so
  * streaks from those days still count.
  */
-export const fourthDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => puzzle.id !== "bridges"), day);
+export const fourthDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["bridges", "light-up"].includes(puzzle.id)), day);
+
+/**
+ * The fifth rotation (from when Bridges arrived until Light Up did): four of ten. Kept so
+ * streaks from those days still count.
+ */
+export const fifthDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => puzzle.id !== "light-up"), day);
 
 /**
  * The first rotation (from when Nonogram arrived until Code Breaker and Zip did): four of five,
  * each sitting out one day in five. Kept so streaks from those days still count.
  */
 export function firstDailyRotation(day) {
-  const pool = DAILY_PUZZLES.filter((puzzle) => !["codebreaker", "zip", "binary", "sudoku", "bridges"].includes(puzzle.id));
+  const pool = DAILY_PUZZLES.filter((puzzle) => !["codebreaker", "zip", "binary", "sudoku", "bridges", "light-up"].includes(puzzle.id));
   const rest = dayNumber(day) % pool.length;
   return pool.filter((_, i) => i !== rest);
 }

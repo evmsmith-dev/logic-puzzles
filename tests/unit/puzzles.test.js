@@ -5,9 +5,10 @@ import { MINESWEEPER_LEVELS, countMines, createMinesweeper, isCleared, open, sol
 import { PEG_LEVELS, allJumps, applyJump, canFinish, createPegJump, fullBoard, goodJump, holeAt, holeCount, legalJumps, pegsLeft, rating, rowCol, startHoles } from "../../src/puzzles/peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clash, clashingQueens, countSolutions, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, touching } from "../../src/puzzles/queens.js";
 import { createSlidingTiles, isSolvable, isSolved as tilesInOrder, slide, solveSmall, solvedBoard } from "../../src/puzzles/sliding-tiles.js";
-import { DAILY_PUZZLES, PUZZLES, dailyRotation, dailyTurn, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
+import { DAILY_PUZZLES, PUZZLES, dailyRotation, dailyTurn, fifthDailyRotation, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
 import { BRIDGES_LEVELS, createBridges, crossingsOf, isSolved as bridgesSolved, linksOf, nextBridge, solveByLogic as solveBridges } from "../../src/puzzles/bridges.js";
 import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextPlacement, shapeOf, solveByLogic as solveSudoku } from "../../src/puzzles/sudoku.js";
+import { BULB, DOT, LIGHTUP_LEVELS, WALL, brokenSquares as luBroken, createLightUp, isSolved as lightUpSolved, litSquares, nextStep as lightUpStep, solveByLogic as solveLightUp } from "../../src/puzzles/light-up.js";
 import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextStep as binaryStep, solveByLogic as solveBinary } from "../../src/puzzles/binary.js";
 import { CODE_LEVELS, createCode, possibleCodes, score } from "../../src/puzzles/codebreaker.js";
 import { ZIP_LEVELS, createZip, findPaths } from "../../src/puzzles/zip.js";
@@ -410,7 +411,7 @@ test("Peg Jump: stuck with pegs left ends the round with a rating, and hints say
 test("Peg Jump stays out of the daily set", () => {
   assert.equal(pegJump.daily, false);
   assert.ok(!DAILY_PUZZLES.includes(pegJump));
-  assert.equal(DAILY_PUZZLES.length, 10, "the ten that take turns in the daily set");
+  assert.equal(DAILY_PUZZLES.length, 11, "the eleven that take turns in the daily set");
 });
 
 // ---------- Moves through the shared puzzle interface ----------
@@ -617,10 +618,10 @@ test("Nonogram: tap cycles fill → ✕ → empty; drags paint and undo in one s
   assert.match(nonogram.winText(solved), start.name ? /You drew/ : /complete/);
 });
 
-test("the daily set rotates: four of the ten each day, each coming up 4 days in 10, in different groups", () => {
+test("the daily set rotates: four of the eleven each day, each coming up 4 days in 11, in different groups", () => {
   const counts = new Map();
   const sets = new Set();
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 22; i++) {
     const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
     const set = dailyRotation(day);
     assert.equal(set.length, 4);
@@ -630,9 +631,21 @@ test("the daily set rotates: four of the ten each day, each coming up 4 days in 
     for (const p of set) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
     sets.add(set.map((p) => p.id).sort().join());
   }
+  assert.equal(counts.size, 11);
+  assert.deepEqual([...counts.values()], new Array(11).fill(8), "each comes up 8 times in 22 days");
+  assert.ok(sets.size >= 11, "the groups change from day to day");
+});
+
+test("the fifth rotation (four of ten, before Light Up) is kept for streaks from those days", () => {
+  const counts = new Map();
+  for (let i = 0; i < 20; i++) {
+    const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+    for (const p of fifthDailyRotation(day)) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
+  }
   assert.equal(counts.size, 10);
-  assert.deepEqual([...counts.values()], new Array(10).fill(8), "each comes up 8 times in 20 days");
-  assert.ok(sets.size >= 10, "the groups change from day to day");
+  assert.ok(!counts.has("light-up"));
+  assert.deepEqual([...counts.values()], new Array(10).fill(8));
+  assert.deepEqual(fifthDailyRotation("2026-11-03").map((p) => p.id), ["lights-out", "sliding-tiles", "minesweeper", "queens"], "as it was");
 });
 
 test("the fourth rotation (four of nine, before Bridges) is kept for streaks from those days", () => {
@@ -642,7 +655,7 @@ test("the fourth rotation (four of nine, before Bridges) is kept for streaks fro
     for (const p of fourthDailyRotation(day)) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
   }
   assert.equal(counts.size, 9);
-  assert.ok(!counts.has("bridges"));
+  assert.ok(!counts.has("bridges") && !counts.has("light-up"));
   assert.deepEqual(fourthDailyRotation("2026-11-03").map((p) => p.id), ["zip", "binary", "sudoku", "lights-out"], "as it was");
 });
 
@@ -653,7 +666,7 @@ test("the third rotation (four of eight, before Sudoku) is kept for streaks from
     for (const p of thirdDailyRotation(day)) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
   }
   assert.equal(counts.size, 8);
-  assert.ok(!counts.has("sudoku") && !counts.has("bridges"));
+  assert.ok(!counts.has("sudoku") && !counts.has("bridges") && !counts.has("light-up"));
   assert.deepEqual([...counts.values()], new Array(8).fill(8));
   assert.deepEqual(thirdDailyRotation("2026-11-03").map((p) => p.id), ["lights-out", "sliding-tiles", "minesweeper", "queens"], "as it was");
 });
@@ -671,7 +684,7 @@ test("the second rotation (four of seven) is kept exactly as it was, for streaks
 test("the first rotation (four of five) is kept for streaks from those days", () => {
   const set = firstDailyRotation("2026-12-04");
   assert.equal(set.length, 4);
-  assert.ok(set.every((p) => !["codebreaker", "zip", "binary", "sudoku", "bridges", "peg-jump"].includes(p.id)));
+  assert.ok(set.every((p) => !["codebreaker", "zip", "binary", "sudoku", "bridges", "light-up", "peg-jump"].includes(p.id)));
 });
 
 test("Nonogram's daily turn counts its own days, so pictures go in order whatever the rotation's length", () => {
@@ -1283,4 +1296,116 @@ test("Bridges: two 1s never join, and a wrong bridge is the first thing a hint p
   const step = nextBridge({ ...ones, counts: ones.links.map(() => 0) }, { ahead: false });
   const oneOne = ones.links.findIndex((l) => l.a === 0 && l.b === 1);
   assert.notEqual(step.link, oneOne, "the two 1s are never hinted to join");
+});
+
+// ---------- Light Up ----------
+
+const lightUp = PUZZLES.find((puzzle) => puzzle.id === "light-up");
+
+/** Does what each Light Up hint says, tapping as the words say, and checks each hint is right. */
+function followLightUpHints(start) {
+  let state = start;
+  let hints = 0;
+  const rules = new Set();
+  while (!lightUp.isWon(state) && hints++ < 300) {
+    const hint = lightUp.hint(state);
+    assert.notEqual(hint, null, "there's always a hint until the puzzle is solved");
+    const cell = hint[0];
+    const text = lightUp.hintText(state);
+    // Longer messages don't fit beside the board on a small phone held sideways (568×320).
+    assert.ok(text.length <= 150, `hint fits a small sideways phone: ${text}`);
+    const taps = /tap it twice|tap twice/i.test(text) ? 2 : 1;
+    const step = lightUpStep(state.walls, state.size, state.marks);
+    if (step && state.marks[cell] === null) {
+      rules.add(step.rule);
+      const value = taps === 1 ? BULB : DOT;
+      assert.equal(state.solution[cell], value === BULB, `the hint is right: ${text}`);
+    }
+    for (let t = 0; t < taps; t++) state = lightUp.tap(state, cell).state;
+  }
+  return { solved: lightUp.isWon(state), rules };
+}
+
+for (const level of LEVELS) {
+  test(`Light Up ${level}: seeded, one answer by logic alone, and following hints solves it`, () => {
+    const { size } = LIGHTUP_LEVELS[level];
+    const seen = new Set();
+    for (let i = 0; i < (level === "hard" ? 15 : 30); i++) {
+      const state = lightUp.create(level, `l-${i}`);
+      assert.equal(state.size, size);
+      assert.deepEqual(lightUp.create(level, `l-${i}`).walls, state.walls, "same seed, same puzzle");
+      const answer = state.solution.map((b) => (b ? BULB : null));
+      assert.ok(lightUpSolved(state.walls, size, answer), "the answer keeps the rules");
+      const logic = solveLightUp(state.walls, size);
+      assert.ok(logic.solved, "solvable by forced steps, so the answer is the only one");
+      assert.deepEqual(logic.marks.map((m) => m === BULB), state.solution);
+      if (level === "hard") assert.ok(logic.usedLookAhead, "Hard needs the look-ahead step");
+      else assert.ok(solveLightUp(state.walls, size, { lookAhead: false }).solved, `${level} needs only the simple steps`);
+      const { solved, rules } = followLightUpHints(state);
+      assert.ok(solved, `${level} l-${i}`);
+      for (const r of rules) seen.add(r);
+    }
+    assert.ok(seen.has("number") && seen.has("only"), `the main steps come up: ${[...seen]}`);
+    if (level === "hard") assert.ok(seen.has("ahead"));
+  });
+}
+
+test("Light Up: following hints after mistakes still solves it, and a wrong mark is pointed out first", () => {
+  for (let i = 0; i < 20; i++) {
+    let state = lightUp.create("medium", `oops-${i}`);
+    const wrongBulb = state.walls.findIndex((v, k) => v === null && !state.solution[k]);
+    const wrongDot = state.solution.findIndex((b) => b);
+    state = lightUp.tap(state, wrongBulb).state; // a bulb where none belongs
+    assert.deepEqual(lightUp.hint(state), [wrongBulb]);
+    assert.match(lightUp.hintText(state), /doesn't belong/);
+    state = lightUp.tap(lightUp.tap(state, wrongDot).state, wrongDot).state; // ✕ where a bulb belongs
+    assert.ok(followLightUpHints(state).solved);
+  }
+});
+
+test("Light Up: puzzles are made quickly, even Hard", () => {
+  const started = Date.now();
+  for (let i = 0; i < 10; i++) createLightUp("hard", `speed-${i}`);
+  assert.ok(Date.now() - started < 2000, `10 Hard puzzles in ${Date.now() - started} ms`);
+});
+
+test("Light Up: bulbs light their row and column up to a wall; clashes and wrong numbers show", () => {
+  // . . # .
+  // . . 1 .
+  // . . . .
+  // # . . .
+  const N = null;
+  const walls = [N, N, WALL, N, N, N, 1, N, N, N, N, N, WALL, N, N, N];
+  const marks = walls.map(() => null);
+  marks[0] = BULB;
+  const lit = litSquares(walls, 4, marks);
+  assert.deepEqual([0, 1, 4, 8].map((i) => lit[i]), [true, true, true, true]);
+  assert.equal(lit[3], false, "the wall stops the light");
+  assert.equal(lit[12], false, "a wall is never lit");
+  marks[8] = BULB; // shines on the bulb at 0
+  assert.ok(luBroken(walls, 4, marks).has(0) && luBroken(walls, 4, marks).has(8));
+  const crowded = walls.map(() => null);
+  crowded[5] = BULB;
+  crowded[7] = BULB; // two bulbs beside the 1
+  assert.ok(luBroken(walls, 4, crowded).has(6));
+});
+
+test("Light Up: taps cycle empty → bulb → ✕ → empty; walls don't change; drags paint like a tap; undo", () => {
+  const start = lightUp.create("easy", "taps");
+  const free = start.walls.indexOf(null);
+  const wall = start.walls.findIndex((v) => v !== null);
+  const bulb = lightUp.tap(start, free).state;
+  assert.equal(bulb.marks[free], BULB);
+  const dot = lightUp.tap(bulb, free).state;
+  assert.equal(dot.marks[free], DOT);
+  assert.equal(lightUp.tap(dot, free).state.marks[free], null);
+  assert.equal(lightUp.tap(start, wall).moved, 0, "a wall can't be tapped");
+  assert.deepEqual(lightUp.undo(dot).marks, bulb.marks);
+  const others = start.walls.flatMap((v, i) => (v === null && i !== free ? [i] : [])).slice(0, 2);
+  const value = lightUp.paintValue(start, free);
+  let dragged = lightUp.paint(start, free, { first: true, value, from: null });
+  for (const i of others) dragged = lightUp.paint(dragged, i, { value, from: null });
+  assert.deepEqual([free, ...others].map((i) => dragged.marks[i]), [BULB, BULB, BULB]);
+  assert.equal(lightUp.paint(dragged, wall, { value, from: null }).marks[wall], null, "a drag skips walls");
+  assert.deepEqual(lightUp.undo(dragged).marks, start.marks, "one drag, one undo");
 });

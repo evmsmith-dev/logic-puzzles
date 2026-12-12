@@ -131,6 +131,7 @@ export const PUZZLE_MUSIC = {
   binary: { style: "lofi", root: 277.18 }, // C♯
   sudoku: { style: "lofi", root: 329.63 }, // E
   bridges: { style: "marimba", root: 233.08 }, // B♭
+  "light-up": { style: "lofi", root: 185.0 }, // F♯
 };
 
 /** The style and key for a puzzle, given the "Music style" setting (mix, lofi or marimba). */
