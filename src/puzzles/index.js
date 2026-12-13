@@ -343,10 +343,11 @@ const pegJump = {
   tagline: "Jump pegs until only one is left",
   daily: false, // not part of the daily set
   scored: true, // ending with pegs left is a ranked finish (see lostResult)
-  sizes: Object.fromEntries(Object.entries(PEG_LEVELS).map(([level, { rows }]) => [level, `${holeCount(rows)} holes`])),
+  sizes: Object.fromEntries(Object.entries(PEG_LEVELS).map(([level, { rows }]) => [level, `${holeCount(rows)} holes${{ easy: " · easier start", medium: " · harder start" }[level] ?? ""}`])),
   rules: [
     "Tap a peg, then the empty hole it should land in. A peg jumps over one neighbor in a straight line, and the jumped peg comes off.",
     "Keep jumping until no jumps are left. Finish with just one peg to win.",
+    "Easy and Medium use the same 15-hole board. Easy starts with a corner or the middle of a side empty, which leaves more ways to win. Medium starts with a trickier hole empty.",
     "The fewer pegs left the better: 1 is Genius, 2 is Pretty smart, 3 is Not bad. Your best finish on each level is kept.",
     "↶ Undo takes back a jump. 💡 Hint shows a jump that can still finish with one peg.",
   ],
