@@ -4,6 +4,7 @@ import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, levelName, le
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { addDays, dateKey, newSeed } from "./lib/random.js";
 import { bestWeeklyRun, currentEvent, findEvent, holidayBadges, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
+import { STREAK_MILESTONES, earnTrophies, levelDone, trophyGoals, trophyName } from "./lib/trophies.js";
 import { KEYS, readJson, requestPersistentStorage, writeJson } from "./storage.js";
 import { getSettings, onSettingsChange, setting, updateSettings } from "./lib/settings.js";
 import { audioSettingsChanged, play, setMood, unlockAudio } from "./ui/audio.js";
@@ -24,6 +25,7 @@ const app = {
   daily: readJson(KEYS.daily, {}),
   weekly: readJson(KEYS.weekly, {}), // the weekly big one solved, by its week's Monday
   events: readJson(KEYS.events, {}), // event doors solved: { [eventId]: { [door]: result } }
+  trophies: readJson(KEYS.trophies, {}), // trophies earned, kept for good: { [id]: day earned }
   levels: readJson("levels", {}), // last level chosen per puzzle
   firstSeen: readJson("firstSeen", {}), // the day a puzzle added in an update first appeared here
   introSeen: readJson("introSeen", null), // puzzles whose rules have been shown once
@@ -103,10 +105,20 @@ const NEW_FOR_DAYS = 28;
 const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
 /** True once a level has been solved (Peg Jump: finished with one peg). */
-const levelSolved = (puzzleId, level) => {
-  const entry = app.stats[puzzleId]?.[level];
-  return Boolean(entry?.solved > 0 || entry?.bestScore === 1);
-};
+const levelSolved = (puzzleId, level) => levelDone(app.stats, puzzleId, level);
+
+/**
+ * Saves any trophy whose goal is now met (see src/lib/trophies.js), so it's kept even if the
+ * streak that earned it ends. Returns { goals, fresh }: every trophy, and those earned just now.
+ */
+function updateTrophies() {
+  const today = dateKey();
+  const goals = trophyGoals(PUZZLES, app.stats, streakInfo(app.daily, today, dailyIds).best);
+  let fresh;
+  ({ trophies: app.trophies, fresh } = earnTrophies(app.trophies, goals, today));
+  if (fresh.length) writeJson(KEYS.trophies, app.trophies);
+  return { goals, fresh };
+}
 
 const isNew = (puzzle, today) =>
   Boolean(puzzle.added) && today >= puzzle.added && today < addDays(puzzle.added, NEW_FOR_DAYS) && !app.stats[puzzle.id];
@@ -802,6 +814,8 @@ function finishGame(won) {
   let primary = null;
   let secondary = ["Home", () => backToHome()];
   if (game.challenge) ({ text, primary, secondary } = challengeResult(game.challenge, bestNote, puzzle.winText?.(game.state)));
+  const { fresh } = updateTrophies();
+  if (fresh.length) text = `${text ? `${text} ` : ""}🏆 New trophy: ${fresh.map(trophyName).join(", ")}!`;
   showResult({
     emoji: "🎉",
     art: puzzle.resultArt?.(game.state) ?? null,
@@ -948,7 +962,7 @@ function showGuide() {
   openOverlay("guide-overlay");
 }
 
-/** The trophy shelf: best runs, every weekly medal, and a badge per holiday, kept for good. */
+/** The trophy shelf: best runs, every weekly medal, a badge per holiday, and badges for milestones, twists and no-hint Hard solves, kept for good. */
 function showTrophies() {
   const today = dateKey();
   const { streak, best } = streakInfo(app.daily, today, dailyIds);
@@ -982,6 +996,28 @@ function showTrophies() {
     </li>`;
   }).join("");
 
+  // Badges earned by playing: kept once earned (app.trophies), greyed out until then.
+  const { goals } = updateTrophies();
+  const earned = (goal) => Boolean(app.trophies[goal.id]);
+  const badge = (goal, { icon, title, note, colors, extra = "" }) => {
+    const won = earned(goal);
+    return `<li class="trophy-badge${won ? " is-earned" : ""}" style="--ev-a: ${colors[0]}; --ev-b: ${colors[1]}" aria-label="${title}: ${won ? `earned${note ? `, ${note}` : ""}` : note}">
+      <span class="trophy-badge-emoji${icon.startsWith("<") ? " is-game" : ""}" aria-hidden="true">${icon}${extra}</span>
+      <strong aria-hidden="true">${title}</strong>
+      <small aria-hidden="true">${note}</small>
+    </li>`;
+  };
+  const gameColors = (puzzle) => [tileColor(puzzle.id), `color-mix(in srgb, ${tileColor(puzzle.id)}, #000 35%)`];
+  const STREAK_ICONS = { 7: "🔥", 30: "☄️", 100: "💯" };
+  const milestones = goals.filter((goal) => goal.group === "streak" || goal.group === "all").map((goal) => goal.group === "streak"
+    ? badge(goal, { icon: STREAK_ICONS[goal.days] || "🔥", title: `${goal.days} days`, note: earned(goal) ? "In a row" : `${goal.progress} of ${goal.days}`, colors: ["#ff7043", "#c62828"] })
+    : badge(goal, { icon: "🎯", title: "All-rounder", note: earned(goal) ? `All ${goal.of} games` : `${goal.progress} of ${goal.of} games`, colors: ["#7e57c2", "#3949ab"] })).join("");
+  const twists = goals.filter((goal) => goal.group === "twist").map((goal) =>
+    badge(goal, { icon: gameIcon(goal.puzzle, "is-medium"), title: goal.puzzle.name, note: goal.puzzle.twist.name, colors: gameColors(goal.puzzle), extra: "<b>🌀</b>" })).join("");
+  const hard = goals.filter((goal) => goal.group === "hard").map((goal) =>
+    badge(goal, { icon: gameIcon(goal.puzzle, "is-medium"), title: goal.puzzle.name, note: goal.bestTime != null ? formatTime(goal.bestTime) : earned(goal) ? "Done" : "Not yet", colors: gameColors(goal.puzzle) })).join("");
+  const count = (group) => { const list = goals.filter((goal) => group.includes(goal.group)); return `${list.filter(earned).length}/${list.length}`; };
+
   byId("trophy-body").innerHTML = `
     <div class="trophy-stats">
       ${stat("🔥", plural(best, "day"), "best daily streak", streak ? `${streak} now` : "")}
@@ -990,9 +1026,18 @@ function showTrophies() {
     </div>
     <h3 class="trophy-heading">⛰️ Weekly big one</h3>
     <ol class="medals trophy-weeks" aria-label="The last twelve weeks">${weeks}</ol>
+    <h3 class="trophy-heading">Milestones <span class="trophy-count">${count(["streak", "all"])}</span></h3>
+    <p class="trophy-tip">Daily streaks of ${STREAK_MILESTONES.join(", ").replace(/, (\d+)$/, " and $1")} days (kept even if a streak ends), and a solve in every game.</p>
+    <ul class="trophy-badges trophy-milestones">${milestones}</ul>
     <h3 class="trophy-heading">Holiday badges</h3>
     <p class="trophy-tip">Solve every door of a holiday event to earn its badge.</p>
-    <ul class="trophy-badges">${badges}</ul>`;
+    <ul class="trophy-badges trophy-holidays">${badges}</ul>
+    <h3 class="trophy-heading">🌀 Twists <span class="trophy-count">${count(["twist"])}</span></h3>
+    <p class="trophy-tip">Solve a game's Twist level, under Hard.</p>
+    <ul class="trophy-badges trophy-twists">${twists}</ul>
+    <h3 class="trophy-heading">💪 Hard, no hints <span class="trophy-count">${count(["hard"])}</span></h3>
+    <p class="trophy-tip">Solve a Hard puzzle without a hint. Shows your best time.</p>
+    <ul class="trophy-badges trophy-hard">${hard}</ul>`;
   openOverlay("trophy-overlay");
 }
 
@@ -1241,6 +1286,7 @@ function wireSettings() {
 
 function init() {
   noteNewPuzzles();
+  updateTrophies(); // progress from before trophies existed earns them straight away
   noteSeenIntros();
   initOverlays();
   wireBoard();
