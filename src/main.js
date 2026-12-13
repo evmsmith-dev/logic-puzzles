@@ -4,7 +4,7 @@ import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, levelName, le
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { addDays, dateKey, newSeed } from "./lib/random.js";
 import { bestWeeklyRun, currentEvent, findEvent, holidayBadges, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
-import { KEYS, readJson, writeJson } from "./storage.js";
+import { KEYS, readJson, requestPersistentStorage, writeJson } from "./storage.js";
 import { getSettings, onSettingsChange, setting, updateSettings } from "./lib/settings.js";
 import { audioSettingsChanged, play, setMood, unlockAudio } from "./ui/audio.js";
 import { animateMove, fitBoard, renderBoard } from "./ui/board.js";
@@ -782,6 +782,7 @@ function finishGame(won) {
     ({ stats: app.stats } = recordScore(app.stats, game.puzzleId, game.level, 1));
     writeJson(KEYS.stats, app.stats);
   }
+  requestPersistentStorage(); // progress now worth keeping: ask the browser not to clear it
   celebrate();
   feedback({ sound: "win", haptic: "win" });
   const stats = [
