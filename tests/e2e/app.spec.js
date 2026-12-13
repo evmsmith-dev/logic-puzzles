@@ -141,6 +141,7 @@ test("Minesweeper daily: clearing the board marks it done; finishing all four st
   await h.expectSolved(page, "Minesweeper solved!");
   await expect(page.locator("#result-text")).toContainText("1-day streak");
   await expect(page.locator("#result-primary")).toHaveText("Share");
+  await expect(page.locator("#result-share")).toBeHidden(); // no second Share link
   await page.locator("#result-secondary").click();
   await expect(page.locator("#daily-status")).toContainText("All done for today");
   await expect(page.locator("#daily-streak")).toHaveText("🔥 1-day streak");

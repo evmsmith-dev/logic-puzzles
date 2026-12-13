@@ -422,18 +422,48 @@ function challengeResult(challenge, bestNote, winText = "") {
   return { text: `${lead}${count} of ${event.days} doors done. The next door opens tomorrow.`, primary: home, secondary: ["Share", () => shareEvent(event)] };
 }
 
-async function shareText(lines) {
-  const url = new URL(".", location.href).href;
-  const text = [...lines, "", `Play free: ${url}`].join("\n");
-  try {
-    if (navigator.share) await navigator.share({ text });
-    else {
-      await navigator.clipboard.writeText(text);
-      toast("Copied — paste it to share.");
+/** The app's address, without index.html. */
+const appUrl = () => new URL(".", location.href).href;
+
+/**
+ * Opens the phone's share sheet with the text, or copies it when there's no share sheet (or it
+ * won't open). Nothing is sent anywhere else: the player picks where it goes.
+ */
+async function shareText(lines, { title, invite = "Play free:" } = {}) {
+  const text = [...lines, "", `${invite} ${appUrl()}`].join("\n");
+  if (navigator.share) {
+    try {
+      await navigator.share(title ? { title, text } : { text });
+      return;
+    } catch (error) {
+      if (error?.name === "AbortError") return; // the player closed the share sheet
+      // Otherwise (no share target, or the tap was too long ago) copy it instead.
     }
-  } catch {
-    // Sharing was cancelled.
   }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copied — paste it to share.");
+  } catch {
+    toast(`Share this link: ${appUrl()}`);
+  }
+}
+
+/** "Share the app" on Home and in Settings. */
+function shareApp() {
+  return shareText(
+    ["🧩 Logic Puzzles: 12 free puzzle games, from Sudoku and Queens to Nonogram and Bridges, with a new daily set every day.", "Works offline, no ads, no sign-up."],
+    { title: "Logic Puzzles", invite: "Try it:" },
+  );
+}
+
+/** Shares a solved puzzle without giving anything away: the game, the level and the time. */
+function shareSolve(puzzleId, level, time, hinted) {
+  const puzzle = puzzleById(puzzleId);
+  const timed = !setting("relaxed");
+  return shareText(
+    [`I solved ${puzzle.emoji} ${puzzle.name} (${levelName(puzzle, level)})${timed ? ` in ${formatTime(time)}` : ""}${hinted ? " with a hint" : ""} on Logic Puzzles 🧩`],
+    { invite: timed ? "Can you beat it? Play free:" : "Give it a go, free:" },
+  );
 }
 
 function shareWeekly(challenge) {
@@ -814,6 +844,12 @@ function finishGame(won) {
   let primary = null;
   let secondary = ["Home", () => backToHome()];
   if (game.challenge) ({ text, primary, secondary } = challengeResult(game.challenge, bestNote, puzzle.winText?.(game.state)));
+  const { challenge, puzzleId, level, hinted } = game;
+  const share = game.daily
+    ? shareDaily
+    : challenge?.kind === "weekly" ? () => shareWeekly(challenge)
+    : challenge ? () => shareEvent(eventById(challenge.key))
+    : () => shareSolve(puzzleId, level, time, hinted);
   const { fresh } = updateTrophies();
   if (fresh.length) text = `${text ? `${text} ` : ""}🏆 New trophy: ${fresh.map(trophyName).join(", ")}!`;
   showResult({
@@ -826,6 +862,7 @@ function finishGame(won) {
       ? (remaining.length ? ["Next puzzle", () => startGame(remaining[0].id, DAILY_LEVEL, { daily: today })] : ["Share", () => shareDaily()])
       : ["New puzzle", () => startGame(game.puzzleId, game.level)]),
     secondary,
+    share,
   });
 }
 
@@ -851,7 +888,7 @@ function restartGame() {
 // longer one, time to take in the solved board and the confetti.
 const RESULT_DELAY = { won: 1500, lost: 800 };
 
-function showResult({ emoji, title, text, stats, primary, secondary, art = null, delay = RESULT_DELAY.won }) {
+function showResult({ emoji, title, text, stats, primary, secondary, share = null, art = null, delay = RESULT_DELAY.won }) {
   // A picture of the finished board (Nonogram) takes the place of the emoji.
   if (art) byId("result-emoji").innerHTML = art;
   else byId("result-emoji").textContent = emoji;
@@ -861,7 +898,9 @@ function showResult({ emoji, title, text, stats, primary, secondary, art = null,
   byId("result-stats").innerHTML = stats.map(([label, value]) => `<div class="result-stat"><span>${label}</span><strong>${value}</strong></div>`).join("");
   byId("result-primary").textContent = primary[0];
   byId("result-secondary").textContent = secondary[0];
-  const result = { primary: primary[1], secondary: secondary[1] };
+  // A small Share link, unless one of the big buttons already shares.
+  byId("result-share").hidden = !share || primary[0] === "Share" || secondary[0] === "Share";
+  const result = { primary: primary[1], secondary: secondary[1], share };
   lastResult = result;
   updateStatus();
   const { game } = app;
@@ -1133,30 +1172,17 @@ function celebrate() {
   window.confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
 }
 
-async function shareDaily() {
+function shareDaily() {
   const today = dateKey();
   const lines = dailyToday().map((puzzle) => {
     const result = app.daily[today]?.[puzzle.id];
     return `${puzzle.emoji} ${result ? formatTime(result.time) : "—"}${result?.hinted ? " (hint)" : ""}`;
   });
   const streak = dailyStreak(app.daily, today, dailyIds);
-  const url = new URL(".", location.href).href; // the app's address, without index.html
-  const text = [
-    `Logic Puzzles daily 🧩 ${shortDate(today)}`,
-    ...lines,
-    ...(streak > 1 ? [`🔥 ${streak}-day streak`] : []),
-    "",
-    `Can you beat my times? Play free: ${url}`,
-  ].join("\n");
-  try {
-    if (navigator.share) await navigator.share({ text });
-    else {
-      await navigator.clipboard.writeText(text);
-      toast("Copied — paste it to share.");
-    }
-  } catch {
-    // Sharing was cancelled.
-  }
+  return shareText(
+    [`Logic Puzzles daily 🧩 ${shortDate(today)}`, ...lines, ...(streak > 1 ? [`🔥 ${streak}-day streak`] : [])],
+    { invite: "Can you beat my times? Play free:" },
+  );
 }
 
 // ---------- Wiring ----------
@@ -1391,6 +1417,10 @@ function init() {
   });
   byId("result-primary").addEventListener("click", () => runResultAction("primary"));
   byId("result-secondary").addEventListener("click", () => runResultAction("secondary"));
+  // Shares straight away, keeping the pop-up open: the share sheet needs the tap that asked for it.
+  byId("result-share").addEventListener("click", () => lastResult?.share?.());
+  byId("share-app-btn").addEventListener("click", shareApp);
+  byId("share-app-setting").addEventListener("click", shareApp);
   byId("result-btn").addEventListener("click", openResult);
 
   // Pause the clock while the app is in the background, and save in case it's closed.
