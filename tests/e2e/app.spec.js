@@ -75,6 +75,26 @@ test("Lights Out: solving it shows the result, and the best time appears on Home
   await page.locator("#level-overlay .overlay-close").click();
 });
 
+test("the browser is asked to keep saved progress after a solve, not at startup", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.persistCalls = 0;
+    const storage = navigator.storage || {};
+    Object.defineProperty(navigator, "storage", {
+      configurable: true,
+      value: Object.assign(Object.create(Object.getPrototypeOf(storage)), {
+        persisted: async () => false,
+        persist: async () => { window.persistCalls++; return true; },
+      }),
+    });
+  });
+  await h.openApp(page);
+  expect(await page.evaluate(() => window.persistCalls)).toBe(0);
+  await h.play(page, "lights-out", "easy");
+  for (const cell of solveLights(await h.readLights(page), 4)) await h.tapCell(page, cell);
+  await h.expectSolved(page, "Lights Out solved!");
+  expect(await page.evaluate(() => window.persistCalls)).toBe(1);
+});
+
 test("Sliding Tiles: a hint lights up the next tile, and a hinted solve doesn't set a best time", async ({ page }) => {
   await h.openApp(page);
   await h.play(page, "sliding-tiles", "easy");
