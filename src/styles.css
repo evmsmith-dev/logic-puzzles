@@ -140,6 +140,11 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .trophy-badge.is-earned { background: linear-gradient(135deg, var(--ev-a), var(--ev-b)); }
 .trophy-badge.is-earned strong, .trophy-badge.is-earned small { color: #fff; }
 .trophy-badge.is-earned .trophy-badge-emoji { filter: none; opacity: 1; box-shadow: 0 0 0 2px #ffd54f; }
+.trophy-badge-emoji.is-game { border-radius: 14px; background: none; }
+.trophy-badge.is-earned .trophy-badge-emoji.is-game { box-shadow: 0 0 0 2px #ffd54f; }
+.trophy-badge-emoji.is-game b { right: -10px; bottom: -6px; padding: 0 2px; font-size: 0.8rem; background: none; }
+.trophy-count { margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: 0.78rem; background: var(--primary-soft); color: var(--primary-dark); vertical-align: 2px; }
+.trophy-twists { grid-template-columns: repeat(3, 1fr); }
 .trophy-badge-emoji b { position: absolute; right: -8px; bottom: -4px; font-size: 0.66rem; padding: 0 4px; border-radius: 999px; background: #ffd54f; color: #3a2f00; }
 .logo { margin-right: 4px; }
 
@@ -945,7 +950,8 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* Phones held sideways: Today on the left, the puzzles four to a row on the right, so the
    whole home screen fits on one screen. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .trophy-badges { grid-template-columns: repeat(8, 1fr); }
+  .trophy-badges { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .trophy-twists, .trophy-hard { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .trophy-stat { padding: 6px 4px; }
   #home.screen {
     max-width: 1000px; display: grid; grid-template-columns: minmax(280px, 40%) 1fr; column-gap: 16px; align-content: start;

@@ -95,8 +95,42 @@ test("the trophy shelf shows best runs, medals and a badge per holiday", async (
   await expect(page.locator("#trophy-overlay")).toBeVisible();
   await expect(page.locator(".trophy-stats")).toContainText("3weekly medals");
   await expect(page.locator(".trophy-stats")).toContainText("best run 2 weeks");
-  await expect(page.locator(".trophy-badge")).toHaveCount(8);
-  await expect(page.locator(".trophy-badge.is-earned")).toHaveCount(1);
-  await expect(page.locator(".trophy-badge.is-earned")).toContainText("Halloween");
+  await expect(page.locator(".trophy-holidays .trophy-badge")).toHaveCount(8);
+  await expect(page.locator(".trophy-holidays .trophy-badge.is-earned")).toHaveCount(1);
+  await expect(page.locator(".trophy-holidays .trophy-badge.is-earned")).toContainText("Halloween");
   await expect(page.locator(".trophy-weeks .is-won")).toHaveCount(3);
+});
+
+test("the trophy shelf has streak milestones, an all-rounder, twist badges and no-hint Hard badges, kept for good", async ({ page }) => {
+  // Progress from before these trophies existed: a hinted Hard Sudoku (no badge), a clean Hard Queens, a Zip twist.
+  const stats = {
+    queens: { hard: { solved: 1, bestTime: 185000, bestMoves: 30 } },
+    sudoku: { hard: { solved: 1, bestTime: null, bestMoves: null } },
+    zip: { twist: { solved: 1, bestTime: null, bestMoves: null } },
+  };
+  // A 30-day streak earned long ago is kept even though the streak has since ended.
+  await h.openApp(page, { storage: { stats, trophies: { "streak-7": "2026-01-10", "streak-30": "2026-02-02" } } });
+  await page.locator("#trophy-btn").click();
+  await expect(page.locator(".trophy-milestones .trophy-badge")).toHaveCount(4);
+  await expect(page.locator(".trophy-milestones .is-earned")).toHaveCount(2);
+  await expect(page.locator(".trophy-milestones .trophy-badge").last()).toContainText("3 of 12 games");
+  await expect(page.locator(".trophy-twists .trophy-badge")).toHaveCount(6);
+  await expect(page.locator(".trophy-twists .is-earned")).toHaveCount(1);
+  await expect(page.locator(".trophy-twists .is-earned")).toContainText("Walls");
+  await expect(page.locator(".trophy-hard .trophy-badge")).toHaveCount(12);
+  await expect(page.locator(".trophy-hard .is-earned")).toHaveCount(1);
+  await expect(page.locator(".trophy-hard .is-earned")).toContainText(/Queens\s*3:05/);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_trophies")));
+  expect(Object.keys(saved).sort()).toEqual(["hard-queens", "streak-30", "streak-7", "twist-zip"]);
+});
+
+test("solving a twist for the first time announces a new trophy", async ({ page }) => {
+  await h.openApp(page, { storage: { introSeen: { "lights-out": true, "lights-out:twist": true } } });
+  await h.play(page, "lights-out", "twist");
+  for (let n = 0; n < 30 && (await h.readLights(page)).some(Boolean); n++) {
+    await page.locator("#hint-btn").click();
+    await h.tapCell(page, Number(await page.locator("#board .is-hint").first().getAttribute("data-index")));
+  }
+  await h.expectSolved(page, "Lights Out solved!");
+  await expect(page.locator("#result-text")).toContainText("🏆 New trophy: Lights Out twist!");
 });
