@@ -1574,3 +1574,43 @@ for (const [width, height] of [[832, 384], [780, 360]]) test(`held sideways (${w
     await page.locator("#game-back-btn").click();
   }
 });
+
+test("Share with a friend on Home and in Settings shares the app's link", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.shared = [];
+    navigator.share = async (data) => { window.shared.push(data); };
+  });
+  await h.openApp(page);
+  await page.locator("#share-app-btn").click();
+  await page.locator("#settings-btn").click();
+  await page.locator("#share-app-setting").click();
+  const shared = await page.evaluate(() => window.shared);
+  expect(shared).toHaveLength(2);
+  expect(shared[0].title).toBe("Logic Puzzles");
+  expect(shared[0].text).toContain("Try it: http");
+  expect(shared[0].text).not.toContain("index.html");
+});
+
+test("without a share sheet, sharing copies the text and says so", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript(() => { delete Navigator.prototype.share; });
+  await h.openApp(page);
+  await page.locator("#share-app-btn").click();
+  await expect(page.locator("#toast")).toHaveText("Copied — paste it to share.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Logic Puzzles");
+});
+
+test("a solved puzzle can be shared without giving the answer away", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.share = async ({ text }) => { window.shared = text; };
+  });
+  await h.openApp(page);
+  await h.play(page, "lights-out", "easy");
+  for (const cell of solveLights(await h.readLights(page), 4)) await h.tapCell(page, cell);
+  await h.expectSolved(page, "Lights Out solved!");
+  await page.locator("#result-share").click();
+  await expect(page.locator("#result-overlay")).toBeVisible(); // the pop-up stays put
+  const text = await page.evaluate(() => window.shared);
+  expect(text).toMatch(/^I solved 💡 Lights Out \(Easy\) in \d+:\d\d on Logic Puzzles/);
+  expect(text).toContain("Can you beat it? Play free: http");
+});

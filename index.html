@@ -80,7 +80,10 @@
       </div>
     </section>
 
-    <p class="home-foot"><button type="button" id="help-btn" class="link-button">How to play</button></p>
+    <p class="home-foot">
+      <button type="button" id="help-btn" class="link-button">How to play</button>
+      <button type="button" id="share-app-btn" class="link-button">Share with a friend</button>
+    </p>
   </main>
 
   <!-- ==================== Game ==================== -->
@@ -194,8 +197,9 @@
         <label class="toggle"><span>Queens: region letters<small>A letter in each colored region</small></span><input type="checkbox" id="set-region-letters" switch></label>
         <label class="toggle"><span>Larger text</span><input type="checkbox" id="set-large-text" switch></label>
       </div>
+      <p class="setting-label">App</p>
+      <button type="button" id="share-app-setting" class="install-setting-btn">📤 Share Logic Puzzles</button>
       <div id="install-setting" hidden>
-        <p class="setting-label">App</p>
         <button type="button" id="install-setting-btn" class="install-setting-btn">📲 Install Logic Puzzles</button>
       </div>
       <p class="settings-note">Your best times and daily streak are saved on this device.</p>
@@ -229,7 +233,10 @@
         <button type="button" id="result-primary" class="primary"></button>
         <button type="button" id="result-secondary" class="secondary"></button>
       </div>
-      <button type="button" id="result-view" class="link-button result-view" data-close>See the board</button>
+      <div class="result-links">
+        <button type="button" id="result-share" class="link-button" hidden>Share</button>
+        <button type="button" id="result-view" class="link-button" data-close>See the board</button>
+      </div>
     </div>
   </div>
 
