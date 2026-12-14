@@ -2,7 +2,8 @@
 // or right). Tents never touch each other, not even at a corner, and the numbers beside each
 // row and above each column say how many tents are in that line.
 //
-// `trees` is a flat array of booleans, row by row; `rows` and `cols` are the tent counts.
+// `trees` is a flat array, row by row: false, or how many tents the tree needs (true or 1; 2 for
+// the Twist's big trees, whose two tents must then sit on opposite sides, since tents never touch); `rows` and `cols` are the tent counts.
 // `marks` holds the player's marks on the other squares: null, TENT or GRASS (a ✕, "no tent
 // here"). Puzzles are made from a seed: tents are scattered so none touch, each gets a tree
 // beside it, and the board is kept only if a solver that makes forced moves alone can finish
@@ -18,7 +19,14 @@ export const TENTS_LEVELS = {
   easy: { size: 6, tents: 7, ahead: false, needs: null },
   medium: { size: 8, tents: 12, ahead: false, needs: ["tree", "taken", "room"] },
   hard: { size: 10, tents: 18, ahead: true, needs: ["ahead"] },
+  // The Twist: `twins` big trees that each need two tents.
+  twist: { size: 8, tents: 12, twins: 3, ahead: true, needs: ["pair", "ahead"] },
 };
+
+/** How many tents a tree needs (0 for a square with no tree). */
+export const treeNeed = (tree) => (tree === 2 ? 2 : tree ? 1 : 0);
+/** How many tents the whole board needs. */
+export const tentsNeeded = (trees) => trees.reduce((sum, t) => sum + treeNeed(t), 0);
 
 const GEOMETRY = new Map(); // by size
 /** Each square's neighbors beside it (`side`) and all around it, corners too (`around`). */
@@ -57,18 +65,21 @@ const needOf = (line, rows, cols) => (line.kind === "row" ? rows[line.n] : cols[
 
 /**
  * The most tents each tree can be given at once: a matching of tents to trees beside them
- * (Kuhn's algorithm). Returns how many tents found a tree of their own.
+ * (Kuhn's algorithm; a big tree has two places). Returns how many tents found a tree of their own.
  */
 export function pairedTents(trees, size, tents) {
   const { side } = geometryOf(size);
-  const owner = new Map(); // tree → tent
+  const owner = new Map(); // tree place ("tree:k") → tent
   const tryTent = (t, seen) => {
     for (const tree of side[t]) {
-      if (!trees[tree] || seen.has(tree)) continue;
-      seen.add(tree);
-      if (!owner.has(tree) || tryTent(owner.get(tree), seen)) {
-        owner.set(tree, t);
-        return true;
+      for (let k = 0; k < treeNeed(trees[tree]); k++) {
+        const place = `${tree}:${k}`;
+        if (seen.has(place)) continue;
+        seen.add(place);
+        if (!owner.has(place) || tryTent(owner.get(place), seen)) {
+          owner.set(place, t);
+          return true;
+        }
       }
     }
     return false;
@@ -97,8 +108,8 @@ export function isSolved(trees, size, rows, cols, marks) {
   if (!lines.every((line) => tentsIn(line.cells, marks) === needOf(line, rows, cols))) return false;
   if (touchingTents(size, marks).size) return false;
   const tents = marks.flatMap((m, i) => (m === TENT ? [i] : []));
-  const treeCount = trees.filter(Boolean).length;
-  return tents.length === treeCount && pairedTents(trees, size, tents) === treeCount;
+  const needed = tentsNeeded(trees);
+  return tents.length === needed && pairedTents(trees, size, tents) === needed;
 }
 
 // ---------- Steps a player can take ----------
@@ -121,16 +132,28 @@ function runsOf(trees, marks, cells) {
 }
 const roomIn = (runs) => runs.reduce((sum, run) => sum + Math.ceil(run.length / 2), 0);
 
-/** A tree "owns" a tent when that tent has no other tree beside it. */
+/**
+ * A tree "owns" a tent when that tent has no other tree beside it. Returns the trees that own
+ * all the tents they need.
+ */
 function owners(trees, size, marks) {
   const { side } = geometryOf(size);
-  const owned = new Set();
+  const count = new Map();
   marks.forEach((m, i) => {
     if (m !== TENT) return;
     const near = side[i].filter((j) => trees[j]);
-    if (near.length === 1) owned.add(near[0]);
+    if (near.length === 1) count.set(near[0], (count.get(near[0]) ?? 0) + 1);
   });
-  return owned;
+  return new Set([...count].filter(([t, n]) => n >= treeNeed(trees[t])).map(([t]) => t));
+}
+/** For a big tree: its pairs of squares on opposite sides (above and below, left and right). */
+function oppositePairs(size, t) {
+  const r = Math.floor(t / size);
+  const c = t % size;
+  const pairs = [];
+  if (r > 0 && r < size - 1) pairs.push([t - size, t + size]);
+  if (c > 0 && c < size - 1) pairs.push([t - 1, t + 1]);
+  return pairs;
 }
 
 /**
@@ -140,7 +163,10 @@ function owners(trees, size, marks) {
  *   fill:   a row or column needs as many more tents as it has open squares, so they're all tents;
  *   notree: an open square has no tree beside it, so it's grass;
  *   taken:  every tree beside an open square already has a tent of its own, so it's grass;
- *   tree:   a tree with no tent yet has just one open square beside it, so that's its tent;
+ *   tree:   a tree with no tent yet has just one open square beside it, so that's its tent (or
+ *           a big tree has just two, or has one tent of its own and one open square left);
+ *   pair:   a big tree's two tents must be on opposite sides, and only one such pair is open
+ *           (or one tent is in place and the square opposite it is open);
  *   room:   a line needs as many tents as its open stretches can hold without touching, so a
  *           stretch of 1, 3 or 5 squares gets tents on every other square, starting at its end.
  */
@@ -168,10 +194,30 @@ function simpleStep(trees, size, rows, cols, marks) {
     const near = side[i].filter((j) => trees[j]);
     if (near.every((t) => owned.has(t))) return { cell: i, value: GRASS, rule: "taken", trees: near };
   }
+  // A tent beside a tree counts as its own when no other tree is beside that tent.
+  const ownTents = (t) => side[t].filter((j) => marks[j] === TENT && side[j].every((k) => k === t || !trees[k]));
   for (let t = 0; t < trees.length; t++) {
-    if (!trees[t] || side[t].some((j) => marks[j] === TENT)) continue;
+    if (!trees[t]) continue;
+    const beside = side[t].filter((j) => marks[j] === TENT);
+    const mine = ownTents(t);
+    if (beside.length !== mine.length) continue; // a tent beside it might be another tree's
+    const left = treeNeed(trees[t]) - mine.length;
     const spots = side[t].filter(open);
-    if (spots.length === 1) return { cell: spots[0], value: TENT, rule: "tree", tree: t };
+    if (left > 0 && spots.length === left) return { cell: spots[0], value: TENT, rule: "tree", tree: t };
+  }
+  for (let t = 0; t < trees.length; t++) {
+    if (treeNeed(trees[t]) !== 2) continue;
+    const beside = side[t].filter((j) => marks[j] === TENT);
+    const mine = ownTents(t);
+    if (beside.length !== mine.length || mine.length === 2) continue;
+    const pairs = oppositePairs(size, t);
+    if (mine.length === 1) {
+      const across = pairs.find((pair) => pair.includes(mine[0]))?.find((j) => j !== mine[0]);
+      if (across !== undefined && open(across)) return { cell: across, value: TENT, rule: "pair", tree: t };
+      continue;
+    }
+    const fits = pairs.filter((pair) => pair.every(open));
+    if (fits.length === 1) return { cell: fits[0][0], value: TENT, rule: "pair", tree: t };
   }
   for (const line of lines) {
     const need = needOf(line, rows, cols) - tentsIn(line.cells, marks);
@@ -196,7 +242,10 @@ function deadEnd(trees, size, rows, cols, marks) {
     if (have > need || have + roomIn(runsOf(trees, marks, line.cells)) < need) return { line };
   }
   for (let t = 0; t < trees.length; t++) {
-    if (trees[t] && !side[t].some((j) => marks[j] === TENT || isOpen(trees, marks, j))) return { tree: t };
+    if (!trees[t]) continue;
+    const room = (j) => marks[j] === TENT || isOpen(trees, marks, j);
+    if (side[t].filter(room).length < treeNeed(trees[t])) return { tree: t };
+    if (treeNeed(trees[t]) === 2 && !oppositePairs(size, t).some((pair) => pair.every(room))) return { tree: t };
   }
   for (let i = 0; i < marks.length; i++) {
     if (marks[i] === TENT && around[i].some((j) => marks[j] === TENT)) return { touch: i };
@@ -252,20 +301,35 @@ export function solveByLogic(trees, size, rows, cols, { lookAhead = true } = {})
 
 // ---------- Making puzzles ----------
 
-/** Tents scattered so none touch, each with a tree of its own beside it, or null. */
-function randomLayout(size, count, random) {
+/**
+ * Tents scattered so none touch, each with a tree of its own beside it, or null. The Twist first
+ * puts `twins` big trees down, each with a tent on two opposite sides.
+ */
+function randomLayout(size, count, random, twins = 0) {
   const { side, around } = geometryOf(size);
   const tent = new Array(size * size).fill(false);
   const trees = new Array(size * size).fill(false);
   let placed = 0;
+  const taken = new Set(); // tents that already have their tree
+  for (const t of twins ? shuffle(Array.from({ length: size * size }, (_, k) => k), random) : []) {
+    if (placed === twins * 2) break;
+    if (tent[t] || trees[t] || around[t].some((j) => trees[j] === 2)) continue;
+    const pairs = shuffle(oppositePairs(size, t), random);
+    const pair = pairs.find((ends) => ends.every((j) => !trees[j] && !tent[j] && !around[j].some((k) => tent[k])));
+    if (!pair) continue;
+    trees[t] = 2;
+    for (const j of pair) { tent[j] = true; taken.add(j); }
+    placed += 2;
+  }
+  if (placed < twins * 2) return null;
   for (const i of shuffle(Array.from({ length: size * size }, (_, k) => k), random)) {
     if (placed === count) break;
-    if (around[i].some((j) => tent[j])) continue;
+    if (tent[i] || trees[i] || around[i].some((j) => tent[j])) continue;
     tent[i] = true;
     placed++;
   }
   if (placed < count) return null;
-  for (const t of shuffle(tent.flatMap((v, i) => (v ? [i] : [])), random)) {
+  for (const t of shuffle(tent.flatMap((v, i) => (v && !taken.has(i) ? [i] : [])), random)) {
     const spots = side[t].filter((j) => !tent[j] && !trees[j]);
     if (!spots.length) return null;
     trees[spots[Math.floor(random() * spots.length)]] = true;
@@ -280,12 +344,12 @@ function randomLayout(size, count, random) {
  * needs the look-ahead step too.
  */
 export function createTents(level, seed) {
-  const { size, tents, ahead, needs } = TENTS_LEVELS[level];
+  const { size, tents, ahead, needs, twins = 0 } = TENTS_LEVELS[level];
   const random = seededRandom(`tents-${level}-${seed}`);
   const { lines } = geometryOf(size);
   let fallback = null;
   for (let attempt = 0; attempt < 400; attempt++) {
-    const layout = randomLayout(size, tents, random);
+    const layout = randomLayout(size, tents, random, twins);
     if (!layout) continue;
     const { tent, trees } = layout;
     const count = (kind) => lines.filter((l) => l.kind === kind).map((l) => l.cells.filter((i) => tent[i]).length);

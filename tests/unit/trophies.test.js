@@ -10,7 +10,7 @@ test("trophies: nothing is earned with no progress", () => {
   assert.deepEqual(met(goals), []);
   assert.equal(goals.filter((goal) => goal.group === "streak").length, 3);
   assert.equal(goals.filter((goal) => goal.group === "twist").length, PUZZLES.filter((p) => p.twist).length);
-  assert.equal(goals.filter((goal) => goal.group === "twist").length, 6);
+  assert.equal(goals.filter((goal) => goal.group === "twist").length, 10);
   assert.equal(goals.filter((goal) => goal.group === "hard").length, PUZZLES.length);
 });
 
