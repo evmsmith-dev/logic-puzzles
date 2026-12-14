@@ -1601,17 +1601,10 @@ test("without a share sheet, sharing copies the text and says so", async ({ page
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Logic Puzzles");
 });
 
-test("a solved puzzle can be shared without giving the answer away", async ({ page }) => {
-  await page.addInitScript(() => {
-    navigator.share = async ({ text }) => { window.shared = text; };
-  });
+test("the result pop-up after a solve has no Share button", async ({ page }) => {
   await h.openApp(page);
   await h.play(page, "lights-out", "easy");
   for (const cell of solveLights(await h.readLights(page), 4)) await h.tapCell(page, cell);
   await h.expectSolved(page, "Lights Out solved!");
-  await page.locator("#result-share").click();
-  await expect(page.locator("#result-overlay")).toBeVisible(); // the pop-up stays put
-  const text = await page.evaluate(() => window.shared);
-  expect(text).toMatch(/^I solved 💡 Lights Out \(Easy\) in \d+:\d\d on Logic Puzzles/);
-  expect(text).toContain("Can you beat it? Play free: http");
+  await expect(page.locator("#result-overlay button", { hasText: "Share" })).toHaveCount(0);
 });

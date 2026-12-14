@@ -410,19 +410,18 @@ function challengeResult(challenge, bestNote, winText = "") {
     return {
       text: `${bestNote ? `${bestNote} ` : ""}🏅 ${run > 1 ? `${run} weeks in a row!` : "This week's medal is yours."} A new big one comes on Monday.`,
       primary: home,
-      secondary: ["Share", () => shareWeekly(challenge)],
     };
   }
   const event = eventById(challenge.key);
   const showing = currentEvent(dateKey());
   const count = Object.keys(app.events[event.id] || {}).length;
   const next = showing?.event.id === event.id && showing.phase === "on" ? nextDoor(event, showing.door) : 0;
-  if (count === event.days) return { text: `${lead}${event.badge} All ${event.days} doors done! The ${event.badge} badge is yours.`, primary: home, secondary: ["Share", () => shareEvent(event)] };
+  if (count === event.days) return { text: `${lead}${event.badge} All ${event.days} doors done! The ${event.badge} badge is yours.`, primary: home };
   if (next) {
     const { puzzleId, level, challenge: c } = doorChallenge(event, next);
     return { text: `${lead}${count} of ${event.days} doors done. Door ${next} is still open.`, primary: ["Next door", () => startGame(puzzleId, level, { challenge: c })], secondary: home };
   }
-  return { text: `${lead}${count} of ${event.days} doors done. The next door opens tomorrow.`, primary: home, secondary: ["Share", () => shareEvent(event)] };
+  return { text: `${lead}${count} of ${event.days} doors done. The next door opens tomorrow.`, primary: home };
 }
 
 /** The app's address, without index.html. */
@@ -457,33 +456,6 @@ function shareApp() {
     ["🧩 Logic Puzzles: 12 free puzzle games, from Sudoku and Queens to Nonogram and Bridges, with a new daily set every day.", "Works offline, no ads, no sign-up."],
     { title: "Logic Puzzles", invite: "Try it:" },
   );
-}
-
-/** Shares a solved puzzle without giving anything away: the game, the level and the time. */
-function shareSolve(puzzleId, level, time, hinted) {
-  const puzzle = puzzleById(puzzleId);
-  const timed = !setting("relaxed");
-  return shareText(
-    [`I solved ${puzzle.emoji} ${puzzle.name} (${levelName(puzzle, level)})${timed ? ` in ${formatTime(time)}` : ""}${hinted ? " with a hint" : ""} on Logic Puzzles 🧩`],
-    { invite: timed ? "Can you beat it? Play free:" : "Give it a go, free:" },
-  );
-}
-
-function shareWeekly(challenge) {
-  const result = app.weekly[challenge.key];
-  const puzzle = puzzleById(weeklyPuzzle(challenge.key).id);
-  const run = weeklyRun(app.weekly, dateKey());
-  return shareText([
-    `Logic Puzzles weekly big one ⛰️ ${weekRange(challenge.key)}`,
-    `${puzzle.emoji} ${puzzle.name} ${result ? formatTime(result.time) : "—"}${result?.hinted ? " (hint)" : ""}`,
-    ...(run > 1 ? [`🏅 ${run} weeks in a row`] : []),
-  ]);
-}
-
-function shareEvent(event) {
-  const solved = app.events[event.id] || {};
-  const doors = Array.from({ length: event.days }, (_, i) => (solved[i + 1] ? "⭐" : "⬜")).join("");
-  return shareText([`Logic Puzzles ${event.emoji} ${event.name}`, doors, `${Object.keys(solved).length} of ${event.days} doors`]);
 }
 
 // ---------- Choosing a level ----------
@@ -846,13 +818,9 @@ function finishGame(won) {
   }
   let primary = null;
   let secondary = ["Home", () => backToHome()];
+  // Once the whole daily set is done, Home is the only way on: it shows the day's Share button.
+  if (game.daily && !remaining.length) [primary, secondary] = [secondary, null];
   if (game.challenge) ({ text, primary, secondary } = challengeResult(game.challenge, bestNote, puzzle.winText?.(game.state)));
-  const { challenge, puzzleId, level, hinted } = game;
-  const share = game.daily
-    ? shareDaily
-    : challenge?.kind === "weekly" ? () => shareWeekly(challenge)
-    : challenge ? () => shareEvent(eventById(challenge.key))
-    : () => shareSolve(puzzleId, level, time, hinted);
   const { fresh } = updateTrophies();
   if (fresh.length) text = `${text ? `${text} ` : ""}🏆 New trophy: ${fresh.map(trophyName).join(", ")}!`;
   showResult({
@@ -862,10 +830,9 @@ function finishGame(won) {
     text,
     stats,
     primary: primary || (game.daily
-      ? (remaining.length ? ["Next puzzle", () => startGame(remaining[0].id, DAILY_LEVEL, { daily: today })] : ["Share", () => shareDaily()])
+      ? ["Next puzzle", () => startGame(remaining[0].id, DAILY_LEVEL, { daily: today })]
       : ["New puzzle", () => startGame(game.puzzleId, game.level)]),
     secondary,
-    share,
   });
 }
 
@@ -891,7 +858,7 @@ function restartGame() {
 // longer one, time to take in the solved board and the confetti.
 const RESULT_DELAY = { won: 1500, lost: 800 };
 
-function showResult({ emoji, title, text, stats, primary, secondary, share = null, art = null, delay = RESULT_DELAY.won }) {
+function showResult({ emoji, title, text, stats, primary, secondary = null, art = null, delay = RESULT_DELAY.won }) {
   // A picture of the finished board (Nonogram) takes the place of the emoji.
   if (art) byId("result-emoji").innerHTML = art;
   else byId("result-emoji").textContent = emoji;
@@ -900,10 +867,9 @@ function showResult({ emoji, title, text, stats, primary, secondary, share = nul
   byId("result-text").hidden = !text;
   byId("result-stats").innerHTML = stats.map(([label, value]) => `<div class="result-stat"><span>${label}</span><strong>${value}</strong></div>`).join("");
   byId("result-primary").textContent = primary[0];
-  byId("result-secondary").textContent = secondary[0];
-  // A small Share link, unless one of the big buttons already shares.
-  byId("result-share").hidden = !share || primary[0] === "Share" || secondary[0] === "Share";
-  const result = { primary: primary[1], secondary: secondary[1], share };
+  byId("result-secondary").textContent = secondary?.[0] ?? "";
+  byId("result-secondary").hidden = !secondary;
+  const result = { primary: primary[1], secondary: secondary?.[1] };
   lastResult = result;
   updateStatus();
   const { game } = app;
@@ -1420,8 +1386,6 @@ function init() {
   });
   byId("result-primary").addEventListener("click", () => runResultAction("primary"));
   byId("result-secondary").addEventListener("click", () => runResultAction("secondary"));
-  // Shares straight away, keeping the pop-up open: the share sheet needs the tap that asked for it.
-  byId("result-share").addEventListener("click", () => lastResult?.share?.());
   byId("share-app-btn").addEventListener("click", shareApp);
   byId("share-app-setting").addEventListener("click", shareApp);
   byId("result-btn").addEventListener("click", openResult);
