@@ -682,6 +682,13 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   font-size: calc(var(--cell) * 0.6); line-height: 1; color: var(--text);
 }
 .tn-tree { background: var(--tn-tree); }
+/* The Twist's big trees, which need two tents: a bigger tree and a "2" badge. */
+.tn-big { font-size: calc(var(--cell) * 0.72); }
+.tn-big[data-letter]::after {
+  content: attr(data-letter); position: absolute; right: 6%; bottom: 6%;
+  min-width: 1.35em; height: 1.35em; border-radius: 99px; display: grid; place-items: center;
+  background: var(--primary); color: var(--card); font-size: max(10px, calc(var(--cell) * 0.26)); font-weight: 800; line-height: 1;
+}
 .tn.is-grass { background: var(--tn-grass); color: color-mix(in srgb, var(--good) 70%, var(--text)); font-size: calc(var(--cell) * 0.3); font-weight: 700; }
 .tn.is-clash { background: var(--danger-soft); box-shadow: inset 0 0 0 3px var(--danger); }
 .tn:not(.tn-tree):active { filter: brightness(0.92); }
@@ -767,6 +774,9 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 .lp-dots { z-index: 0; pointer-events: none; }
 .lp-dots svg { width: 100%; height: 100%; display: block; fill: var(--text); }
+/* The Twist's ringed dots, which the loop must pass through. */
+.lp-dots svg:has(.lp-visit) { overflow: visible; }
+.lp-dots .lp-visit { fill: var(--card); stroke: var(--primary); stroke-width: 0.055; }
 .lp-sq {
   z-index: 0; pointer-events: none; background: transparent; border-radius: 0;
   font-size: calc(var(--cell) * 0.55); font-weight: 800; color: var(--text);

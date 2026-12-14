@@ -19,6 +19,8 @@ export const LOOP_LEVELS = {
   easy: { size: 5, fill: 0.5, keep: 0.5, ahead: false },
   medium: { size: 6, fill: 0.5, keep: 0, ahead: false },
   hard: { size: 7, fill: 0.55, keep: 0, ahead: true },
+  // The Twist: `visits` ringed dots the loop must pass through, so fewer numbers are needed.
+  twist: { size: 6, fill: 0.5, keep: 0, ahead: true, mustAhead: false, visits: 6 },
 };
 
 const GEOMETRY = new Map(); // by size
@@ -101,10 +103,11 @@ function pieces(size, marks) {
   return groups;
 }
 
-/** One loop, with every number matched. */
-export function isSolved(clues, size, marks) {
+/** One loop, with every number matched and every ringed dot (`visits`, the Twist's) on it. */
+export function isSolved(clues, size, marks, visits = []) {
   const { squareEdges, dotEdges } = geometryOf(size);
   if (!clues.every((clue, s) => clue === null || linesOf(squareEdges[s], marks) === clue)) return false;
+  if (!visits.every((d) => linesOf(dotEdges[d], marks) === 2)) return false;
   if (!dotEdges.every((at) => [0, 2].includes(linesOf(at, marks)))) return false;
   return pieces(size, marks).length === 1;
 }
@@ -139,9 +142,10 @@ function lineEnds(size, marks) {
  *   busy:  two lines already meet at a dot, so no other edge there is a line ({ dot });
  *   dead:  every other edge at a dot is ✕, so a line here would stop dead ({ dot });
  *   carry: a line stops at a dot with only one way on, so that's a line ({ dot });
- *   close: a line here would close a loop while other lines are left out ({ ends }).
+ *   close: a line here would close a loop while other lines are left out ({ ends });
+ *   visit: the loop must pass through a ringed dot with only two edges left open ({ dot }).
  */
-function simpleStep(clues, size, marks) {
+function simpleStep(clues, size, marks, visits = []) {
   const { squareEdges, dotEdges, ends } = geometryOf(size);
   for (let s = 0; s < clues.length; s++) {
     const clue = clues[s];
@@ -159,6 +163,7 @@ function simpleStep(clues, size, marks) {
     if (lines === 2) return { edge: open[0], value: CROSS, rule: "busy", dot: d };
     if (lines === 0 && open.length === 1) return { edge: open[0], value: CROSS, rule: "dead", dot: d };
     if (lines === 1 && open.length === 1) return { edge: open[0], value: LINE, rule: "carry", dot: d };
+    if (lines === 0 && open.length === 2 && visits.includes(d)) return { edge: open[0], value: LINE, rule: "visit", dot: d };
   }
   const other = lineEnds(size, marks);
   const total = marks.filter((m) => m === LINE).length;
@@ -169,7 +174,7 @@ function simpleStep(clues, size, marks) {
     // Closing here makes a loop. That's only right if it takes in every line and every number.
     const tried = marks.slice();
     tried[e] = LINE;
-    if (pieces(size, tried).find((p) => p.includes(e)).length - 1 < total || !isSolved(clues, size, tried)) {
+    if (pieces(size, tried).find((p) => p.includes(e)).length - 1 < total || !isSolved(clues, size, tried, visits)) {
       return { edge: e, value: CROSS, rule: "close", ends: [a, b] };
     }
   }
@@ -181,7 +186,7 @@ function simpleStep(clues, size, marks) {
  * matched ({ square }), a dot at its end with three lines or a dead end ({ dot }), or a loop
  * closed through it while other lines are left out ({ loop: true }).
  */
-function deadEndAt(clues, size, marks, e) {
+function deadEndAt(clues, size, marks, e, visits = []) {
   const { squareEdges, dotEdges, sides, ends } = geometryOf(size);
   for (const s of sides[e]) {
     if (clues[s] === null) continue;
@@ -190,7 +195,9 @@ function deadEndAt(clues, size, marks, e) {
   }
   for (const d of ends[e]) {
     const lines = linesOf(dotEdges[d], marks);
-    if (lines > 2 || (lines === 1 && !openOf(dotEdges[d], marks).length)) return { dot: d };
+    const open = openOf(dotEdges[d], marks).length;
+    if (lines > 2 || (lines === 1 && !open)) return { dot: d };
+    if (lines + open < 2 && visits.includes(d)) return { dot: d, visit: true };
   }
   if (marks[e] === LINE) {
     // Edge e is on a closed loop when every dot on its piece has two lines: fine only if the
@@ -206,18 +213,18 @@ function deadEndAt(clues, size, marks, e) {
  * The look-ahead step (Hard): imagine a line on an open edge (or a ✕), follow the simple steps
  * it forces, and if something breaks, the edge must be the other way.
  */
-function lookAheadStep(clues, size, marks) {
+function lookAheadStep(clues, size, marks, visits = []) {
   for (const [value, opposite] of [[LINE, CROSS], [CROSS, LINE]]) {
     for (let e = 0; e < marks.length; e++) {
       if (marks[e] !== null) continue;
       const tried = marks.slice();
       tried[e] = value;
-      let why = deadEndAt(clues, size, tried, e);
+      let why = deadEndAt(clues, size, tried, e, visits);
       for (let k = 0; !why && k < 12; k++) {
-        const step = simpleStep(clues, size, tried);
+        const step = simpleStep(clues, size, tried, visits);
         if (!step) break;
         tried[step.edge] = step.value;
-        why = deadEndAt(clues, size, tried, step.edge);
+        why = deadEndAt(clues, size, tried, step.edge, visits);
       }
       if (why) return { edge: e, value: opposite, rule: "ahead", tried: value, ...why };
     }
@@ -226,25 +233,27 @@ function lookAheadStep(clues, size, marks) {
 }
 
 /** The next forced step on `marks`, or null if there is none. */
-export function nextStep(clues, size, marks, { lookAhead = true } = {}) {
-  return simpleStep(clues, size, marks) ?? (lookAhead ? lookAheadStep(clues, size, marks) : null);
+export function nextStep(clues, size, marks, { lookAhead = true, visits = [] } = {}) {
+  return simpleStep(clues, size, marks, visits) ?? (lookAhead ? lookAheadStep(clues, size, marks, visits) : null);
 }
 
 /**
  * Solves by forced steps only. Returns { marks, solved, usedLookAhead }. When `solved` is true
  * the puzzle has exactly one answer.
  */
-export function solveByLogic(clues, size, { lookAhead = true } = {}) {
+export function solveByLogic(clues, size, { lookAhead = true, visits = [] } = {}) {
   const marks = new Array(geometryOf(size).edgeCount).fill(null);
   let usedLookAhead = false;
+  const rules = new Set();
   for (;;) {
-    if (isSolved(clues, size, marks)) break;
-    const step = nextStep(clues, size, marks, { lookAhead });
+    if (isSolved(clues, size, marks, visits)) break;
+    const step = nextStep(clues, size, marks, { lookAhead, visits });
     if (!step) break;
     if (step.rule === "ahead") usedLookAhead = true;
+    rules.add(step.rule);
     marks[step.edge] = step.value;
   }
-  return { marks, solved: isSolved(clues, size, marks), usedLookAhead };
+  return { marks, solved: isSolved(clues, size, marks, visits), usedLookAhead, rules };
 }
 
 // ---------- Making puzzles ----------
@@ -325,27 +334,40 @@ function outline(size, inside) {
  * steps; Hard needs the look-ahead step too.
  */
 export function createLoop(level, seed) {
-  const { size, fill, keep, ahead } = LOOP_LEVELS[level];
+  const { size, fill, keep, ahead, mustAhead = ahead, visits: visitCount = 0 } = LOOP_LEVELS[level];
   const random = seededRandom(`loop-${level}-${seed}`);
-  const { squareEdges } = geometryOf(size);
+  const { squareEdges, dotEdges } = geometryOf(size);
   let fallback = null;
   for (let attempt = 0; attempt < 60; attempt++) {
     const loop = outline(size, randomShape(size, fill, random));
     let clues = squareEdges.map((edges) => linesOf(edges, loop));
-    if (clues.some((n) => n === 4) || !solveByLogic(clues, size, { lookAhead: ahead }).solved) continue;
+    if (clues.some((n) => n === 4)) continue;
+    // The Twist's ringed dots: dots on the loop, picked at random, never two side by side.
+    const visits = [];
+    if (visitCount) {
+      for (const d of shuffle(dotEdges.map((_, k) => k).filter((k) => linesOf(dotEdges[k], loop) === 2), random)) {
+        if (visits.length === visitCount) break;
+        if (dotEdges[d].some((e) => visits.some((v) => dotEdges[v].includes(e)))) continue;
+        visits.push(d);
+      }
+      visits.sort((a, b) => a - b);
+    }
+    if (!solveByLogic(clues, size, { lookAhead: ahead, visits }).solved) continue;
     // Take numbers away in a random order while the solver can still finish.
     let left = clues.length;
     for (const s of shuffle(clues.map((_, k) => k), random)) {
       if (left <= keep * clues.length) break;
       const tried = clues.slice();
       tried[s] = null;
-      if (solveByLogic(tried, size, { lookAhead: false }).solved || (ahead && solveByLogic(tried, size).solved)) {
+      if (solveByLogic(tried, size, { lookAhead: false, visits }).solved || (ahead && solveByLogic(tried, size, { visits }).solved)) {
         clues = tried;
         left--;
       }
     }
-    const puzzle = { size, clues, solution: loop.map((m) => m === LINE) };
-    if (!ahead || solveByLogic(clues, size).usedLookAhead) return puzzle;
+    const puzzle = { size, clues, solution: loop.map((m) => m === LINE), ...(visitCount ? { visits } : {}) };
+    // The Twist's rings must matter: without them, the numbers alone don't settle the loop.
+    const needsVisits = !visitCount || !solveByLogic(clues, size).solved;
+    if (needsVisits && (!mustAhead || solveByLogic(clues, size, { visits }).usedLookAhead)) return puzzle;
     fallback ??= puzzle;
   }
   return fallback;
@@ -355,8 +377,8 @@ export function createLoop(level, seed) {
  * The next hint for a game in progress: a wrong mark first ({ edge, wrong: true }), then the
  * next forced step on the player's board (see nextStep).
  */
-export function nextLoopHint({ size, clues, marks, solution }) {
+export function nextLoopHint({ size, clues, marks, solution, visits = [] }) {
   const wrong = marks.findIndex((m, e) => (m === LINE && !solution[e]) || (m === CROSS && solution[e]));
   if (wrong !== -1) return { edge: wrong, value: solution[wrong] ? LINE : CROSS, wrong: true };
-  return nextStep(clues, size, marks);
+  return nextStep(clues, size, marks, { visits });
 }

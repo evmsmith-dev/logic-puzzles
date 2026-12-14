@@ -72,3 +72,37 @@ test("Kakuro: a number key fills the chosen square", async ({ page }) => {
   await h.tapCell(page, 36 + 4); // the 5 key
   await expect(page.locator(`#board [data-index="${white}"]`)).toHaveText("5");
 });
+
+// The twists: each one's new rule shows on the board, and following its hints solves it.
+const TWISTS = [
+  { id: "tents", name: "Tents", follow: GAMES[0].follow, shows: async (page) => {
+    await expect(page.locator("#board .tn-big")).toHaveCount(3);
+    await expect(page.locator("#board .tn-big").first()).toHaveAttribute("data-letter", "2");
+    await expect(page.locator("#game-moves")).toHaveText("0/12");
+  } },
+  { id: "loop", name: "Loop", follow: GAMES[1].follow, shows: async (page) => {
+    await expect(page.locator("#board .lp-dots .lp-visit")).toHaveCount(6);
+  } },
+  { id: "kakuro", name: "Kakuro", follow: (page) => followNumberHint(page, 49), shows: async (page) => {
+    const hidden = await page.locator("#board .kk-clue").evaluateAll((clues) => clues.filter((c) => c.textContent === "?" || c.dataset.letter === "?").length);
+    expect(hidden).toBeGreaterThanOrEqual(3);
+  } },
+  { id: "cages", name: "Math Cages", follow: (page) => followNumberHint(page, 25), shows: async (page) => {
+    const labels = await page.locator("#board .cg[data-letter]").evaluateAll((cells) => cells.map((c) => c.dataset.letter));
+    expect(labels.length).toBeGreaterThan(5);
+    for (const label of labels) expect(label).toMatch(/^\d+$/);
+  } },
+];
+
+for (const { id, name, follow, shows } of TWISTS) {
+  test(`${name} Twist: its rule shows on the board, and following hints solves it`, async ({ page }) => {
+    await h.openApp(page, { storage: { introSeen: { [id]: true, [`${id}:twist`]: true } } });
+    await h.play(page, id, "twist");
+    await shows(page);
+    for (let n = 0; n < 200 && !(await page.locator("#board.is-finished").count()); n++) {
+      await follow(page);
+      await page.clock.runFor(700);
+    }
+    await h.expectSolved(page, `${name} solved!`);
+  });
+}

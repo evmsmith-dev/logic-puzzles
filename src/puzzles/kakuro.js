@@ -14,11 +14,14 @@ import { seededRandom, shuffle } from "../lib/random.js";
 // made: "cross" (a square's across and down runs leave one number) and "only" (a run needs a
 // number only one square can take). Hints can also use "deep" (a run's other squares are
 // pinned down by their own runs), which sometimes gives a shorter reason. Hard is bigger, with
-// longer runs, and leans on "only" more.
+// longer runs, and leans on "only" more. `hide`: the Twist hides this many totals (shown as ?;
+// a hidden total is 0 here) while its numbers are worked out, then up to `hideMore` more that
+// the solver turns out not to need.
 export const KAKURO_LEVELS = {
   easy: { size: 6, dark: 0.12, rules: ["cross"], needs: null },
   medium: { size: 7, dark: 0.14, rules: ["cross", "only"], needs: "only" },
   hard: { size: 8, dark: 0.16, rules: ["cross", "only"], needs: "only" },
+  twist: { size: 7, dark: 0.14, rules: ["cross", "only"], needs: null, hide: 3, hideMore: 2 },
 };
 
 const bits = (mask) => {
@@ -37,8 +40,10 @@ for (let mask = 2; mask < 1024; mask += 2) {
   if (!COMBOS.has(key)) COMBOS.set(key, []);
   COMBOS.get(key).push(mask);
 }
-/** The ways to make `sum` from `length` different numbers, as bit masks. */
-export const combos = (length, sum) => COMBOS.get(`${length}:${sum}`) ?? [];
+// Every set of `length` different numbers, for a hidden total (any total will do).
+const ANY = Array.from({ length: 10 }, (_, length) => [...COMBOS.entries()].filter(([key]) => key.startsWith(`${length}:`)).flatMap(([, masks]) => masks));
+/** The ways to make `sum` from `length` different numbers, as bit masks (any sum for a hidden total, 0). */
+export const combos = (length, sum) => (sum ? COMBOS.get(`${length}:${sum}`) ?? [] : ANY[length] ?? []);
 // The same as tables, for the quick solver used while making puzzles.
 const COUNT = Array.from({ length: 1024 }, (_, mask) => bits(mask).length);
 const BITS = Array.from({ length: 1024 }, (_, mask) => bits(mask));
@@ -83,6 +88,7 @@ export function clashingSquares(clues, size, values) {
 export function runIsWrong(run, values) {
   const filled = run.cells.filter((i) => values[i]);
   const total = filled.reduce((sum, i) => sum + values[i], 0);
+  if (!run.sum) return false; // a hidden total
   return total > run.sum || (filled.length === run.cells.length && total !== run.sum);
 }
 
@@ -97,7 +103,7 @@ export function isSolved(clues, size, values) {
       seen.add(values[i]);
       total += values[i];
     }
-    return total === run.sum;
+    return !run.sum || total === run.sum;
   });
 }
 
@@ -392,6 +398,8 @@ function quickSolve(shape, sums, useOnly) {
 /** A layout's runs, for quickSolve: cells of each run, each square's two runs, white squares. */
 function shapeOf(dark, size) {
   const runs = [];
+  const clueOf = []; // each run's dark square and direction
+  const dirOf = [];
   const of = dark.map(() => [0, 0]);
   dark.forEach((d, i) => {
     if (!d) return;
@@ -401,21 +409,66 @@ function shapeOf(dark, size) {
       if (!cells.length) continue;
       for (const j of cells) of[j][k] = runs.length;
       runs.push(cells);
+      clueOf.push(i);
+      dirOf.push(k ? "down" : "across");
     }
   });
-  return { runs, of, whites: dark.flatMap((d, i) => (d ? [] : [i])) };
+  return { runs, of, clueOf, dirOf, whites: dark.flatMap((d, i) => (d ? [] : [i])) };
+}
+
+/**
+ * The Twist's hidden totals: `count` runs picked at random (by their index in the layout's
+ * runs), never both totals of one dark square.
+ */
+function hiddenRuns(dark, size, count, random) {
+  const { runs, of, clueOf } = shapeOf(dark, size);
+  const hidden = new Set();
+  // Runs whose squares cross only short runs come first: those pin their numbers down well.
+  const crossing = (k) => Math.max(...runs[k].flatMap((i) => of[i].filter((r) => r !== k).map((r) => runs[r].length)));
+  const order = shuffle(runs.map((_, n) => n), random).map((k) => [k, crossing(k)]).sort((a, b) => a[1] - b[1]).map(([k]) => k);
+  for (const k of order) {
+    if (hidden.size === count) break;
+    if ([...hidden].some((h) => clueOf[h] === clueOf[k])) continue;
+    hidden.add(k);
+  }
+  return hidden;
+}
+
+/**
+ * The Twist again: once the numbers are settled, hides up to `count` more totals the solver can
+ * do without, one at a time in a random order. Returns the clues.
+ */
+function hideUnneeded(dark, size, { clues, values }, hidden, count, rules, random) {
+  const shape = shapeOf(dark, size);
+  const useOnly = rules.includes("only");
+  const sums = shape.runs.map((cells, k) => (hidden.has(k) ? 0 : cells.reduce((sum, i) => sum + values[i], 0)));
+  let added = 0;
+  for (const k of shuffle(shape.runs.map((_, n) => n), random)) {
+    if (added === count) break;
+    if (hidden.has(k) || [...hidden].some((h) => shape.clueOf[h] === shape.clueOf[k])) continue;
+    const tried = sums.slice();
+    tried[k] = 0;
+    if (!quickSolve(shape, tried, useOnly).solved) continue;
+    sums[k] = 0;
+    hidden.add(k);
+    added++;
+  }
+  if (!added) return clues;
+  const result = clues.map((clue) => clue && { ...clue });
+  for (const k of hidden) result[shape.clueOf[k]][shape.dirOf[k]] = 0;
+  return solveByLogic(result, size, { rules }).solved ? result : clues;
 }
 
 /**
  * Random numbers rarely make a puzzle logic alone can finish, so this changes them a square at
  * a time: it picks a square the solver couldn't fill and tries every number there (that doesn't
- * repeat in its runs), keeping the one that lets the solver fill the most. Returns the clues,
- * numbers and steps used once a solve finishes, or null.
+ * repeat in its runs), keeping the one that lets the solver fill the most. Runs in `hidden` (the
+ * Twist's) have no total. Returns the clues, numbers and steps used once a solve finishes, or null.
  */
-function improve(dark, size, values, rules, random, rounds = 300) {
+function improve(dark, size, values, rules, random, hidden = new Set(), rounds = 300) {
   const shape = shapeOf(dark, size);
   const useOnly = rules.includes("only");
-  const sumsOf = (vals) => shape.runs.map((cells) => cells.reduce((sum, i) => sum + vals[i], 0));
+  const sumsOf = (vals) => shape.runs.map((cells, k) => (hidden.has(k) ? 0 : cells.reduce((sum, i) => sum + vals[i], 0)));
   let sums = sumsOf(values);
   let best = quickSolve(shape, sums, useOnly);
   for (let round = 0; round < rounds && !best.solved; round++) {
@@ -427,8 +480,8 @@ function improve(dark, size, values, rules, random, rounds = 300) {
     for (const d of shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9], random)) {
       if (peers.some((j) => values[j] === d)) continue;
       const triedSums = sums.slice();
-      triedSums[a] += d - values[i];
-      triedSums[b] += d - values[i];
+      if (!hidden.has(a)) triedSums[a] += d - values[i];
+      if (!hidden.has(b)) triedSums[b] += d - values[i];
       const result = quickSolve(shape, triedSums, useOnly);
       if (result.filled > (choice?.result.filled ?? best.filled - 1)) choice = { d, triedSums, result };
     }
@@ -440,6 +493,7 @@ function improve(dark, size, values, rules, random, rounds = 300) {
   }
   if (!best.solved) return null;
   const clues = cluesFor(dark, size, values);
+  for (const k of hidden) clues[shape.clueOf[k]][shape.dirOf[k]] = 0;
   const logic = solveByLogic(clues, size, { rules });
   return logic.solved ? { clues, values, rules: logic.rules } : null;
 }
@@ -450,7 +504,7 @@ function improve(dark, size, values, rules, random, rounds = 300) {
  * take.
  */
 export function createKakuro(level, seed) {
-  const { size, dark: density, rules, needs } = KAKURO_LEVELS[level];
+  const { size, dark: density, rules, needs, hide = 0, hideMore = 0 } = KAKURO_LEVELS[level];
   const random = seededRandom(`kakuro-${level}-${seed}`);
   let fallback = null;
   for (let attempt = 0; attempt < 1000; attempt++) {
@@ -458,8 +512,10 @@ export function createKakuro(level, seed) {
     if (!dark) continue;
     const start = randomFill(dark, size, random);
     if (!start) continue;
-    const made = improve(dark, size, start, rules, random);
+    const hidden = hide ? hiddenRuns(dark, size, hide, random) : new Set();
+    const made = improve(dark, size, start, rules, random, hidden);
     if (!made) continue;
+    if (hideMore) made.clues = hideUnneeded(dark, size, made, hidden, hideMore, rules, random);
     const puzzle = { size, clues: made.clues, solution: made.values };
     if (!needs || made.rules.has(needs)) return puzzle;
     fallback ??= puzzle;

@@ -12,12 +12,16 @@
 import { randomInt, seededRandom, shuffle } from "../lib/random.js";
 
 // `ops`: the signs a level uses. `biggest`: the largest cage. `rules`: how far the solver may go
-// ("single", "hidden", "cage"); `needs`: a step a puzzle must use at least once.
+// ("single", "hidden", "cage"); `needs`: a step a puzzle must use at least once. `hide`: the
+// Twist shows only each cage's target, not its sign (op "?"): any sign that makes it will do.
 export const CAGES_LEVELS = {
   easy: { size: 4, ops: ["+", "−"], biggest: 3, rules: ["single", "hidden"], needs: null },
   medium: { size: 5, ops: ["+", "−", "×"], biggest: 3, rules: ["single", "hidden"], needs: "hidden" },
   hard: { size: 6, ops: ["+", "−", "×", "÷"], biggest: 4, rules: ["single", "hidden", "cage"], needs: "cage" },
+  twist: { size: 5, ops: ["+", "−", "×", "÷"], biggest: 3, rules: ["single", "hidden", "cage"], needs: "cage", hide: true },
 };
+/** The signs a hidden-sign cage ("?") could be using. */
+const ANY_SIGN = ["+", "−", "×", "÷"];
 
 const bits = (mask) => {
   const out = [];
@@ -36,14 +40,15 @@ export const cageOf = (cages, size) => {
 /** True if numbers `nums` make the cage's target. */
 export function makesTarget(op, target, nums) {
   if (op === "") return nums[0] === target;
+  if (op === "?") return ANY_SIGN.some((sign) => (nums.length === 2 || sign === "+" || sign === "×") && makesTarget(sign, target, nums));
   if (op === "+") return nums.reduce((a, b) => a + b, 0) === target;
   if (op === "×") return nums.reduce((a, b) => a * b, 1) === target;
   const [a, b] = nums[0] > nums[1] ? nums : [nums[1], nums[0]];
   return op === "−" ? a - b === target : a === b * target;
 }
 
-/** A cage's label: "12×", "2÷", "3−", "7+", or just "4" for one square. */
-export const cageLabel = (cage) => `${cage.target}${cage.op}`;
+/** A cage's label: "12×", "2÷", "3−", "7+", or just "4" for one square (or a hidden sign). */
+export const cageLabel = (cage) => `${cage.target}${cage.op === "?" ? "" : cage.op}`;
 
 /** Squares whose number repeats in its row or column (shown in red). */
 export function clashingSquares(size, values) {
@@ -262,17 +267,20 @@ function signFor(cells, grid, ops, random) {
 /**
  * A new puzzle, the same every time for the same level and seed: { size, cages, solution }.
  * Easy and Medium need only the single and hidden steps (Medium the hidden one at least once);
- * Hard also needs working through a cage.
+ * Hard also needs working through a cage, and so does the Twist, whose cages hide their signs.
  */
 export function createCages(level, seed) {
-  const { size, ops, biggest, rules, needs } = CAGES_LEVELS[level];
+  const { size, ops, biggest, rules, needs, hide = false } = CAGES_LEVELS[level];
   const random = seededRandom(`cages-${level}-${seed}`);
   let fallback = null;
   for (let attempt = 0; attempt < 400; attempt++) {
     const grid = randomGrid(size, random);
     const groups = randomCages(size, biggest, random);
     if (groups.filter((g) => g.length === 1).length > Math.ceil(size / 2)) continue; // not too many given
-    const cages = groups.map((cells) => ({ cells, ...signFor(cells, grid, ops, random) }));
+    const cages = groups.map((cells) => {
+      const sign = signFor(cells, grid, ops, random);
+      return { cells, ...sign, ...(hide && sign.op ? { op: "?" } : {}) };
+    });
     const logic = solveByLogic(cages, size, { rules });
     if (!logic.solved) continue;
     const puzzle = { size, cages, solution: grid };

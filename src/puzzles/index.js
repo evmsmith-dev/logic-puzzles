@@ -12,7 +12,7 @@ import { ZIP_LEVELS, createZip, nextZipHint, wallKey } from "./zip.js";
 import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextSudokuHint, shapeOf } from "./sudoku.js";
 import { BRIDGES_LEVELS, bridgeTotals, createBridges, isSolved as bridgesSolved, nextBridgesHint } from "./bridges.js";
 import { BULB as LU_BULB, DOT as LU_DOT, LIGHTUP_LEVELS, brokenSquares as luBroken, createLightUp, isSolved as lightUpSolved, litSquares, nextLightUpHint } from "./light-up.js";
-import { GRASS as TN_GRASS, TENT as TN_TENT, TENTS_LEVELS, createTents, isSolved as tentsSolved, nextTentsHint, tentsIn, touchingTents } from "./tents.js";
+import { GRASS as TN_GRASS, TENT as TN_TENT, TENTS_LEVELS, createTents, geometryOf as tnGeometry, isSolved as tentsSolved, nextTentsHint, tentsIn, tentsNeeded, touchingTents, treeNeed as tnNeedOf } from "./tents.js";
 import { KAKURO_LEVELS, digitsOf as digitsOfMask, clashingSquares as kkClashes, createKakuro, isSolved as kakuroSolved, nextKakuroHint, runLeft, runIsWrong, runsOf as kkRuns } from "./kakuro.js";
 import { CAGES_LEVELS, cageLabel, cageOf, clashingSquares as cgClashes, createCages, isSolved as cagesSolved, nextCagesHint, wrongCages } from "./cages.js";
 import { CROSS as LP_CROSS, LINE as LP_LINE, LOOP_LEVELS, brokenParts, createLoop, geometryOf as loopGeometry, isSolved as loopSolved, nextLoopHint } from "./loop.js";
@@ -1400,6 +1400,11 @@ const tnHint = (state) => {
   return tnHints.get(state);
 };
 const tnS = (n) => (n === 1 ? "" : "s");
+/** Tents beside a tree with no other tree beside them: the ones it already has for sure. */
+const tnOwn = (state, t) => {
+  const { side } = tnGeometry(state.size);
+  return side[t].filter((j) => state.marks[j] === TN_TENT && side[j].every((k) => k === t || !state.trees[k])).length;
+};
 const tnLineName = (line) => `${line.kind} ${line.n + 1}`;
 const tnLineCells = (size, line) => Array.from({ length: size }, (_, k) => (line.kind === "row" ? line.n * size + k : k * size + line.n));
 const tnNeed = (state, line) => (line.kind === "row" ? state.rows[line.n] : state.cols[line.n]);
@@ -1411,7 +1416,11 @@ const tents = {
   tagline: "Pitch a tent beside every tree",
   addedLater: true,
   added: "2026-12-14", // Home marks it NEW for a few weeks after this day, until it's played
-  sizes: Object.fromEntries(Object.entries(TENTS_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  sizes: Object.fromEntries(Object.entries(TENTS_LEVELS).map(([level, { size }]) => [level, `${size}×${size}${level === "twist" ? " · big trees" : ""}`])),
+  twist: {
+    name: "Big trees",
+    rule: "A <strong>big tree</strong> (🌳 with a <strong>2</strong>) needs <strong>two tents</strong> of its own beside it. Tents still never touch, so its two tents always sit on opposite sides: above and below, or left and right.",
+  },
   rules: [
     "Every 🌳 tree gets <strong>one tent of its own</strong>, in a square right beside it: above, below, left or right (not at a corner).",
     "<strong>Tents never touch</strong> each other, not even at a corner.",
@@ -1478,18 +1487,23 @@ const tents = {
         : `${Line} needs ${next.need} more tents and has just ${next.need} open squares, so they're all tents. Tap the glowing one.`;
       case "notree": return `The glowing square has no tree beside it (above, below, left or right), so it can't have a tent. ${mark}`;
       case "taken": return `Every tree beside the glowing square already has a tent of its own, so it can't have one. ${mark}`;
-      case "tree": return "The outlined tree still needs its tent, and the glowing square is the only open square beside it. Tap it once.";
+      case "tree": return tnNeedOf(state.trees[next.tree]) === 2
+        ? `The outlined big tree needs ${tnNeedOf(state.trees[next.tree]) - tnOwn(state, next.tree)} more tent${tnS(tnNeedOf(state.trees[next.tree]) - tnOwn(state, next.tree))}, and that's how many open squares it has beside it. Tap the glowing one once.`
+        : "The outlined tree still needs its tent, and the glowing square is the only open square beside it. Tap it once.";
+      case "pair": return tnOwn(state, next.tree)
+        ? "The outlined big tree's second tent must be opposite its first, since tents never touch. Tap the glowing square once."
+        : "A big tree's two tents can't touch, so they sit on opposite sides. The outlined one has just one open opposite pair. Tap the glowing square once.";
       case "room": return `${Line} needs ${next.need} more tent${tnS(next.need)}, all its open squares can fit. So the outlined stretch has one on every other square. Tap the glowing one.`;
       default: break;
     }
     // The look-ahead step.
     if (next.value === TN_GRASS) {
       return next.tree !== undefined
-        ? `A tent on the glowing square would leave the outlined tree no square for its tent. ${mark}`
+        ? `A tent on the glowing square would leave the outlined tree no room for its ${tnNeedOf(state.trees[next.tree]) === 2 ? "two tents" : "tent"}. ${mark}`
         : `A tent on the glowing square would leave ${line} without room for its tents. ${mark}`;
     }
     return next.tree !== undefined
-      ? "Without a tent on the glowing square, the outlined tree would have no square left for its tent. Tap it once."
+      ? `Without a tent on the glowing square, the outlined tree would have no room left for its ${tnNeedOf(state.trees[next.tree]) === 2 ? "two tents" : "tent"}. Tap it once.`
       : `Without a tent on the glowing square, ${line} wouldn't have room for its tents. Tap it once.`;
   },
   /** What a hint suggests for its square: a tent or a ✕, shown faintly inside it. */
@@ -1500,7 +1514,7 @@ const tents = {
     if (m === TN_TENT && touchingTents(after.size, after.marks).has(index)) return { sound: "clash", haptic: "clash" };
     return { sound: m === null ? "clear" : m === TN_TENT ? "fill" : "cross", haptic: m === null ? null : "tap" };
   },
-  counter: (state) => ["Tents", `${state.marks.filter((m) => m === TN_TENT).length}/${state.trees.filter(Boolean).length}`],
+  counter: (state) => ["Tents", `${state.marks.filter((m) => m === TN_TENT).length}/${tentsNeeded(state.trees)}`],
   showMoves: false,
   clashes: (state) => touchingTents(state.size, state.marks),
   // The counts sit above and to the left of the squares, in a band a little narrower than a square.
@@ -1555,8 +1569,12 @@ function kkNumbers(digits) {
   }
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} or ${parts.at(-1)}` : parts[0];
 }
-/** "needs 13 from 2 (4–9)", or "needs 6" for the last open square. */
+/** "needs 13 from 2 (4–9)", or "needs 6" for the last open square; for a hidden total, the numbers it already has. */
 function kkNeeds(run, values) {
+  if (!run.sum) {
+    const have = run.cells.filter((i) => values[i]).map((i) => values[i]).sort((a, b) => a - b);
+    return have.length ? `has a hidden total but already has ${cgList(have)}` : "has a hidden total";
+  }
   const { sum, open, options } = runLeft(run, values);
   return open === 1 ? `needs ${sum}` : `needs ${sum} from ${open} (${kkNumbers(options)})`;
 }
@@ -1568,7 +1586,11 @@ const kakuro = {
   tagline: "A crossword with numbers that add up",
   addedLater: true,
   added: "2026-12-14",
-  sizes: Object.fromEntries(Object.entries(KAKURO_LEVELS).map(([level, { size }]) => [level, `${size - 1}×${size - 1}`])),
+  sizes: Object.fromEntries(Object.entries(KAKURO_LEVELS).map(([level, { size }]) => [level, `${size - 1}×${size - 1}${level === "twist" ? " · hidden totals" : ""}`])),
+  twist: {
+    name: "Hidden totals",
+    rule: "A few totals are hidden behind a <strong>?</strong>. Their runs still need different numbers, but they can add up to anything, so work them out from the runs that cross them.",
+  },
   rules: [
     "Fill every white square with a number from <strong>1 to 9</strong>.",
     "A number on a dark square is a <strong>total</strong>: the one above the line is for the white squares to its right, the one below the line for the squares under it.",
@@ -1640,6 +1662,7 @@ const kakuro = {
     if (next.rule === "only") {
       return `Every way to make ${sum} from ${open} different numbers uses ${digit}, and only the glowing square in this run can be ${digit}. ${taps}`;
     }
+    if (!next.run.sum) return `This run's total is hidden, but its other open squares can only be ${kkNumbers(digitsOfMask(next.allowed))}, and no number repeats in a run, so the glowing square is ${digit}. ${taps}`;
     return `The run's other open squares can only be ${kkNumbers(digitsOfMask(next.allowed))}, so to make ${sum} the glowing square is ${digit}. ${taps}`;
   },
   hintPreview: (state) => kkHint(state)?.digit ?? null,
@@ -1712,7 +1735,11 @@ const cages = {
   tagline: "Every number once per line, and the cages add up",
   addedLater: true,
   added: "2026-12-14",
-  sizes: { easy: "4×4 · + −", medium: "5×5 · + − ×", hard: "6×6 · + − × ÷" },
+  sizes: { easy: "4×4 · + −", medium: "5×5 · + − ×", hard: "6×6 · + − × ÷", twist: "5×5 · signs hidden" },
+  twist: {
+    name: "Hidden signs",
+    rule: "Cages show only their <strong>target</strong>, not their sign. The numbers can make it by adding, subtracting, multiplying or dividing, and it's up to you to work out which. A cage of three squares can only add or multiply.",
+  },
   rules: [
     "Fill the grid so every <strong>row</strong> and every <strong>column</strong> has each number once: 1 to 4 on a 4×4 grid, up to 6 on 6×6.",
     "The thick outlines are <strong>cages</strong>. The numbers in a cage must make the target in its corner with its sign: <strong>+</strong> add, <strong>×</strong> multiply, <strong>−</strong> the bigger minus the smaller, <strong>÷</strong> the bigger divided by the smaller.",
@@ -1779,13 +1806,14 @@ const cages = {
     if (next.rule === "single") {
       if (next.cage.op === "") return `The glowing square is a cage on its own, so it's just its number, ${digit}. ${taps}`;
       const label = cageLabel(next.cage);
-      if (!next.used.length) return `Every way to make ${label} in this cage's ${next.cage.cells.length} squares puts ${digit} here. ${taps}`;
+      const anySign = next.cage.op === "?" ? " with any sign" : "";
+      if (!next.used.length) return `Every way to make ${label}${anySign} in this cage's ${next.cage.cells.length} squares puts ${digit} here. ${taps}`;
       return `The ${label} cage allows ${cgOr(next.allows)} here, and its row and column already have ${cgList(next.used)}. ${taps}`;
     }
     if (next.rule === "hidden") {
       return `In ${next.line.kind} ${next.line.n + 1}, ${digit} can only go in the glowing square: the other squares' cages, rows or columns rule it out. ${taps}`;
     }
-    return `Try every way to make the ${cageLabel(next.cage)} cage with numbers its rows and columns allow: each puts ${digit} here. ${taps}`;
+    return `Try every way to make the ${cageLabel(next.cage)} cage${next.cage.op === "?" ? " (with any sign)" : ""} with numbers its rows and columns allow: each puts ${digit} here. ${taps}`;
   },
   hintPreview: (state) => cgHint(state)?.digit ?? null,
   hintTarget: (state) => cgHint(state)?.cell ?? null,
@@ -1842,7 +1870,11 @@ const loop = {
   tagline: "Draw one loop around the numbers",
   addedLater: true,
   added: "2026-12-14",
-  sizes: Object.fromEntries(Object.entries(LOOP_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  sizes: Object.fromEntries(Object.entries(LOOP_LEVELS).map(([level, { size }]) => [level, `${size}×${size}${level === "twist" ? " · ringed dots" : ""}`])),
+  twist: {
+    name: "Checkpoints",
+    rule: "The loop must pass through every <strong>ringed dot</strong> ◯, so it has two lines there. There are fewer numbers, and the rings help make up for them.",
+  },
   rules: [
     "Draw <strong>one loop</strong> along the dotted lines, joining dots up, down, left and right.",
     "A number in a square says how many of its <strong>four sides</strong> the loop uses. Squares without a number can have any.",
@@ -1851,8 +1883,8 @@ const loop = {
     "Three lines at a dot, or a number with too many lines, turn red. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next step and why.",
   ],
   create(level, seed) {
-    const { size, clues, solution } = createLoop(level, seed);
-    return { size, clues, solution, marks: solution.map(() => null), history: [], par: null };
+    const { size, clues, solution, visits } = createLoop(level, seed);
+    return { size, clues, solution, ...(visits ? { visits } : {}), marks: solution.map(() => null), history: [], par: null };
   },
   restart: (state) => ({ ...state, marks: state.solution.map(() => null), history: [] }),
   tap(state, index) {
@@ -1875,7 +1907,7 @@ const loop = {
   paintFeel: (value) => ({ sound: value === LP_LINE ? "fill" : value === LP_CROSS ? "cross" : "clear", haptic: "tap" }),
   undo: (state) => (state.history.length ? { ...state, marks: state.history.at(-1), history: state.history.slice(0, -1) } : state),
   canUndo: (state) => state.history.length > 0,
-  isWon: (state) => loopSolved(state.clues, state.size, state.marks),
+  isWon: (state) => loopSolved(state.clues, state.size, state.marks, state.visits),
   winText: () => "One loop, every number matched!",
   // The edge to mark first, then what explains it: a numbered square, or the other edges at a dot.
   hint(state) {
@@ -1909,10 +1941,12 @@ const loop = {
       case "dead": return `The other edges at its dot are all ✕, so a line on the glowing edge would stop dead. ${mark}`;
       case "carry": return "A line stops at this dot, and the glowing edge is its only way on. Tap it once for a line.";
       case "close": return `A line here would close a small loop and leave other lines out. There's only one loop. ${mark}`;
+      case "visit": return "The loop must pass through the ringed dot, and only two of its edges are still open, so both are lines. Tap the glowing one once.";
       default: break;
     }
     // The look-ahead step.
     const what = next.square !== undefined ? `the outlined ${n} couldn't get its lines`
+      : next.visit ? "the loop couldn't pass through a ringed dot"
       : next.dot !== undefined ? "a dot would end up with a dead end or three lines"
         : "a small loop would close, leaving other lines out";
     return next.tried === LP_LINE
@@ -1951,6 +1985,12 @@ const loop = {
     const dots = [];
     for (let r = 0; r <= size; r++) {
       for (let c = 0; c <= size; c++) dots.push(`<circle cx="${LP_THIN / 2 + c * (1 + LP_THIN)}" cy="${LP_THIN / 2 + r * (1 + LP_THIN)}" r="${LP_THIN * 0.32}"/>`);
+    }
+    // The Twist's ringed dots, which the loop must pass through.
+    for (const d of state.visits ?? []) {
+      const r = Math.floor(d / (size + 1));
+      const c = d % (size + 1);
+      dots.push(`<circle class="lp-visit" cx="${LP_THIN / 2 + c * (1 + LP_THIN)}" cy="${LP_THIN / 2 + r * (1 + LP_THIN)}" r="${LP_THIN * 0.62}"/>`);
     }
     return [{ row: "1 / -1", col: "1 / -1", className: "lp-dots", html: `<svg viewBox="0 0 ${width} ${width}" preserveAspectRatio="none" aria-hidden="true">${dots.join("")}</svg>`, label: "" }];
   },

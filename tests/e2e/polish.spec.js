@@ -1559,7 +1559,7 @@ test("Minesweeper Twist: dashed edges show the wrap, and following hints clears 
 // ("🌀 Twist:" over "Right spots only") instead of being cut off with "…".
 for (const [width, height] of [[832, 384], [780, 360]]) test(`held sideways (${width}×${height}), every twist's name shows in full in the header`, async ({ page }) => {
   await page.setViewportSize({ width, height });
-  const ids = ["sudoku", "binary", "zip", "lights-out", "codebreaker", "minesweeper"];
+  const ids = ["sudoku", "binary", "zip", "lights-out", "codebreaker", "minesweeper", "tents", "kakuro", "cages", "loop"];
   await h.openApp(page, { storage: { introSeen: Object.fromEntries(ids.flatMap((id) => [[id, true], [`${id}:twist`, true]])) } });
   for (const id of ids) {
     await h.play(page, id, "twist");

@@ -1440,8 +1440,8 @@ test("Light Up: taps cycle empty → bulb → ✕ → empty; walls don't change;
 
 // ---------- Twists ----------
 
-test("Twists: six games have one, with a name, rule and size", () => {
-  assert.deepEqual(PUZZLES.filter((p) => p.twist).map((p) => p.id).sort(), ["binary", "codebreaker", "lights-out", "minesweeper", "sudoku", "zip"]);
+test("Twists: ten games have one, with a name, rule and size", () => {
+  assert.deepEqual(PUZZLES.filter((p) => p.twist).map((p) => p.id).sort(), ["binary", "cages", "codebreaker", "kakuro", "lights-out", "loop", "minesweeper", "sudoku", "tents", "zip"]);
   for (const p of PUZZLES) assert.deepEqual(levelsOf(p), p.twist ? [...LEVELS, "twist"] : LEVELS);
   for (const p of PUZZLES.filter((x) => x.twist)) assert.ok(p.sizes.twist && p.twist.name && p.twist.rule);
 });
@@ -1955,7 +1955,7 @@ function followLoopHints(start) {
     const text = loopGame.hintText(state);
     assert.ok(text.length <= 150, `hint fits a small sideways phone: ${text}`);
     const taps = /tap it twice|tap twice/i.test(text) ? 2 : 1;
-    const step = loopStep(state.clues, state.size, state.marks);
+    const step = loopStep(state.clues, state.size, state.marks, { visits: state.visits });
     if (step && state.marks[edge] === null) {
       rules.add(step.rule);
       assert.equal(state.solution[edge], taps === 1, `the hint is right: ${text}`);
@@ -2028,4 +2028,115 @@ test("Loop: one loop only, no branches, numbers count their sides; squares don't
   drag = loopGame.paint(drag, 1, { value: loopGame.paintValue(state, 0) });
   assert.ok(drag.marks[0] === LP_LINE && drag.marks[1] === LP_LINE, "a drag draws lines");
   assert.deepEqual(loopGame.undo(drag).marks, state.marks, "one drag, one undo");
+});
+
+// ---------- Twists for the classics ----------
+
+test("Tents Twist (Big trees): big trees have two tents on opposite sides, one answer by logic, and hints solve it", () => {
+  let pairHints = 0;
+  for (let i = 0; i < 12; i++) {
+    const state = tentsGame.create("twist", `tw-${i}`);
+    const { size, trees, rows, cols, solution } = state;
+    assert.equal(size, TENTS_LEVELS.twist.size);
+    const big = trees.flatMap((t, k) => (t === 2 ? [k] : []));
+    assert.equal(big.length, TENTS_LEVELS.twist.twins);
+    const tents = solution.filter(Boolean).length;
+    assert.equal(tents, TENTS_LEVELS.twist.tents);
+    assert.equal(tentsGame.counter(state)[1], `0/${tents}`, "the counter counts two tents per big tree");
+    for (const t of big) {
+      const opposite = [[t - size, t + size], [t - 1, t + 1]].some(([a, b]) => solution[a] && solution[b] && (a === t - size || Math.floor(a / size) === Math.floor(t / size)));
+      assert.ok(opposite, "a big tree has a tent on two opposite sides");
+    }
+    const answer = solution.map((b) => (b ? TN_TENT : null));
+    assert.ok(tentsSolved(trees, size, rows, cols, answer));
+    const logic = solveTents(trees, size, rows, cols);
+    assert.ok(logic.solved);
+    assert.deepEqual(logic.marks.map((m) => m === TN_TENT), solution);
+    assert.ok(logic.rules.has("pair") || logic.rules.has("ahead"), "the big trees take some thought");
+    const { solved, rules } = followTentsHints(state);
+    assert.ok(solved, `twist tw-${i}`);
+    if (rules.has("pair")) pairHints++;
+  }
+  assert.ok(pairHints > 0, "hints use the big trees' opposite sides");
+  // A big tree with only one tent isn't done, and two tents for one ordinary tree don't count.
+  const trees = [false, 2, false, false, false, false, false, false, false];
+  const marks = [TN_TENT, null, TN_TENT, null, null, null, null, null, null];
+  assert.equal(tentsSolved(trees, 3, [2, 0, 0], [1, 0, 1], marks), true);
+  assert.equal(tentsSolved([false, true, false, ...trees.slice(3)], 3, [2, 0, 0], [1, 0, 1], marks), false);
+});
+
+test("Kakuro Twist (Hidden totals): a few totals are hidden, it's still one answer by logic, and hints solve it", () => {
+  for (let i = 0; i < 10; i++) {
+    const state = kakuroGame.create("twist", `tw-${i}`);
+    const { size, clues, solution } = state;
+    const { runs } = kkRuns(clues, size);
+    const hidden = runs.filter((run) => run.sum === 0);
+    assert.ok(hidden.length >= 3 && hidden.length <= 5, `${hidden.length} hidden totals`);
+    assert.ok(kakuroSolved(clues, size, solution));
+    assert.ok(solveKakuro(clues, size, { rules: KAKURO_LEVELS.twist.rules }).solved, "one answer by logic");
+    // With the hidden totals, any sum is allowed but repeats aren't.
+    const run = hidden[0];
+    const values = solution.slice();
+    assert.equal(kakuroGame.wrongTotals({ ...state, values }).across.has(run.clue) || kakuroGame.wrongTotals({ ...state, values }).down.has(run.clue), false);
+    values[run.cells[0]] = values[run.cells[1]];
+    assert.ok(kkClashes(clues, size, values).has(run.cells[0]));
+    assert.ok(followKakuroHints(state).solved, `twist tw-${i}`);
+  }
+  assert.deepEqual(kkCombos(2, 0).length, 36, "a hidden total of two squares: any two different numbers");
+});
+
+test("Math Cages Twist (Hidden signs): cages show no sign, any sign that makes the target counts, and hints solve it", () => {
+  for (let i = 0; i < 12; i++) {
+    const state = cagesGame.create("twist", `tw-${i}`);
+    const { size, cages, solution } = state;
+    assert.equal(size, CAGES_LEVELS.twist.size);
+    assert.ok(cages.every((cage) => (cage.cells.length === 1 ? cage.op === "" : cage.op === "?")));
+    assert.ok(cagesSolved(cages, size, solution));
+    const logic = solveCages(cages, size, { rules: CAGES_LEVELS.twist.rules });
+    assert.ok(logic.solved);
+    assert.deepEqual(logic.values, solution);
+    assert.ok(followCagesHints(state).solved, `twist tw-${i}`);
+  }
+  assert.ok(makesTarget("?", 2, [4, 2]), "4 ÷ 2 or 4 − 2");
+  assert.ok(makesTarget("?", 8, [4, 2]), "4 × 2");
+  assert.ok(makesTarget("?", 6, [4, 2]), "4 + 2");
+  assert.ok(!makesTarget("?", 5, [4, 2]));
+  assert.ok(makesTarget("?", 24, [4, 2, 3]) && makesTarget("?", 9, [4, 2, 3]));
+  assert.ok(!makesTarget("?", 1, [4, 2, 3]), "three squares only add or multiply");
+});
+
+test("Loop Twist (Checkpoints): the loop passes every ringed dot, the rings are needed, and hints solve it", () => {
+  const seen = new Set();
+  for (let i = 0; i < 10; i++) {
+    const state = loopGame.create("twist", `tw-${i}`);
+    const { size, clues, solution, visits } = state;
+    assert.equal(size, LOOP_LEVELS.twist.size);
+    assert.equal(visits.length, LOOP_LEVELS.twist.visits);
+    const { dotEdges } = loopGeometry(size);
+    const answer = solution.map((b) => (b ? LP_LINE : null));
+    for (const d of visits) assert.equal(dotEdges[d].filter((e) => solution[e]).length, 2, "the loop passes each ringed dot");
+    assert.ok(loopSolved(clues, size, answer, visits));
+    const logic = solveLoop(clues, size, { visits });
+    assert.ok(logic.solved);
+    assert.deepEqual(logic.marks.map((m) => m === LP_LINE), solution);
+    assert.equal(solveLoop(clues, size).solved, false, "without the rings, the numbers alone aren't enough");
+    const { solved, rules } = followLoopHints(state);
+    assert.ok(solved, `twist tw-${i}`);
+    for (const r of rules) seen.add(r);
+  }
+  assert.ok(seen.has("visit"), "a hint uses a ringed dot");
+  // A loop that misses a ringed dot doesn't count.
+  const state = loopGame.create("twist", "tw-0");
+  const { dotEdges } = loopGeometry(state.size);
+  const off = dotEdges.findIndex((edges) => edges.every((e) => !state.solution[e]));
+  const answer = state.solution.map((b) => (b ? LP_LINE : null));
+  assert.equal(loopSolved(state.clues, state.size, answer, [...state.visits, off]), false);
+});
+
+test("Twists for the classics are made quickly", () => {
+  for (const make of [createTents, createKakuro, createCages, createLoop]) {
+    const started = Date.now();
+    for (let i = 0; i < 10; i++) make("twist", `speed-${i}`);
+    assert.ok(Date.now() - started < 4000, `${make.name}: 10 twists in ${Date.now() - started} ms`);
+  }
 });

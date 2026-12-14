@@ -5,6 +5,7 @@ import { allJumps, has, legalJumps, rowCol } from "../puzzles/peg-jump.js";
 import { litSquares } from "../puzzles/light-up.js";
 import { kakuroKeys, puzzleById, sdNotesText, sudokuKeys } from "../puzzles/index.js";
 import { runsOf as kakuroRuns } from "../puzzles/kakuro.js";
+import { cageLabel } from "../puzzles/cages.js";
 import { brokenParts as loopBroken, geometryOf as loopGeometryOf } from "../puzzles/loop.js";
 
 const NUMBER_CLASS = ["", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"];
@@ -283,6 +284,8 @@ function lightUpCell(state, i, { clashes, hinted }) {
   };
 }
 function tentsCell(state, i, { clashes, hinted }) {
+  // The Twist's big trees need two tents: a "2" badge in the corner.
+  if (state.trees[i] === 2) return { className: "cell tn tn-tree tn-big", label: "Big tree, needs two tents", text: "🌳", letter: "2" };
   if (state.trees[i]) return { className: "cell tn tn-tree", label: "Tree", text: "🌳" };
   const m = state.marks[i];
   const clash = m === 1 && clashes.has(i);
@@ -320,8 +323,10 @@ function kakuroCell(state, i, { clashes, hinted }) {
       wrong.across.has(i) ? " ac-bad" : done.has(`a${i}`) ? " ac-done" : "",
       wrong.down.has(i) ? " dn-bad" : done.has(`d${i}`) ? " dn-done" : "",
     ].join("");
-    const words = [across !== null ? `across ${across}` : "", down !== null ? `down ${down}` : ""].filter(Boolean).join(", ");
-    return { className: `cell kk kk-clue${looks}`, label: words ? `Total ${words}` : "Dark square", text: across !== null ? String(across) : "", letter: down !== null ? String(down) : null };
+    // A hidden total (the Twist's) is 0, shown as ?.
+    const shown = (sum) => (sum === 0 ? "?" : String(sum));
+    const words = [across !== null ? `across ${across === 0 ? "hidden" : across}` : "", down !== null ? `down ${down === 0 ? "hidden" : down}` : ""].filter(Boolean).join(", ");
+    return { className: `cell kk kk-clue${looks}`, label: words ? `Total ${words}` : "Dark square", text: across !== null ? shown(across) : "", letter: down !== null ? shown(down) : null };
   }
   const value = values[i];
   const sees = selected !== null && selected !== i && kakuroPeers(state, selected).has(i);
@@ -351,7 +356,7 @@ function kakuroDone(state) {
   const done = new Set();
   for (const run of kakuroRuns(state.clues, state.size).runs) {
     const nums = run.cells.map((i) => state.values[i]);
-    if (nums.every(Boolean) && new Set(nums).size === nums.length && nums.reduce((a, b) => a + b, 0) === run.sum) done.add(`${run.dir[0]}${run.clue}`);
+    if (nums.every(Boolean) && new Set(nums).size === nums.length && (!run.sum || nums.reduce((a, b) => a + b, 0) === run.sum)) done.add(`${run.dir[0]}${run.clue}`);
   }
   kakuroDoneCache.set(state, done);
   return done;
@@ -386,7 +391,7 @@ function cagesCell(state, i, { clashes, hinted }) {
   let preview = "";
   if (hinted.has(i) && cagesGame.hintTarget(state) === i) preview = value ? " hint-wrong" : ` hint-digit hint-d${cagesGame.hintPreview(state)}`;
   const first = cage.cells[0] === i;
-  const label = `${cage.target}${cage.op}`;
+  const label = cageLabel(cage);
   const looks = [
     i === selected ? " is-selected" : sees ? " is-peer" : "",
     value && chosen && value === chosen && i !== selected ? " is-same" : "",
