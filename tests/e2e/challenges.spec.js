@@ -113,11 +113,11 @@ test("the trophy shelf has streak milestones, an all-rounder, twist badges and n
   await page.locator("#trophy-btn").click();
   await expect(page.locator(".trophy-milestones .trophy-badge")).toHaveCount(4);
   await expect(page.locator(".trophy-milestones .is-earned")).toHaveCount(2);
-  await expect(page.locator(".trophy-milestones .trophy-badge").last()).toContainText("3 of 17 games");
+  await expect(page.locator(".trophy-milestones .trophy-badge").last()).toContainText("3 of 16 games");
   await expect(page.locator(".trophy-twists .trophy-badge")).toHaveCount(6);
   await expect(page.locator(".trophy-twists .is-earned")).toHaveCount(1);
   await expect(page.locator(".trophy-twists .is-earned")).toContainText("Walls");
-  await expect(page.locator(".trophy-hard .trophy-badge")).toHaveCount(17);
+  await expect(page.locator(".trophy-hard .trophy-badge")).toHaveCount(16);
   await expect(page.locator(".trophy-hard .is-earned")).toHaveCount(1);
   await expect(page.locator(".trophy-hard .is-earned")).toContainText(/Queens\s*3:05/);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_trophies")));

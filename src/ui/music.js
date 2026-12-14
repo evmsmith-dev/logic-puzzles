@@ -133,7 +133,6 @@ export const PUZZLE_MUSIC = {
   bridges: { style: "marimba", root: 233.08 }, // B♭
   "light-up": { style: "lofi", root: 185.0 }, // F♯
   tents: { style: "marimba", root: 164.81 }, // E, low
-  "star-battle": { style: "lofi", root: 392.0 }, // G, high
   kakuro: { style: "lofi", root: 174.61 }, // F, low
   cages: { style: "lofi", root: 155.56 }, // E♭, low
   loop: { style: "marimba", root: 138.59 }, // C♯, low

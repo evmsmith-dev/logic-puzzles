@@ -3,7 +3,6 @@
 // keyboard and screen-reader focus stays where it was.
 import { allJumps, has, legalJumps, rowCol } from "../puzzles/peg-jump.js";
 import { litSquares } from "../puzzles/light-up.js";
-import { regionTints } from "../puzzles/star-battle.js";
 import { kakuroKeys, puzzleById, sdNotesText, sudokuKeys } from "../puzzles/index.js";
 import { runsOf as kakuroRuns } from "../puzzles/kakuro.js";
 import { brokenParts as loopBroken, geometryOf as loopGeometryOf } from "../puzzles/loop.js";
@@ -298,30 +297,6 @@ function tentsCell(state, i, { clashes, hinted }) {
   };
 }
 
-function starBattleCell(state, i, { clashes, hinted }) {
-  const { size, regions, marks } = state;
-  const region = regions[i];
-  const row = Math.floor(i / size);
-  const col = i % size;
-  // Thick lines where a region ends, and a soft tint per region.
-  const edges = [
-    row === 0 || regions[i - size] !== region ? " et" : "",
-    col === size - 1 || regions[i + 1] !== region ? " er" : "",
-    row === size - 1 || regions[i + size] !== region ? " eb" : "",
-    col === 0 || regions[i - 1] !== region ? " el" : "",
-  ].join("");
-  const m = marks[i];
-  const clash = m === 1 && clashes.has(i);
-  let preview = "";
-  const starBattle = puzzleById("star-battle");
-  if (hinted.has(i) && starBattle.hintTarget(state) === i) preview = m !== null ? " hint-wrong" : starBattle.hintPreview(state) === 1 ? " hint-star" : " hint-dot";
-  return {
-    className: `cell sb sb-t${regionTints(regions, size)[region]}${edges}${m === 1 ? " is-star" : m === 2 ? " is-dot" : ""}${clash ? " is-clash" : ""}${preview}`,
-    label: `${m === 1 ? "Star" : m === 2 ? "Marked no star" : "Empty"}${clash ? ", breaks a rule" : ""}, region ${region + 1}`,
-    text: m === 1 ? "★" : m === 2 ? "✕" : "",
-  };
-}
-
 function kakuroCell(state, i, { clashes, hinted }) {
   const { size, clues, values, notes, selected, notesMode } = state;
   const kakuro = puzzleById("kakuro");
@@ -470,7 +445,7 @@ function litSquaresOf(state) {
   return litCache.get(state);
 }
 
-const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell, codebreaker: codeCell, zip: zipCell, binary: binaryCell, sudoku: sudokuCell, bridges: bridgesCell, "light-up": lightUpCell, tents: tentsCell, "star-battle": starBattleCell, kakuro: kakuroCell, cages: cagesCell, loop: loopCell };
+const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell, codebreaker: codeCell, zip: zipCell, binary: binaryCell, sudoku: sudokuCell, bridges: bridgesCell, "light-up": lightUpCell, tents: tentsCell, kakuro: kakuroCell, cages: cagesCell, loop: loopCell };
 
 const cellsOf = (boardEl) => boardEl.querySelectorAll(":scope > [data-index]");
 

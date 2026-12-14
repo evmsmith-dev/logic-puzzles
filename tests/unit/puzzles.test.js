@@ -10,7 +10,6 @@ import { BRIDGES_LEVELS, createBridges, crossingsOf, isSolved as bridgesSolved, 
 import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextPlacement, nextSudokuHint, shapeOf, solveByLogic as solveSudoku } from "../../src/puzzles/sudoku.js";
 import { BULB, DOT, LIGHTUP_LEVELS, WALL, brokenSquares as luBroken, createLightUp, isSolved as lightUpSolved, litSquares, nextStep as lightUpStep, solveByLogic as solveLightUp } from "../../src/puzzles/light-up.js";
 import { GRASS as TN_GRASS, TENT as TN_TENT, TENTS_LEVELS, createTents, isSolved as tentsSolved, nextStep as tentsStep, pairedTents, solveByLogic as solveTents, touchingTents } from "../../src/puzzles/tents.js";
-import { DOT as SB_DOT, STAR as SB_STAR, STARBATTLE_LEVELS, clashingStars, createStarBattle, findSolutions as sbSolutions, isSolved as starsPlaced, nextStep as sbStep, regionTints, solveByLogic as solveStars } from "../../src/puzzles/star-battle.js";
 import { KAKURO_LEVELS, clashingSquares as kkClashes, combos as kkCombos, createKakuro, isSolved as kakuroSolved, nextPlacement as kkStep, runsOf as kkRuns, solveByLogic as solveKakuro } from "../../src/puzzles/kakuro.js";
 import { CAGES_LEVELS, clashingSquares as cgClashes, createCages, isSolved as cagesSolved, makesTarget, nextPlacement as cgStep, solveByLogic as solveCages, wrongCages } from "../../src/puzzles/cages.js";
 import { CROSS as LP_CROSS, LINE as LP_LINE, LOOP_LEVELS, brokenParts as loopBroken, createLoop, geometryOf as loopGeometry, isSolved as loopSolved, nextStep as loopStep, solveByLogic as solveLoop } from "../../src/puzzles/loop.js";
@@ -416,7 +415,7 @@ test("Peg Jump: stuck with pegs left ends the round with a rating, and hints say
 test("Peg Jump stays out of the daily set", () => {
   assert.equal(pegJump.daily, false);
   assert.ok(!DAILY_PUZZLES.includes(pegJump));
-  assert.equal(DAILY_PUZZLES.length, 16, "the sixteen that take turns in the daily set");
+  assert.equal(DAILY_PUZZLES.length, 15, "the fifteen that take turns in the daily set");
 });
 
 // ---------- Moves through the shared puzzle interface ----------
@@ -634,10 +633,10 @@ test("Nonogram: tap cycles fill → ✕ → empty; drags paint and undo in one s
   assert.match(nonogram.winText(solved), start.name ? /You drew/ : /complete/);
 });
 
-test("the daily set rotates: four of the sixteen each day, each coming up 4 days in 16, in different groups", () => {
+test("the daily set rotates: four of the fifteen each day, each coming up 4 days in 15, in different groups", () => {
   const counts = new Map();
   const sets = new Set();
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < 30; i++) {
     const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
     const set = dailyRotation(day);
     assert.equal(set.length, 4);
@@ -647,9 +646,9 @@ test("the daily set rotates: four of the sixteen each day, each coming up 4 days
     for (const p of set) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
     sets.add(set.map((p) => p.id).sort().join());
   }
-  assert.equal(counts.size, 16);
-  assert.deepEqual([...counts.values()], new Array(16).fill(8), "each comes up 8 times in 32 days");
-  assert.ok(sets.size >= 16, "the groups change from day to day");
+  assert.equal(counts.size, 15);
+  assert.deepEqual([...counts.values()], new Array(15).fill(8), "each comes up 8 times in 30 days");
+  assert.ok(sets.size >= 15, "the groups change from day to day");
 });
 
 test("the sixth rotation (four of eleven, before the classics) is kept for streaks from those days", () => {
@@ -1761,92 +1760,6 @@ test("Tents: tap cycles tent → ✕ → empty; a drag marks grass on empty squa
   assert.ok([free, ...others].every((i) => dragged.marks[i] === TN_GRASS));
   assert.deepEqual(tentsGame.undo(dragged).marks, start.marks, "one drag, one undo");
   assert.equal(tentsGame.paintValue(tent, free), undefined, "a drag can't start on a tent");
-});
-
-// ---------- Star Battle ----------
-
-const starBattle = PUZZLES.find((puzzle) => puzzle.id === "star-battle");
-
-/** Does what each Star Battle hint says, tapping as the words say, and checks each hint is right. */
-function followStarHints(start) {
-  let state = start;
-  let hints = 0;
-  const rules = new Set();
-  while (!starBattle.isWon(state) && hints++ < 400) {
-    const hint = starBattle.hint(state);
-    assert.notEqual(hint, null, "there's always a hint until the puzzle is solved");
-    const cell = hint[0];
-    const text = starBattle.hintText(state);
-    assert.ok(text.length <= 150, `hint fits a small sideways phone: ${text}`);
-    const taps = /tap it twice|tap twice/i.test(text) ? 2 : 1;
-    const step = sbStep(state.regions, state.size, state.marks, STARBATTLE_LEVELS[Object.keys(STARBATTLE_LEVELS).find((l) => STARBATTLE_LEVELS[l].size === state.size)]);
-    if (step && state.marks[cell] === null) rules.add(step.rule);
-    if (state.marks[cell] === null) assert.equal(state.solution[cell], taps === 1, `the hint is right: ${text}`);
-    for (let t = 0; t < taps; t++) state = starBattle.tap(state, cell).state;
-  }
-  return { solved: starBattle.isWon(state), rules };
-}
-
-for (const level of LEVELS) {
-  test(`Star Battle ${level}: seeded, one answer by logic alone, and following hints solves it`, () => {
-    const options = STARBATTLE_LEVELS[level];
-    const seen = new Set();
-    for (let i = 0; i < (level === "easy" ? 20 : 8); i++) {
-      const state = starBattle.create(level, `sb-${i}`);
-      assert.equal(state.size, options.size);
-      assert.deepEqual(starBattle.create(level, `sb-${i}`).regions, state.regions, "same seed, same puzzle");
-      assert.equal(new Set(state.regions).size, options.size, "one region per row");
-      const answer = state.solution.map((b) => (b ? SB_STAR : null));
-      assert.ok(starsPlaced(state.regions, state.size, answer), "the answer keeps the rules");
-      assert.equal(sbSolutions(state.regions, state.size, 2).length, 1, "exactly one answer");
-      const logic = solveStars(state.regions, state.size, options);
-      assert.ok(logic.solved, "solvable by forced steps");
-      assert.deepEqual(logic.marks.map((m) => m === SB_STAR), state.solution);
-      if (level !== "easy") assert.ok(logic.rules.has("group"), `${level} needs the counting step`);
-      else assert.ok(!logic.rules.has("group"), "Easy never needs the counting step");
-      const { solved, rules } = followStarHints(state);
-      assert.ok(solved, `${level} sb-${i}`);
-      for (const r of rules) seen.add(r);
-    }
-    assert.ok(seen.has("touch") && seen.has("full") && seen.has("fill"), `the main steps come up: ${[...seen]}`);
-  });
-}
-
-test("Star Battle: following hints after mistakes still solves it, and a wrong mark is pointed out first", () => {
-  for (let i = 0; i < 6; i++) {
-    let state = starBattle.create("easy", `oops-${i}`);
-    const wrongStar = state.solution.findIndex((b) => !b);
-    const wrongDot = state.solution.findIndex((b) => b);
-    state = starBattle.tap(state, wrongStar).state;
-    assert.deepEqual(starBattle.hint(state), [wrongStar]);
-    assert.match(starBattle.hintText(state), /doesn't belong/);
-    state = starBattle.tap(starBattle.tap(state, wrongDot).state, wrongDot).state;
-    assert.ok(followStarHints(state).solved);
-  }
-});
-
-test("Star Battle: puzzles are made quickly, even Hard", () => {
-  const started = Date.now();
-  for (let i = 0; i < 10; i++) createStarBattle("hard", `speed-${i}`);
-  assert.ok(Date.now() - started < 6000, `10 Hard puzzles in ${Date.now() - started} ms`);
-});
-
-test("Star Battle: touching stars and a third star in a line show as clashes; neighbors get different tints", () => {
-  const state = starBattle.create("easy", "clash");
-  const marks = state.regions.map(() => null);
-  marks[0] = SB_STAR;
-  marks[9] = SB_STAR; // touches at a corner (8 wide)
-  assert.deepEqual([...clashingStars(state.regions, 8, marks)].sort((a, b) => a - b), [0, 9]);
-  const row = state.regions.map(() => null);
-  row[0] = row[2] = row[4] = SB_STAR;
-  assert.equal(clashingStars(state.regions, 8, row).size, 3, "three stars in one row");
-  const tints = regionTints(state.regions, 8);
-  for (let i = 0; i < 64; i++) {
-    if (i % 8 < 7 && state.regions[i] !== state.regions[i + 1]) assert.notEqual(tints[state.regions[i]], tints[state.regions[i + 1]]);
-    if (i < 56 && state.regions[i] !== state.regions[i + 8]) assert.notEqual(tints[state.regions[i]], tints[state.regions[i + 8]]);
-  }
-  const drag = starBattle.paint(state, 5, { first: true, value: starBattle.paintValue(state, 5) });
-  assert.equal(drag.marks[5], SB_DOT, "a drag marks ✕");
 });
 
 // ---------- Kakuro ----------

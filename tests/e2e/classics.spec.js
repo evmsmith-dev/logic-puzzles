@@ -1,4 +1,4 @@
-// Tents, Star Battle, Kakuro, Math Cages and Loop: each one plays in the browser, and following
+// Tents, Kakuro, Math Cages and Loop: each one plays in the browser, and following
 // its hints, doing what the words say, solves it.
 import { expect, test } from "@playwright/test";
 import * as h from "./helpers.js";
@@ -24,7 +24,6 @@ async function followNumberHint(page, squares) {
 
 const GAMES = [
   { id: "tents", name: "Tents", follow: (page) => followMarkHint(page, ".tn.hint-tent, .tn.hint-dot, .tn.hint-wrong") },
-  { id: "star-battle", name: "Star Battle", follow: (page) => followMarkHint(page, ".sb.hint-star, .sb.hint-dot, .sb.hint-wrong") },
   { id: "loop", name: "Loop", follow: (page) => followMarkHint(page, ".lp-edge.hint-line, .lp-edge.hint-cross, .lp-edge.hint-wrong") },
   { id: "kakuro", name: "Kakuro", follow: (page) => followNumberHint(page, 36) }, // Easy is 6×6 with its totals
   { id: "cages", name: "Math Cages", follow: (page) => followNumberHint(page, 16) }, // Easy is 4×4

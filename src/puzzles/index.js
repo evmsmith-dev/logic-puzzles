@@ -13,7 +13,6 @@ import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved,
 import { BRIDGES_LEVELS, bridgeTotals, createBridges, isSolved as bridgesSolved, nextBridgesHint } from "./bridges.js";
 import { BULB as LU_BULB, DOT as LU_DOT, LIGHTUP_LEVELS, brokenSquares as luBroken, createLightUp, isSolved as lightUpSolved, litSquares, nextLightUpHint } from "./light-up.js";
 import { GRASS as TN_GRASS, TENT as TN_TENT, TENTS_LEVELS, createTents, isSolved as tentsSolved, nextTentsHint, tentsIn, touchingTents } from "./tents.js";
-import { DOT as SB_DOT, STAR as SB_STAR, STARBATTLE_LEVELS, clashingStars, createStarBattle, isSolved as starsPlaced, nextStarBattleHint } from "./star-battle.js";
 import { KAKURO_LEVELS, digitsOf as digitsOfMask, clashingSquares as kkClashes, createKakuro, isSolved as kakuroSolved, nextKakuroHint, runLeft, runIsWrong, runsOf as kkRuns } from "./kakuro.js";
 import { CAGES_LEVELS, cageLabel, cageOf, clashingSquares as cgClashes, createCages, isSolved as cagesSolved, nextCagesHint, wrongCages } from "./cages.js";
 import { CROSS as LP_CROSS, LINE as LP_LINE, LOOP_LEVELS, brokenParts, createLoop, geometryOf as loopGeometry, isSolved as loopSolved, nextLoopHint } from "./loop.js";
@@ -1533,114 +1532,6 @@ const tents = {
   look: { gap: 0, min: 26 },
 };
 
-// ---------- Star Battle ----------
-
-const SB_NEXT = new Map([[null, SB_STAR], [SB_STAR, SB_DOT], [SB_DOT, null]]); // a tap goes empty → star → ✕ → empty
-const sbHints = new WeakMap(); // worked out once per state
-const sbHint = (state) => {
-  if (!sbHints.has(state)) sbHints.set(state, nextStarBattleHint(state));
-  return sbHints.get(state);
-};
-/** "row 3", "column 2" or "the outlined region". */
-const sbName = (unit) => (unit.kind === "region" ? "the outlined region" : `${unit.kind} ${unit.n + 1}`);
-const sbCap = (text) => text[0].toUpperCase() + text.slice(1);
-const sbList = (items) => (items.length === 1 ? items[0] : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
-
-const starBattle = {
-  id: "star-battle",
-  name: "Star Battle",
-  emoji: "⭐",
-  tagline: "Two stars in every row, column and region",
-  addedLater: true,
-  added: "2026-12-14",
-  sizes: Object.fromEntries(Object.entries(STARBATTLE_LEVELS).map(([level, { size }]) => [level, `${size}×${size} · 2 stars`])),
-  rules: [
-    "Place <strong>two stars</strong> in every row, every column and every region (the areas with thick borders).",
-    "<strong>Stars never touch</strong> each other, not even at a corner.",
-    "Tap a square for a star, again for ✕ (no star here), and a third time to clear it. Drag across empty squares to mark them all ✕.",
-    "Stars that touch, or a third star in a line or region, turn red. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next step and why.",
-  ],
-  create(level, seed) {
-    const { size, regions, solution } = createStarBattle(level, seed);
-    return { size, regions, solution, marks: regions.map(() => null), history: [], par: null };
-  },
-  restart: (state) => ({ ...state, marks: state.regions.map(() => null), history: [] }),
-  tap(state, index) {
-    const marks = state.marks.slice();
-    marks[index] = SB_NEXT.get(marks[index]);
-    return { state: { ...state, marks, history: [...state.history, state.marks] }, moved: 1 };
-  },
-  // A drag marks ✕: from an empty square it marks empty squares ✕, and from a ✕ it clears ✕s.
-  paintValue: (state, start) => (state.marks[start] === SB_STAR ? undefined : state.marks[start] === SB_DOT ? null : SB_DOT),
-  paint(state, index, { first = false, value }) {
-    if (value === undefined || state.marks[index] !== (value === null ? SB_DOT : null)) return state;
-    const marks = state.marks.slice();
-    marks[index] = value;
-    return { ...state, marks, history: first ? [...state.history, state.marks] : state.history };
-  },
-  paintFeel: (value) => ({ sound: value === null ? "clear" : "cross", haptic: "tap" }),
-  undo: (state) => (state.history.length ? { ...state, marks: state.history.at(-1), history: state.history.slice(0, -1) } : state),
-  canUndo: (state) => state.history.length > 0,
-  isWon: (state) => starsPlaced(state.regions, state.size, state.marks),
-  winText: () => "Every star in its place!",
-  // The square to mark first, then the squares that show why (outlined too).
-  hint(state) {
-    const next = sbHint(state);
-    if (!next) return null;
-    const why = [];
-    if (next.star !== undefined) why.push(next.star);
-    if (next.unit) why.push(...next.unit.cells);
-    if (next.rule === "group") for (const u of [...next.group, ...next.spans]) if (u.kind === "region") why.push(...u.cells);
-    return [next.cell, ...new Set(why.filter((i) => i !== next.cell))];
-  },
-  hintText(state) {
-    const next = sbHint(state);
-    if (!next) return "Nothing left to work out.";
-    if (next.wrong) {
-      return next.value === SB_DOT
-        ? "The glowing star doesn't belong there. Tap it once to change it to ✕."
-        : "The glowing square needs a star, not ✕. Tap it twice (✕ → empty → star).";
-    }
-    const mark = "Mark it ✕ (tap twice).";
-    const unit = next.unit ? sbName(next.unit) : "";
-    switch (next.rule) {
-      case "touch": return `The glowing square touches the outlined star, and stars never touch, even at a corner. ${mark}`;
-      case "full": return `${sbCap(unit)} already has its 2 stars, so the glowing square can't have one. ${mark}`;
-      case "fill": return next.need === 1
-        ? `${sbCap(unit)} needs 1 more star, and the glowing square is its only open square. Tap it once for a star.`
-        : `${sbCap(unit)} needs 2 more stars and has just 2 open squares, so both get stars. Tap the glowing one.`;
-      case "group": {
-        const regionsFirst = next.group[0].kind === "region";
-        const lines = regionsFirst ? next.spans : next.group;
-        const lineWords = `${lines[0].kind}${lines.length > 1 ? "s" : ""} ${sbList(lines.map((u) => String(u.n + 1)))}`;
-        const count = regionsFirst ? next.group.length : next.spans.length;
-        const regionWords = count === 1 ? "the outlined region" : `the ${count} outlined regions`;
-        return regionsFirst
-          ? `The stars of ${regionWords} must go in ${lineWords}, filling ${lines.length > 1 ? "them" : "it"}. So the glowing square can't have one. ${mark}`
-          : `The stars of ${lineWords} must go in ${regionWords}, filling ${count > 1 ? "them" : "it"}. So the glowing square can't have one. ${mark}`;
-      }
-      case "deep": return `A star on the glowing square would force ${next.forced} more star${next.forced === 1 ? "" : "s"} and leave ${unit} without room for its stars. ${mark}`;
-      default: break;
-    }
-    return next.value === SB_DOT
-      ? `A star on the glowing square would leave ${unit} without room for its stars. ${mark}`
-      : `Without a star on the glowing square, ${unit} couldn't fit its stars. Tap it once for a star.`;
-  },
-  /** What a hint suggests for its square: a star or a ✕, shown faintly inside it. */
-  hintPreview: (state) => sbHint(state)?.value ?? null,
-  hintTarget: (state) => sbHint(state)?.cell ?? null,
-  feel(before, after, index) {
-    const m = after.marks[index];
-    if (m === SB_STAR && clashingStars(after.regions, after.size, after.marks).has(index)) return { sound: "clash", haptic: "clash" };
-    return { sound: m === null ? "clear" : m === SB_STAR ? "queen" : "cross", haptic: m === null ? null : "tap" };
-  },
-  counter: (state) => ["Stars", `${state.marks.filter((m) => m === SB_STAR).length}/${state.size * 2}`],
-  showMoves: false,
-  clashes: (state) => clashingStars(state.regions, state.size, state.marks),
-  grid: (state) => [state.size, state.size],
-  look: { gap: 0 },
-};
-
 // ---------- Kakuro ----------
 
 // The board's buttons: the squares, then the number keys 1–9, then Notes and Erase.
@@ -2066,10 +1957,10 @@ const loop = {
   look: { gap: 0, min: 26, pad: 10 },
 };
 
-export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, binary, sudoku, bridges, lightUp, tents, starBattle, kakuro, cages, loop, pegJump];
+export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, binary, sudoku, bridges, lightUp, tents, kakuro, cages, loop, pegJump];
 
-/** The games added together in December 2026: Tents, Star Battle, Kakuro, Math Cages and Loop. */
-export const CLASSICS = ["tents", "star-battle", "kakuro", "cages", "loop"];
+/** The games added together in December 2026: Tents, Kakuro, Math Cages and Loop. */
+export const CLASSICS = ["tents", "kakuro", "cages", "loop"];
 
 /** The puzzles that take turns in the daily set. */
 export const DAILY_PUZZLES = PUZZLES.filter((puzzle) => puzzle.daily !== false);

@@ -6,7 +6,7 @@ import { THEMED_PICTURES } from "../puzzles/nonogram-pictures.js";
 // ---------- Weekly big one ----------
 
 /** The games the weekly big one takes turns between: ones solved by logic, with no way to lose. */
-export const WEEKLY_GAMES = ["nonogram", "sudoku", "bridges", "light-up", "binary", "queens", "zip", "tents", "kakuro", "star-battle", "cages", "loop"];
+export const WEEKLY_GAMES = ["nonogram", "sudoku", "bridges", "light-up", "binary", "queens", "zip", "tents", "kakuro", "cages", "loop"];
 /** Weeks before the classics arrived keep the turns they had, so past weeks stay the same. */
 export const CLASSICS_WEEK = "2026-12-21";
 const EARLIER_WEEKLY_GAMES = WEEKLY_GAMES.slice(0, 7);

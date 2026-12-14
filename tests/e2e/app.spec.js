@@ -17,7 +17,7 @@ const dayWith = (id) => {
 test("first visit: Home lists the puzzles, and each puzzle's rules show the first time it's opened", async ({ page }) => {
   await h.openApp(page, { help: true });
   await expect(page.locator("#help-overlay")).toBeHidden(); // no wall of rules on Home
-  await expect(page.locator(".puzzle-tile")).toHaveCount(17);
+  await expect(page.locator(".puzzle-tile")).toHaveCount(16);
   await expect(page.locator(".daily-item")).toHaveCount(4);
   await expect(page.locator("#daily-status")).toContainText("0 of 4 done");
 

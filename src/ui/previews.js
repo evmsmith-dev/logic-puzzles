@@ -121,27 +121,6 @@ const ART = {
         + tents.map((i) => { const [x, y] = at(i); return `<path d="M${x + 1.6} ${y + cell - 1.8}L${x + cell / 2} ${y + 1.8}L${x + cell - 1.6} ${y + cell - 1.8}Z" fill="#ef6c00"/>`; }).join(""));
     },
   },
-  "star-battle": {
-    color: "#3949ab",
-    art: () => {
-      // A 5×5 corner of a board: regions with thick borders, and a few gold stars.
-      const region = [0, 0, 1, 1, 1, 0, 2, 2, 1, 3, 0, 2, 3, 3, 3, 4, 4, 4, 3, 3, 4, 4, 2, 2, 3];
-      const tones = ["#ffffff", "#dfe8fb", "#fdebd0", "#e3f2dc", "#f3e5f5"];
-      const stars = [1, 9, 15, 23];
-      const cell = 12;
-      let out = "";
-      region.forEach((r, i) => { out += `<rect x="${(i % 5) * cell}" y="${Math.floor(i / 5) * cell}" width="${cell}" height="${cell}" fill="${tones[r]}"/>`; });
-      // Region borders.
-      region.forEach((r, i) => {
-        const x = (i % 5) * cell;
-        const y = Math.floor(i / 5) * cell;
-        if (i % 5 < 4 && region[i + 1] !== r) out += `<path d="M${x + cell} ${y}v${cell}" stroke="${INK}" stroke-width="2"/>`;
-        if (i < 20 && region[i + 5] !== r) out += `<path d="M${x} ${y + cell}h${cell}" stroke="${INK}" stroke-width="2"/>`;
-      });
-      out += stars.map((i) => `<text x="${(i % 5) * cell + cell / 2}" y="${Math.floor(i / 5) * cell + cell / 2 + 0.5}" font-size="11" fill="#f5a300" text-anchor="middle" dominant-baseline="central">★</text>`).join("");
-      return svg(out);
-    },
-  },
   kakuro: {
     color: "#00838f",
     art: () => {
