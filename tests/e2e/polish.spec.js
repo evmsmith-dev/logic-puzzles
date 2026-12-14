@@ -688,7 +688,7 @@ test("the daily set is today's four of seven, and days from the first rotation s
   for (const id of today) await expect(page.locator(`[data-daily="${id}"]`)).toHaveCount(1);
 });
 
-for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["minesweeper", "queens", "zip", "binary", "sudoku", "bridges", "light-up"]) test(`held sideways (${width}×${height}), ${id} hint messages never cover the buttons, the timer or a glowing square`, async ({ page }) => {
+for (const [width, height] of [[568, 320], [740, 360]]) for (const id of ["minesweeper", "queens", "zip", "binary", "sudoku", "bridges", "light-up", "tents", "star-battle", "kakuro", "cages", "loop"]) test(`held sideways (${width}×${height}), ${id} hint messages never cover the buttons, the timer or a glowing square`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   {
     await h.openApp(page);
@@ -737,7 +737,7 @@ test("held sideways (568×320), a long Bridges hint drawn before the font loads 
 // ---------- Home ----------
 
 // The dots under the challenge cards push "How to play" just below the fold; every puzzle stays on the first screen.
-for (const [width, height, maxScreens] of [[384, 832, 1.04], [360, 780, 1.08]]) test(`Home fits on one screen on a ${width}×${height} phone, with all 12 puzzles in a grid`, async ({ page }) => {
+for (const [width, height, maxScreens] of [[384, 832, 1.04], [360, 780, 1.08]]) test(`Home fits on one screen on a ${width}×${height} phone, with all 17 puzzles in a grid`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await h.openApp(page, { storage: { stats: { "lights-out": { easy: { solved: 2, bestTime: 42_000, bestMoves: 5 } } } } });
   const layout = await page.evaluate(() => {
@@ -753,7 +753,7 @@ for (const [width, height, maxScreens] of [[384, 832, 1.04], [360, 780, 1.08]]) 
       helpBottom: document.querySelector("#help-btn").getBoundingClientRect().bottom / innerHeight,
     };
   });
-  expect(layout.columns).toBe(3);
+  expect(layout.columns).toBe(4);
   expect(layout.dailyRows).toBe(1);
   expect(layout.smallest).toBeGreaterThanOrEqual(44); // big enough to tap
   expect(layout.firstTileTop).toBeLessThan(0.75); // puzzles start on the first screen
@@ -762,7 +762,8 @@ for (const [width, height, maxScreens] of [[384, 832, 1.04], [360, 780, 1.08]]) 
   await expect(page.locator('[data-puzzle="lights-out"]')).toHaveAttribute("aria-label", "Lights Out: 1 of 3 levels solved; Easy, Best 0:42");
 });
 
-for (const [width, height, maxScreens] of [[832, 384, 1.01], [780, 360, 1.01], [568, 320, 1.45]]) test(`Home sideways on a ${width}×${height} phone puts Today beside the puzzles`, async ({ page }) => {
+// The smallest phone (568×320) scrolls a little to reach the last row of puzzles.
+for (const [width, height, maxScreens] of [[832, 384, 1.01], [780, 360, 1.01], [568, 320, 1.6]]) test(`Home sideways on a ${width}×${height} phone puts Today beside the puzzles`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await h.openApp(page);
   const layout = await page.evaluate(() => {
@@ -818,12 +819,12 @@ test("Home tiles show a star per level solved, the total, and NEW on a recently 
   const win = { solved: 1, bestTime: 30_000, bestMoves: 5 };
   const stats = { queens: { easy: win, hard: win }, sudoku: { medium: win } };
   await h.openApp(page, { storage: { stats }, day: "2026-12-12" });
-  await expect(page.locator(".puzzle-tile")).toHaveCount(12);
+  await expect(page.locator(".puzzle-tile")).toHaveCount(17);
   await expect(page.locator('[data-puzzle="queens"] .tile-stars .is-on')).toHaveCount(2);
   await expect(page.locator('[data-puzzle="queens"]')).toHaveAttribute("aria-label", /2 of 3 levels solved/);
-  await expect(page.locator("#star-total")).toHaveText("3 of 36 ★");
+  await expect(page.locator("#star-total")).toHaveText("3 of 51 ★");
   // Every tile has a picture of its board.
-  await expect(page.locator(".puzzle-tile svg.tile-art")).toHaveCount(12);
+  await expect(page.locator(".puzzle-tile svg.tile-art")).toHaveCount(17);
   await expect(page.locator(".tile-new")).toHaveCount(1);
   await expect(page.locator('[data-puzzle="light-up"] .tile-new')).toHaveText("NEW");
 });
@@ -840,7 +841,7 @@ test("the NEW mark goes once the game is played, and after a few weeks", async (
 test("How to play and the level panel use each game's tile colour and board picture", async ({ page }) => {
   await h.openApp(page);
   await page.locator("#help-btn").click();
-  await expect(page.locator("#guide-body .guide-row .game-icon svg.tile-art")).toHaveCount(12);
+  await expect(page.locator("#guide-body .guide-row .game-icon svg.tile-art")).toHaveCount(17);
   // Every game name stays on one line beside its icon on an S26.
   await page.setViewportSize({ width: 384, height: 832 });
   const tallest = await page.evaluate(() => Math.max(...[...document.querySelectorAll("#guide-body .guide-text strong")].map((n) => n.getBoundingClientRect().height)));
@@ -966,7 +967,7 @@ for (const [width, height, screens] of [[384, 832, 1.0], [360, 780, 1.15]]) test
   await h.openApp(page);
   await page.locator("#help-btn").click();
   await expect(page.locator("#guide-overlay")).toBeVisible();
-  await expect(page.locator("#guide-body .guide-row")).toHaveCount(12);
+  await expect(page.locator("#guide-body .guide-row")).toHaveCount(17);
   await expect(page.locator("#guide-body")).toContainText("streak");
   await expect(page.locator("#guide-body .guide-list ul")).toHaveCount(0); // no rules until a game is picked
   const [scroll, view] = await page.locator("#guide-body").evaluate((el) => [el.scrollHeight, el.clientHeight]);
@@ -1444,7 +1445,7 @@ test("Twist: games without one (Queens) don't offer it; Sudoku's has its own rul
   await expect(page.locator("#game-level")).toHaveText("🌀 Twist: Diagonals");
   await expect(page.locator("#board .sd.is-diag")).toHaveCount(17);
   await page.locator("#game-back-btn").click();
-  await expect(page.locator("#star-total")).toHaveText("0 of 36 ★");
+  await expect(page.locator("#star-total")).toHaveText("0 of 51 ★");
 });
 
 test("Binary Grid Twist: signs show on the board, a broken sign turns red, and following hints solves it", async ({ page }) => {

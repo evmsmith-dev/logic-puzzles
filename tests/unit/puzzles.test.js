@@ -5,10 +5,15 @@ import { MINESWEEPER_LEVELS, around, countMines, createMinesweeper, isCleared, o
 import { PEG_LEVELS, allJumps, applyJump, canFinish, createPegJump, fullBoard, goodJump, holeAt, holeCount, legalJumps, pegsLeft, rating, rowCol, startHoles } from "../../src/puzzles/peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clash, clashingQueens, countSolutions, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, touching } from "../../src/puzzles/queens.js";
 import { createSlidingTiles, isSolvable, isSolved as tilesInOrder, slide, solveSmall, solvedBoard } from "../../src/puzzles/sliding-tiles.js";
-import { DAILY_PUZZLES, PUZZLES, dailyRotation, levelsOf, dailyTurn, fifthDailyRotation, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
+import { CLASSICS, kakuroKeys, DAILY_PUZZLES, PUZZLES, sixthDailyRotation, dailyRotation, levelsOf, dailyTurn, fifthDailyRotation, firstDailyRotation, fourthDailyRotation, secondDailyRotation, sudokuKeys, thirdDailyRotation } from "../../src/puzzles/index.js";
 import { BRIDGES_LEVELS, createBridges, crossingsOf, isSolved as bridgesSolved, linksOf, nextBridge, solveByLogic as solveBridges } from "../../src/puzzles/bridges.js";
 import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextPlacement, nextSudokuHint, shapeOf, solveByLogic as solveSudoku } from "../../src/puzzles/sudoku.js";
 import { BULB, DOT, LIGHTUP_LEVELS, WALL, brokenSquares as luBroken, createLightUp, isSolved as lightUpSolved, litSquares, nextStep as lightUpStep, solveByLogic as solveLightUp } from "../../src/puzzles/light-up.js";
+import { GRASS as TN_GRASS, TENT as TN_TENT, TENTS_LEVELS, createTents, isSolved as tentsSolved, nextStep as tentsStep, pairedTents, solveByLogic as solveTents, touchingTents } from "../../src/puzzles/tents.js";
+import { DOT as SB_DOT, STAR as SB_STAR, STARBATTLE_LEVELS, clashingStars, createStarBattle, findSolutions as sbSolutions, isSolved as starsPlaced, nextStep as sbStep, regionTints, solveByLogic as solveStars } from "../../src/puzzles/star-battle.js";
+import { KAKURO_LEVELS, clashingSquares as kkClashes, combos as kkCombos, createKakuro, isSolved as kakuroSolved, nextPlacement as kkStep, runsOf as kkRuns, solveByLogic as solveKakuro } from "../../src/puzzles/kakuro.js";
+import { CAGES_LEVELS, clashingSquares as cgClashes, createCages, isSolved as cagesSolved, makesTarget, nextPlacement as cgStep, solveByLogic as solveCages, wrongCages } from "../../src/puzzles/cages.js";
+import { CROSS as LP_CROSS, LINE as LP_LINE, LOOP_LEVELS, brokenParts as loopBroken, createLoop, geometryOf as loopGeometry, isSolved as loopSolved, nextStep as loopStep, solveByLogic as solveLoop } from "../../src/puzzles/loop.js";
 import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextBinaryHint, nextStep as binaryStep, solveByLogic as solveBinary } from "../../src/puzzles/binary.js";
 import { CODE_LEVELS, allCodes, answerFor, createCode, nextCodeHint, possibleCodes, score } from "../../src/puzzles/codebreaker.js";
 import { ZIP_LEVELS, createZip, findPaths, nextZipHint, wallKey, wallSet } from "../../src/puzzles/zip.js";
@@ -411,7 +416,7 @@ test("Peg Jump: stuck with pegs left ends the round with a rating, and hints say
 test("Peg Jump stays out of the daily set", () => {
   assert.equal(pegJump.daily, false);
   assert.ok(!DAILY_PUZZLES.includes(pegJump));
-  assert.equal(DAILY_PUZZLES.length, 11, "the eleven that take turns in the daily set");
+  assert.equal(DAILY_PUZZLES.length, 16, "the sixteen that take turns in the daily set");
 });
 
 // ---------- Moves through the shared puzzle interface ----------
@@ -629,10 +634,10 @@ test("Nonogram: tap cycles fill → ✕ → empty; drags paint and undo in one s
   assert.match(nonogram.winText(solved), start.name ? /You drew/ : /complete/);
 });
 
-test("the daily set rotates: four of the eleven each day, each coming up 4 days in 11, in different groups", () => {
+test("the daily set rotates: four of the sixteen each day, each coming up 4 days in 16, in different groups", () => {
   const counts = new Map();
   const sets = new Set();
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 32; i++) {
     const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
     const set = dailyRotation(day);
     assert.equal(set.length, 4);
@@ -642,9 +647,22 @@ test("the daily set rotates: four of the eleven each day, each coming up 4 days 
     for (const p of set) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
     sets.add(set.map((p) => p.id).sort().join());
   }
+  assert.equal(counts.size, 16);
+  assert.deepEqual([...counts.values()], new Array(16).fill(8), "each comes up 8 times in 32 days");
+  assert.ok(sets.size >= 16, "the groups change from day to day");
+});
+
+test("the sixth rotation (four of eleven, before the classics) is kept for streaks from those days", () => {
+  const counts = new Map();
+  for (let i = 0; i < 22; i++) {
+    const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+    for (const p of sixthDailyRotation(day)) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
+  }
   assert.equal(counts.size, 11);
-  assert.deepEqual([...counts.values()], new Array(11).fill(8), "each comes up 8 times in 22 days");
-  assert.ok(sets.size >= 11, "the groups change from day to day");
+  assert.ok(CLASSICS.every((id) => !counts.has(id)));
+  assert.deepEqual([...counts.values()], new Array(11).fill(8));
+  assert.deepEqual(sixthDailyRotation("2026-12-14").map((p) => p.id), ["lights-out", "sliding-tiles", "minesweeper", "queens"], "as it was");
+  assert.deepEqual(sixthDailyRotation("2026-11-03").map((p) => p.id), ["sliding-tiles", "minesweeper", "queens", "nonogram"], "as it was");
 });
 
 test("the fifth rotation (four of ten, before Light Up) is kept for streaks from those days", () => {
@@ -654,7 +672,7 @@ test("the fifth rotation (four of ten, before Light Up) is kept for streaks from
     for (const p of fifthDailyRotation(day)) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
   }
   assert.equal(counts.size, 10);
-  assert.ok(!counts.has("light-up"));
+  assert.ok(!counts.has("light-up") && CLASSICS.every((id) => !counts.has(id)));
   assert.deepEqual([...counts.values()], new Array(10).fill(8));
   assert.deepEqual(fifthDailyRotation("2026-11-03").map((p) => p.id), ["lights-out", "sliding-tiles", "minesweeper", "queens"], "as it was");
 });
@@ -695,7 +713,7 @@ test("the second rotation (four of seven) is kept exactly as it was, for streaks
 test("the first rotation (four of five) is kept for streaks from those days", () => {
   const set = firstDailyRotation("2026-12-04");
   assert.equal(set.length, 4);
-  assert.ok(set.every((p) => !["codebreaker", "zip", "binary", "sudoku", "bridges", "light-up", "peg-jump"].includes(p.id)));
+  assert.ok(set.every((p) => ![...CLASSICS, "codebreaker", "zip", "binary", "sudoku", "bridges", "light-up", "peg-jump"].includes(p.id)));
 });
 
 test("Nonogram's daily turn counts its own days, so pictures go in order whatever the rotation's length", () => {
@@ -1637,4 +1655,464 @@ test("Minesweeper Twist (Wraparound): every square has 8 neighbours, and boards 
     }
     assert.ok(isCleared(revealed, board.mines));
   }
+});
+
+// ---------- Tents ----------
+
+const tentsGame = PUZZLES.find((puzzle) => puzzle.id === "tents");
+
+/** Does what each Tents hint says, tapping as the words say, and checks each hint is right. */
+function followTentsHints(start) {
+  let state = start;
+  let hints = 0;
+  const rules = new Set();
+  while (!tentsGame.isWon(state) && hints++ < 400) {
+    const hint = tentsGame.hint(state);
+    assert.notEqual(hint, null, "there's always a hint until the puzzle is solved");
+    const cell = hint[0];
+    const text = tentsGame.hintText(state);
+    assert.ok(text.length <= 150, `hint fits a small sideways phone: ${text}`);
+    const taps = /tap it twice|tap twice/i.test(text) ? 2 : 1;
+    const step = tentsStep(state.trees, state.size, state.rows, state.cols, state.marks);
+    if (step && state.marks[cell] === null) {
+      rules.add(step.rule);
+      assert.equal(state.solution[cell], taps === 1, `the hint is right: ${text}`);
+    }
+    for (let t = 0; t < taps; t++) state = tentsGame.tap(state, cell).state;
+  }
+  return { solved: tentsGame.isWon(state), rules };
+}
+
+for (const level of LEVELS) {
+  test(`Tents ${level}: seeded, one answer by logic alone, and following hints solves it`, () => {
+    const { size } = TENTS_LEVELS[level];
+    const seen = new Set();
+    for (let i = 0; i < 30; i++) {
+      const state = tentsGame.create(level, `t-${i}`);
+      assert.equal(state.size, size);
+      assert.deepEqual(tentsGame.create(level, `t-${i}`).trees, state.trees, "same seed, same puzzle");
+      const answer = state.solution.map((b) => (b ? TN_TENT : null));
+      assert.ok(tentsSolved(state.trees, size, state.rows, state.cols, answer), "the answer keeps the rules");
+      const logic = solveTents(state.trees, size, state.rows, state.cols, { lookAhead: level === "hard" });
+      assert.ok(logic.solved, "solvable by forced steps, so the answer is the only one");
+      assert.deepEqual(logic.marks.map((m) => m === TN_TENT), state.solution);
+      if (level === "hard") assert.ok(logic.usedLookAhead, "Hard needs the look-ahead step");
+      if (level === "medium") assert.ok(["tree", "taken", "room"].some((r) => logic.rules.has(r)), "Medium needs a harder step");
+      const { solved, rules } = followTentsHints(state);
+      assert.ok(solved, `${level} t-${i}`);
+      for (const r of rules) seen.add(r);
+    }
+    assert.ok(seen.has("touch") && seen.has("full") && seen.has("fill"), `the main steps come up: ${[...seen]}`);
+    if (level === "hard") assert.ok(seen.has("ahead"));
+  });
+}
+
+test("Tents: following hints after mistakes still solves it, and a wrong mark is pointed out first", () => {
+  for (let i = 0; i < 20; i++) {
+    let state = tentsGame.create("medium", `oops-${i}`);
+    const wrongTent = state.trees.findIndex((t, k) => !t && !state.solution[k]);
+    const wrongGrass = state.solution.findIndex((b) => b);
+    state = tentsGame.tap(state, wrongTent).state;
+    assert.deepEqual(tentsGame.hint(state), [wrongTent]);
+    assert.match(tentsGame.hintText(state), /doesn't belong/);
+    state = tentsGame.tap(tentsGame.tap(state, wrongGrass).state, wrongGrass).state;
+    assert.ok(followTentsHints(state).solved);
+  }
+});
+
+test("Tents: puzzles are made quickly, even Hard", () => {
+  const started = Date.now();
+  for (let i = 0; i < 10; i++) createTents("hard", `speed-${i}`);
+  assert.ok(Date.now() - started < 2000, `10 Hard puzzles in ${Date.now() - started} ms`);
+});
+
+test("Tents: tents pair with trees beside them, never touch, and counts must match", () => {
+  // 🌳 .  .
+  // .  .  🌳
+  // .  .  .
+  const trees = [true, false, false, false, false, true, false, false, false];
+  const marks = trees.map(() => null);
+  marks[1] = TN_TENT;
+  marks[8] = TN_TENT;
+  assert.ok(tentsSolved(trees, 3, [1, 0, 1], [0, 1, 1], marks));
+  assert.ok(!tentsSolved(trees, 3, [1, 0, 1], [0, 1, 1], marks.map((m, i) => (i === 8 ? null : m))), "a count is short");
+  const touching = trees.map(() => null);
+  touching[1] = TN_TENT;
+  touching[2] = TN_TENT;
+  assert.deepEqual([...touchingTents(3, touching)].sort(), [1, 2]);
+  assert.equal(pairedTents(trees, 3, [3, 1]), 1, "two tents can't share the corner tree");
+});
+
+test("Tents: tap cycles tent → ✕ → empty; a drag marks grass on empty squares in one undo", () => {
+  const start = tentsGame.create("easy", "taps");
+  const free = start.trees.findIndex((t) => !t);
+  const tree = start.trees.findIndex(Boolean);
+  const tent = tentsGame.tap(start, free).state;
+  assert.equal(tent.marks[free], TN_TENT);
+  const grass = tentsGame.tap(tent, free).state;
+  assert.equal(grass.marks[free], TN_GRASS);
+  assert.equal(tentsGame.tap(grass, free).state.marks[free], null);
+  assert.equal(tentsGame.tap(start, tree).moved, 0, "a tree can't be tapped");
+  const value = tentsGame.paintValue(start, free);
+  assert.equal(value, TN_GRASS);
+  const others = start.trees.flatMap((t, k) => (!t && k !== free ? [k] : [])).slice(0, 3);
+  let dragged = tentsGame.paint(start, free, { first: true, value, from: null });
+  for (const i of others) dragged = tentsGame.paint(dragged, i, { value, from: null });
+  assert.ok([free, ...others].every((i) => dragged.marks[i] === TN_GRASS));
+  assert.deepEqual(tentsGame.undo(dragged).marks, start.marks, "one drag, one undo");
+  assert.equal(tentsGame.paintValue(tent, free), undefined, "a drag can't start on a tent");
+});
+
+// ---------- Star Battle ----------
+
+const starBattle = PUZZLES.find((puzzle) => puzzle.id === "star-battle");
+
+/** Does what each Star Battle hint says, tapping as the words say, and checks each hint is right. */
+function followStarHints(start) {
+  let state = start;
+  let hints = 0;
+  const rules = new Set();
+  while (!starBattle.isWon(state) && hints++ < 400) {
+    const hint = starBattle.hint(state);
+    assert.notEqual(hint, null, "there's always a hint until the puzzle is solved");
+    const cell = hint[0];
+    const text = starBattle.hintText(state);
+    assert.ok(text.length <= 150, `hint fits a small sideways phone: ${text}`);
+    const taps = /tap it twice|tap twice/i.test(text) ? 2 : 1;
+    const step = sbStep(state.regions, state.size, state.marks, STARBATTLE_LEVELS[Object.keys(STARBATTLE_LEVELS).find((l) => STARBATTLE_LEVELS[l].size === state.size)]);
+    if (step && state.marks[cell] === null) rules.add(step.rule);
+    if (state.marks[cell] === null) assert.equal(state.solution[cell], taps === 1, `the hint is right: ${text}`);
+    for (let t = 0; t < taps; t++) state = starBattle.tap(state, cell).state;
+  }
+  return { solved: starBattle.isWon(state), rules };
+}
+
+for (const level of LEVELS) {
+  test(`Star Battle ${level}: seeded, one answer by logic alone, and following hints solves it`, () => {
+    const options = STARBATTLE_LEVELS[level];
+    const seen = new Set();
+    for (let i = 0; i < (level === "easy" ? 20 : 8); i++) {
+      const state = starBattle.create(level, `sb-${i}`);
+      assert.equal(state.size, options.size);
+      assert.deepEqual(starBattle.create(level, `sb-${i}`).regions, state.regions, "same seed, same puzzle");
+      assert.equal(new Set(state.regions).size, options.size, "one region per row");
+      const answer = state.solution.map((b) => (b ? SB_STAR : null));
+      assert.ok(starsPlaced(state.regions, state.size, answer), "the answer keeps the rules");
+      assert.equal(sbSolutions(state.regions, state.size, 2).length, 1, "exactly one answer");
+      const logic = solveStars(state.regions, state.size, options);
+      assert.ok(logic.solved, "solvable by forced steps");
+      assert.deepEqual(logic.marks.map((m) => m === SB_STAR), state.solution);
+      if (level !== "easy") assert.ok(logic.rules.has("group"), `${level} needs the counting step`);
+      else assert.ok(!logic.rules.has("group"), "Easy never needs the counting step");
+      const { solved, rules } = followStarHints(state);
+      assert.ok(solved, `${level} sb-${i}`);
+      for (const r of rules) seen.add(r);
+    }
+    assert.ok(seen.has("touch") && seen.has("full") && seen.has("fill"), `the main steps come up: ${[...seen]}`);
+  });
+}
+
+test("Star Battle: following hints after mistakes still solves it, and a wrong mark is pointed out first", () => {
+  for (let i = 0; i < 6; i++) {
+    let state = starBattle.create("easy", `oops-${i}`);
+    const wrongStar = state.solution.findIndex((b) => !b);
+    const wrongDot = state.solution.findIndex((b) => b);
+    state = starBattle.tap(state, wrongStar).state;
+    assert.deepEqual(starBattle.hint(state), [wrongStar]);
+    assert.match(starBattle.hintText(state), /doesn't belong/);
+    state = starBattle.tap(starBattle.tap(state, wrongDot).state, wrongDot).state;
+    assert.ok(followStarHints(state).solved);
+  }
+});
+
+test("Star Battle: puzzles are made quickly, even Hard", () => {
+  const started = Date.now();
+  for (let i = 0; i < 10; i++) createStarBattle("hard", `speed-${i}`);
+  assert.ok(Date.now() - started < 6000, `10 Hard puzzles in ${Date.now() - started} ms`);
+});
+
+test("Star Battle: touching stars and a third star in a line show as clashes; neighbors get different tints", () => {
+  const state = starBattle.create("easy", "clash");
+  const marks = state.regions.map(() => null);
+  marks[0] = SB_STAR;
+  marks[9] = SB_STAR; // touches at a corner (8 wide)
+  assert.deepEqual([...clashingStars(state.regions, 8, marks)].sort((a, b) => a - b), [0, 9]);
+  const row = state.regions.map(() => null);
+  row[0] = row[2] = row[4] = SB_STAR;
+  assert.equal(clashingStars(state.regions, 8, row).size, 3, "three stars in one row");
+  const tints = regionTints(state.regions, 8);
+  for (let i = 0; i < 64; i++) {
+    if (i % 8 < 7 && state.regions[i] !== state.regions[i + 1]) assert.notEqual(tints[state.regions[i]], tints[state.regions[i + 1]]);
+    if (i < 56 && state.regions[i] !== state.regions[i + 8]) assert.notEqual(tints[state.regions[i]], tints[state.regions[i + 8]]);
+  }
+  const drag = starBattle.paint(state, 5, { first: true, value: starBattle.paintValue(state, 5) });
+  assert.equal(drag.marks[5], SB_DOT, "a drag marks ✕");
+});
+
+// ---------- Kakuro ----------
+
+const kakuroGame = PUZZLES.find((puzzle) => puzzle.id === "kakuro");
+
+/** Does what each Kakuro hint says (select the square, tap the key) and checks each hint is right. */
+function followKakuroHints(start) {
+  let state = start;
+  let hints = 0;
+  const rules = new Set();
+  const keys = kakuroKeys(start);
+  while (!kakuroGame.isWon(state) && hints++ < 200) {
+    const hint = kakuroGame.hint(state);
+    assert.notEqual(hint, null, "there's always a hint until the puzzle is solved");
+    const text = kakuroGame.hintText(state);
+    assert.ok(text.length <= 150, `hint fits a small sideways phone: ${text}`);
+    const cell = hint[0];
+    const digit = Number(/the (\d) key/.exec(text)[1]);
+    assert.equal(digit, state.solution[cell], `the hint is right: ${text}`);
+    const step = kkStep(state.clues, state.size, state.values);
+    if (step && !state.values[cell]) rules.add(step.rule);
+    state = kakuroGame.tap(state, cell).state;
+    state = kakuroGame.tap(state, keys.digit(digit)).state;
+  }
+  return { solved: kakuroGame.isWon(state), rules };
+}
+
+for (const level of LEVELS) {
+  test(`Kakuro ${level}: seeded, one answer by logic alone, and following hints solves it`, () => {
+    const { size, rules } = KAKURO_LEVELS[level];
+    const seen = new Set();
+    for (let i = 0; i < 15; i++) {
+      const state = kakuroGame.create(level, `k-${i}`);
+      assert.equal(state.size, size);
+      assert.deepEqual(kakuroGame.create(level, `k-${i}`).clues, state.clues, "same seed, same puzzle");
+      assert.ok(kakuroSolved(state.clues, size, state.solution), "the answer keeps the rules");
+      const { runs } = kkRuns(state.clues, size);
+      assert.ok(runs.every((run) => run.cells.length >= 2), "no run of a single square");
+      const logic = solveKakuro(state.clues, size, { rules });
+      assert.ok(logic.solved, "solvable by forced steps, so the answer is the only one");
+      assert.deepEqual(logic.values, state.solution);
+      if (level !== "easy") assert.ok(logic.rules.has("only"), `${level} needs the only-square step`);
+      const { solved, rules: used } = followKakuroHints(state);
+      assert.ok(solved, `${level} k-${i}`);
+      for (const r of used) seen.add(r);
+    }
+    assert.ok(seen.has("cross"));
+  });
+}
+
+test("Kakuro: a wrong number is pointed out first, and hints still solve it", () => {
+  for (let i = 0; i < 10; i++) {
+    let state = kakuroGame.create("medium", `oops-${i}`);
+    const keys = kakuroKeys(state);
+    const cell = state.clues.findIndex((c) => !c);
+    const wrong = state.solution[cell] === 9 ? 8 : state.solution[cell] + 1;
+    state = kakuroGame.tap(kakuroGame.tap(state, cell).state, keys.digit(wrong)).state;
+    assert.equal(kakuroGame.hint(state)[0], cell);
+    assert.match(kakuroGame.hintText(state), /isn't right/);
+    assert.ok(followKakuroHints(state).solved);
+  }
+});
+
+test("Kakuro: puzzles are made quickly, even Hard", () => {
+  const started = Date.now();
+  for (let i = 0; i < 10; i++) createKakuro("hard", `speed-${i}`);
+  assert.ok(Date.now() - started < 4000, `10 Hard puzzles in ${Date.now() - started} ms`);
+});
+
+test("Kakuro: totals, repeats, notes and keys", () => {
+  assert.deepEqual(kkCombos(2, 4), [0b1010], "4 in two squares is only 1 + 3");
+  assert.equal(kkCombos(3, 6).length, 1, "6 in three is only 1 + 2 + 3");
+  const state = kakuroGame.create("easy", "keys");
+  const keys = kakuroKeys(state);
+  const { runs } = kkRuns(state.clues, state.size);
+  const [a, b] = runs[0].cells;
+  let s = kakuroGame.tap(state, a).state;
+  assert.equal(s.selected, a);
+  assert.equal(kakuroGame.tap(state, runs[0].clue).moved, 0, "a dark square can't be chosen");
+  s = kakuroGame.tap(s, keys.notes).state;
+  s = kakuroGame.tap(s, keys.digit(5)).state;
+  assert.equal(s.notes[a], 1 << 5, "a note");
+  s = kakuroGame.tap(s, keys.notes).state;
+  s = kakuroGame.tap(s, b).state;
+  s = kakuroGame.tap(s, keys.digit(5)).state;
+  assert.equal(s.values[b], 5);
+  assert.equal(s.notes[a], 0, "placing a 5 clears the 5 noted in its run");
+  s = kakuroGame.tap(kakuroGame.tap(s, a).state, keys.digit(5)).state;
+  assert.ok(kkClashes(s.clues, s.size, s.values).has(a) && kkClashes(s.clues, s.size, s.values).has(b), "repeats show");
+  s = kakuroGame.tap(s, keys.erase).state;
+  assert.equal(s.values[a], 0);
+  assert.deepEqual(kakuroGame.undo(s).values, kakuroGame.tap(kakuroGame.tap(s, a).state, keys.digit(5)).state.values);
+  // Every key has a place, inside the board.
+  for (const wide of [false, true]) {
+    const [cols, rows] = kakuroGame.grid(state, { wide });
+    for (let i = keys.squares; i < kakuroGame.cellCount(state); i++) {
+      const { row, col, span = 1 } = kakuroGame.place(state, i, { wide });
+      assert.ok(row >= 1 && row <= Math.ceil(rows) && col >= 1 && col + span - 1 <= Math.ceil(cols), `key ${i} fits (${wide ? "wide" : "upright"})`);
+    }
+  }
+});
+
+// ---------- Math Cages ----------
+
+const cagesGame = PUZZLES.find((puzzle) => puzzle.id === "cages");
+
+/** Does what each Math Cages hint says (choose the square, tap the key) and checks each hint is right. */
+function followCagesHints(start) {
+  let state = start;
+  let hints = 0;
+  const rules = new Set();
+  const keys = sudokuKeys(start);
+  while (!cagesGame.isWon(state) && hints++ < 100) {
+    const hint = cagesGame.hint(state);
+    assert.notEqual(hint, null, "there's always a hint until the puzzle is solved");
+    const text = cagesGame.hintText(state);
+    assert.ok(text.length <= 150, `hint fits a small sideways phone: ${text}`);
+    const cell = hint[0];
+    const digit = Number(/the (\d) key/.exec(text)[1]);
+    assert.equal(digit, state.solution[cell], `the hint is right: ${text}`);
+    const step = cgStep(state.cages, state.size, state.marks);
+    if (step && !state.marks[cell]) rules.add(step.rule);
+    state = cagesGame.tap(state, cell).state;
+    state = cagesGame.tap(state, keys.digit(digit)).state;
+  }
+  return { solved: cagesGame.isWon(state), rules };
+}
+
+for (const level of LEVELS) {
+  test(`Math Cages ${level}: seeded, one answer by logic alone, and following hints solves it`, () => {
+    const { size, ops, rules, needs } = CAGES_LEVELS[level];
+    const seen = new Set();
+    for (let i = 0; i < 25; i++) {
+      const state = cagesGame.create(level, `c-${i}`);
+      assert.equal(state.size, size);
+      assert.deepEqual(cagesGame.create(level, `c-${i}`).cages, state.cages, "same seed, same puzzle");
+      assert.ok(cagesSolved(state.cages, size, state.solution), "the answer keeps the rules");
+      assert.ok(state.cages.every((cage) => cage.op === "" || ops.includes(cage.op)), "only this level's signs");
+      assert.ok(state.cages.every((cage) => !["−", "÷"].includes(cage.op) || cage.cells.length === 2), "− and ÷ only on two squares");
+      const logic = solveCages(state.cages, size, { rules });
+      assert.ok(logic.solved, "solvable by forced steps, so the answer is the only one");
+      assert.deepEqual(logic.values, state.solution);
+      if (needs) assert.ok(logic.rules.has(needs), `${level} needs the ${needs} step`);
+      const { solved, rules: used } = followCagesHints(state);
+      assert.ok(solved, `${level} c-${i}`);
+      for (const r of used) seen.add(r);
+    }
+    assert.ok(seen.has("single"));
+  });
+}
+
+test("Math Cages: targets, repeats, wrong cages and a wrong number pointed out first", () => {
+  assert.ok(makesTarget("−", 2, [1, 3]) && makesTarget("−", 2, [3, 1]));
+  assert.ok(makesTarget("÷", 3, [2, 6]) && !makesTarget("÷", 3, [6, 3]));
+  assert.ok(makesTarget("×", 12, [3, 4, 1]) && makesTarget("+", 7, [3, 4]));
+  let state = cagesGame.create("medium", "oops");
+  const keys = sudokuKeys(state);
+  const cage = state.cages.find((c) => c.cells.length >= 2);
+  const cell = 0;
+  const wrong = state.solution[cell] === 1 ? 2 : 1;
+  state = cagesGame.tap(cagesGame.tap(state, cell).state, keys.digit(wrong)).state;
+  assert.equal(cagesGame.hint(state)[0], cell);
+  assert.match(cagesGame.hintText(state), /isn't right/);
+  assert.ok(followCagesHints(state).solved);
+  const twice = state.solution.map(() => 0);
+  twice[0] = twice[1] = 3;
+  assert.deepEqual([...cgClashes(5, twice)].sort(), [0, 1]);
+  const off = state.solution.slice();
+  off[cage.cells[0]] = off[cage.cells[0]] === 1 ? 2 : 1;
+  if (!makesTarget(cage.op, cage.target, cage.cells.map((i) => off[i]))) assert.ok(wrongCages(state.cages, off).has(state.cages.indexOf(cage)));
+});
+
+test("Math Cages: puzzles are made quickly, even Hard", () => {
+  const started = Date.now();
+  for (let i = 0; i < 10; i++) createCages("hard", `speed-${i}`);
+  assert.ok(Date.now() - started < 2000, `10 Hard puzzles in ${Date.now() - started} ms`);
+});
+
+// ---------- Loop ----------
+
+const loopGame = PUZZLES.find((puzzle) => puzzle.id === "loop");
+
+/** Does what each Loop hint says, tapping as the words say, and checks each hint is right. */
+function followLoopHints(start) {
+  let state = start;
+  let hints = 0;
+  const rules = new Set();
+  while (!loopGame.isWon(state) && hints++ < 400) {
+    const hint = loopGame.hint(state);
+    assert.notEqual(hint, null, "there's always a hint until the puzzle is solved");
+    const edge = hint[0];
+    const text = loopGame.hintText(state);
+    assert.ok(text.length <= 150, `hint fits a small sideways phone: ${text}`);
+    const taps = /tap it twice|tap twice/i.test(text) ? 2 : 1;
+    const step = loopStep(state.clues, state.size, state.marks);
+    if (step && state.marks[edge] === null) {
+      rules.add(step.rule);
+      assert.equal(state.solution[edge], taps === 1, `the hint is right: ${text}`);
+    }
+    for (let t = 0; t < taps; t++) state = loopGame.tap(state, edge).state;
+  }
+  return { solved: loopGame.isWon(state), rules };
+}
+
+for (const level of LEVELS) {
+  test(`Loop ${level}: seeded, one answer by logic alone, and following hints solves it`, () => {
+    const { size, ahead } = LOOP_LEVELS[level];
+    const seen = new Set();
+    for (let i = 0; i < (level === "hard" ? 10 : 25); i++) {
+      const state = loopGame.create(level, `lp-${i}`);
+      assert.equal(state.size, size);
+      assert.deepEqual(loopGame.create(level, `lp-${i}`).clues, state.clues, "same seed, same puzzle");
+      const answer = state.solution.map((b) => (b ? LP_LINE : null));
+      assert.ok(loopSolved(state.clues, size, answer), "the answer is one loop matching every number");
+      const logic = solveLoop(state.clues, size, { lookAhead: ahead });
+      assert.ok(logic.solved, "solvable by forced steps, so the answer is the only one");
+      assert.deepEqual(logic.marks.map((m) => m === LP_LINE), state.solution);
+      if (ahead) assert.ok(logic.usedLookAhead, "Hard needs the look-ahead step");
+      const { solved, rules } = followLoopHints(state);
+      assert.ok(solved, `${level} lp-${i}`);
+      for (const r of rules) seen.add(r);
+    }
+    assert.ok(seen.has("full") && seen.has("busy") && seen.has("carry"), `the main steps come up: ${[...seen]}`);
+    if (ahead) assert.ok(seen.has("ahead"));
+  });
+}
+
+test("Loop: following hints after mistakes still solves it, and a wrong mark is pointed out first", () => {
+  for (let i = 0; i < 15; i++) {
+    let state = loopGame.create("medium", `oops-${i}`);
+    const wrongLine = state.solution.findIndex((b) => !b);
+    const wrongCross = state.solution.findIndex((b) => b);
+    state = loopGame.tap(state, wrongLine).state;
+    assert.deepEqual(loopGame.hint(state)[0], wrongLine);
+    assert.match(loopGame.hintText(state), /isn't part of the loop/);
+    state = loopGame.tap(loopGame.tap(state, wrongCross).state, wrongCross).state;
+    assert.ok(followLoopHints(state).solved);
+  }
+});
+
+test("Loop: puzzles are made quickly, even Hard", () => {
+  const started = Date.now();
+  for (let i = 0; i < 10; i++) createLoop("hard", `speed-${i}`);
+  assert.ok(Date.now() - started < 4000, `10 Hard puzzles in ${Date.now() - started} ms`);
+});
+
+test("Loop: one loop only, no branches, numbers count their sides; squares don't take taps", () => {
+  // A 2×2 board: the loop around the whole board.
+  const { edgeCount, squareEdges, across, down } = loopGeometry(2);
+  const marks = new Array(edgeCount).fill(null);
+  for (const e of [across(0, 0), across(0, 1), across(2, 0), across(2, 1), down(0, 0), down(1, 0), down(0, 2), down(1, 2)]) marks[e] = LP_LINE;
+  assert.ok(loopSolved([2, 2, 2, 2], 2, marks));
+  assert.ok(!loopSolved([2, 2, 2, 1], 2, marks), "a number must match");
+  assert.deepEqual(squareEdges[0], [across(0, 0), down(0, 1), across(1, 0), down(0, 0)]);
+  const branch = marks.slice();
+  branch[across(1, 0)] = LP_LINE; // a third line at the left middle dot
+  assert.ok(!loopSolved([null, null, null, null], 2, branch));
+  assert.ok(loopBroken([null, null, null, null], 2, branch).edges.has(across(1, 0)));
+  const state = loopGame.create("easy", "taps");
+  const line = loopGame.tap(state, 0).state;
+  assert.equal(line.marks[0], LP_LINE);
+  assert.equal(loopGame.tap(line, 0).state.marks[0], LP_CROSS);
+  assert.equal(loopGame.tap(state, state.marks.length).moved, 0, "a square can't be tapped");
+  let drag = loopGame.paint(state, 0, { first: true, value: loopGame.paintValue(state, 0) });
+  drag = loopGame.paint(drag, 1, { value: loopGame.paintValue(state, 0) });
+  assert.ok(drag.marks[0] === LP_LINE && drag.marks[1] === LP_LINE, "a drag draws lines");
+  assert.deepEqual(loopGame.undo(drag).marks, state.marks, "one drag, one undo");
 });

@@ -1,6 +1,6 @@
 // Logic Puzzles: Home, the game screen, pop-ups and saving. The puzzles themselves are in
 // src/puzzles (pure logic); this file wires them to the page.
-import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, levelName, levelsOf, dailyRotation, firstDailyRotation, puzzleById, fifthDailyRotation, fourthDailyRotation, secondDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
+import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, levelName, levelsOf, dailyRotation, firstDailyRotation, puzzleById, fifthDailyRotation, fourthDailyRotation, secondDailyRotation, sixthDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
 import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { addDays, dateKey, newSeed } from "./lib/random.js";
 import { bestWeeklyRun, currentEvent, findEvent, holidayBadges, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
@@ -67,6 +67,7 @@ function dailyIds(day) {
   const third = () => thirdDailyRotation(day).map((puzzle) => puzzle.id);
   const fourth = () => fourthDailyRotation(day).map((puzzle) => puzzle.id);
   const fifth = () => fifthDailyRotation(day).map((puzzle) => puzzle.id);
+  const sixth = () => sixthDailyRotation(day).map((puzzle) => puzzle.id);
   const current = () => dailyRotation(day).map((puzzle) => puzzle.id);
   const eras = [
     { since: app.firstSeen.nonogram, ids: first },
@@ -74,7 +75,8 @@ function dailyIds(day) {
     { since: app.firstSeen.binary, ids: third },
     { since: app.firstSeen.sudoku, ids: fourth },
     { since: app.firstSeen.bridges, ids: fifth },
-    { since: app.firstSeen["light-up"], ids: current },
+    { since: app.firstSeen["light-up"], ids: sixth },
+    { since: app.firstSeen.tents, ids: current }, // the classics all arrived together
   ];
   let ids = original;
   for (const era of eras) {
@@ -218,7 +220,8 @@ function bestText(puzzleId, level, { long = false } = {}) {
 // ---------- Challenges (the cards beside Today) ----------
 
 let pickCard = true; // on opening Home, turn to the card with the most to do
-const EVENT_GAMES = DAILY_PUZZLES.map((puzzle) => puzzle.id);
+/** The games an event's doors take turns through: those in the app when the event began. */
+const eventGames = (event) => DAILY_PUZZLES.filter((puzzle) => !puzzle.added || puzzle.added <= event.start).map((puzzle) => puzzle.id);
 
 const challengeSaveKey = (challenge) => `challenge_${challenge.kind}`;
 
@@ -256,7 +259,7 @@ function weeklyChallenge(today) {
 }
 
 function doorChallenge(event, door) {
-  const { id, level, seed } = doorPuzzle(event, door, EVENT_GAMES);
+  const { id, level, seed } = doorPuzzle(event, door, eventGames(event));
   return { puzzleId: id, level, challenge: { kind: "event", key: event.id, door, seed } };
 }
 

@@ -109,6 +109,86 @@ const ART = {
         + bulbs.map((i) => `<circle cx="${(i % 5) * (cell + 2) + cell / 2}" cy="${Math.floor(i / 5) * (cell + 2) + cell / 2}" r="3.4" fill="#ffb300" stroke="#8d5a00" stroke-width="1"/>`).join(""));
     },
   },
+  tents: {
+    color: "#558b2f",
+    art: () => {
+      const trees = [1, 8, 15];
+      const tents = [6, 3, 20];
+      const cell = 10.4;
+      const at = (i) => [(i % 5) * (cell + 2), Math.floor(i / 5) * (cell + 2)];
+      return svg(grid(5, () => W)
+        + trees.map((i) => { const [x, y] = at(i); return `<circle cx="${x + cell / 2}" cy="${y + cell / 2 - 0.6}" r="3.8" fill="#2e7d32"/><rect x="${x + cell / 2 - 0.9}" y="${y + cell / 2 + 2}" width="1.8" height="3" fill="#6d4c41"/>`; }).join("")
+        + tents.map((i) => { const [x, y] = at(i); return `<path d="M${x + 1.6} ${y + cell - 1.8}L${x + cell / 2} ${y + 1.8}L${x + cell - 1.6} ${y + cell - 1.8}Z" fill="#ef6c00"/>`; }).join(""));
+    },
+  },
+  "star-battle": {
+    color: "#3949ab",
+    art: () => {
+      // A 5×5 corner of a board: regions with thick borders, and a few gold stars.
+      const region = [0, 0, 1, 1, 1, 0, 2, 2, 1, 3, 0, 2, 3, 3, 3, 4, 4, 4, 3, 3, 4, 4, 2, 2, 3];
+      const tones = ["#ffffff", "#dfe8fb", "#fdebd0", "#e3f2dc", "#f3e5f5"];
+      const stars = [1, 9, 15, 23];
+      const cell = 12;
+      let out = "";
+      region.forEach((r, i) => { out += `<rect x="${(i % 5) * cell}" y="${Math.floor(i / 5) * cell}" width="${cell}" height="${cell}" fill="${tones[r]}"/>`; });
+      // Region borders.
+      region.forEach((r, i) => {
+        const x = (i % 5) * cell;
+        const y = Math.floor(i / 5) * cell;
+        if (i % 5 < 4 && region[i + 1] !== r) out += `<path d="M${x + cell} ${y}v${cell}" stroke="${INK}" stroke-width="2"/>`;
+        if (i < 20 && region[i + 5] !== r) out += `<path d="M${x} ${y + cell}h${cell}" stroke="${INK}" stroke-width="2"/>`;
+      });
+      out += stars.map((i) => `<text x="${(i % 5) * cell + cell / 2}" y="${Math.floor(i / 5) * cell + cell / 2 + 0.5}" font-size="11" fill="#f5a300" text-anchor="middle" dominant-baseline="central">★</text>`).join("");
+      return svg(out);
+    },
+  },
+  kakuro: {
+    color: "#00838f",
+    art: () => {
+      // Dark total squares with a diagonal, and white squares with numbers.
+      const cells = [["", ""], ["4", ""], ["9", ""], ["", "3"], [1, 0], [2, 0], ["", "16"], [3, 0], [7, 0]]; // [down, across] totals, or a number
+      let out = "";
+      const cell = 19;
+      cells.forEach((v, i) => {
+        const x = (i % 3) * (cell + 1.5);
+        const y = Math.floor(i / 3) * (cell + 1.5);
+        if (typeof v[0] === "number") {
+          out += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="3" fill="${W}"/><text x="${x + cell / 2}" y="${y + cell / 2 + 0.5}" font-size="11" fill="#006064" text-anchor="middle" dominant-baseline="central" font-weight="700">${v[0]}</text>`;
+        } else {
+          out += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="3" fill="${INK}"/>`;
+          if (v[0] || v[1]) out += `<path d="M${x + 2} ${y + cell - 2}L${x + cell - 2} ${y + 2}" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>`;
+          if (v[1]) out += `<text x="${x + cell - 3}" y="${y + 6}" font-size="6.5" fill="#fff" text-anchor="end" dominant-baseline="central" font-weight="700">${v[1]}</text>`;
+          if (v[0]) out += `<text x="${x + 3}" y="${y + cell - 5}" font-size="6.5" fill="#fff" dominant-baseline="central" font-weight="700">${v[0]}</text>`;
+        }
+      });
+      return svg(out);
+    },
+  },
+  cages: {
+    color: "#ad1457",
+    art: () => {
+      // A 3×3 corner: white squares, thick cage outlines, targets in the corners.
+      const digits = [3, 1, 2, 1, 2, 3, 2, 3, 1];
+      const cell = 20;
+      let out = `<rect width="60" height="60" rx="6" fill="${W}"/>`;
+      digits.forEach((d, i) => { out += `<text x="${(i % 3) * cell + cell / 2}" y="${Math.floor(i / 3) * cell + cell / 2 + 3}" font-size="10" fill="#880e4f" text-anchor="middle" dominant-baseline="central" font-weight="700">${d}</text>`; });
+      out += `<path d="M40 0V20H20V60M0 40H20M40 20V60M40 40H60" stroke="${INK}" stroke-width="2.4" fill="none"/>`;
+      for (const [x, y, t] of [[2, 2, "4+"], [42, 2, "2"], [22, 22, "6×"], [2, 42, "2−"], [42, 22, "3+"]]) out += `<text x="${x}" y="${y + 4}" font-size="6" fill="${INK}" font-weight="800">${t}</text>`;
+      return svg(out);
+    },
+  },
+  loop: {
+    color: "#6d4c41",
+    art: () => {
+      // Dots, a loop, and a few numbers.
+      const step = 13;
+      let out = "";
+      out += `<path d="M4 4H30V17H43V43H17V30H4Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/>`;
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) out += `<circle cx="${4 + c * step}" cy="${4 + r * step}" r="1.8" fill="rgba(255,255,255,0.75)"/>`;
+      for (const [x, y, n] of [[10.5, 10.5, 3], [36.5, 23.5, 2], [10.5, 36.5, 1], [49.5, 49.5, 0]]) out += `<text x="${x}" y="${y + 0.5}" font-size="8" fill="#fff" text-anchor="middle" dominant-baseline="central" font-weight="800">${n}</text>`;
+      return svg(out);
+    },
+  },
   "peg-jump": {
     color: "#bf7130",
     art: () => {

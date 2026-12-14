@@ -3,7 +3,10 @@
 // keyboard and screen-reader focus stays where it was.
 import { allJumps, has, legalJumps, rowCol } from "../puzzles/peg-jump.js";
 import { litSquares } from "../puzzles/light-up.js";
-import { puzzleById, sdNotesText, sudokuKeys } from "../puzzles/index.js";
+import { regionTints } from "../puzzles/star-battle.js";
+import { kakuroKeys, puzzleById, sdNotesText, sudokuKeys } from "../puzzles/index.js";
+import { runsOf as kakuroRuns } from "../puzzles/kakuro.js";
+import { brokenParts as loopBroken, geometryOf as loopGeometryOf } from "../puzzles/loop.js";
 
 const NUMBER_CLASS = ["", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"];
 
@@ -280,13 +283,194 @@ function lightUpCell(state, i, { clashes, hinted }) {
     text: m === 1 ? "💡" : m === 2 ? "✕" : "",
   };
 }
+function tentsCell(state, i, { clashes, hinted }) {
+  if (state.trees[i]) return { className: "cell tn tn-tree", label: "Tree", text: "🌳" };
+  const m = state.marks[i];
+  const clash = m === 1 && clashes.has(i);
+  // The hinted square previews a tent or a ✕; a wrong mark is crossed in orange.
+  let preview = "";
+  const tents = puzzleById("tents");
+  if (hinted.has(i) && tents.hintTarget(state) === i) preview = m !== null ? " hint-wrong" : tents.hintPreview(state) === 1 ? " hint-tent" : " hint-dot";
+  return {
+    className: `cell tn${m === 1 ? " is-tent" : m === 2 ? " is-grass" : ""}${clash ? " is-clash" : ""}${preview}`,
+    label: `${m === 1 ? "Tent" : m === 2 ? "Marked no tent" : "Empty"}${clash ? ", touches another tent" : ""}`,
+    text: m === 1 ? "⛺" : m === 2 ? "✕" : "",
+  };
+}
+
+function starBattleCell(state, i, { clashes, hinted }) {
+  const { size, regions, marks } = state;
+  const region = regions[i];
+  const row = Math.floor(i / size);
+  const col = i % size;
+  // Thick lines where a region ends, and a soft tint per region.
+  const edges = [
+    row === 0 || regions[i - size] !== region ? " et" : "",
+    col === size - 1 || regions[i + 1] !== region ? " er" : "",
+    row === size - 1 || regions[i + size] !== region ? " eb" : "",
+    col === 0 || regions[i - 1] !== region ? " el" : "",
+  ].join("");
+  const m = marks[i];
+  const clash = m === 1 && clashes.has(i);
+  let preview = "";
+  const starBattle = puzzleById("star-battle");
+  if (hinted.has(i) && starBattle.hintTarget(state) === i) preview = m !== null ? " hint-wrong" : starBattle.hintPreview(state) === 1 ? " hint-star" : " hint-dot";
+  return {
+    className: `cell sb sb-t${regionTints(regions, size)[region]}${edges}${m === 1 ? " is-star" : m === 2 ? " is-dot" : ""}${clash ? " is-clash" : ""}${preview}`,
+    label: `${m === 1 ? "Star" : m === 2 ? "Marked no star" : "Empty"}${clash ? ", breaks a rule" : ""}, region ${region + 1}`,
+    text: m === 1 ? "★" : m === 2 ? "✕" : "",
+  };
+}
+
+function kakuroCell(state, i, { clashes, hinted }) {
+  const { size, clues, values, notes, selected, notesMode } = state;
+  const kakuro = puzzleById("kakuro");
+  const keys = kakuroKeys(state);
+  if (i >= keys.squares) {
+    if (i === keys.notes) return { className: `cell sd-key sd-notes kk-key${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: "✏️ Notes" };
+    if (i === keys.erase) return { className: "cell sd-key sd-erase kk-key", label: "Erase", text: size >= 7 ? "⌫ Erase" : "⌫" }; // on the smallest board Erase gets one square
+    const digit = i - keys.squares + 1;
+    const chosen = selected === null ? 0 : values[selected];
+    return { className: `cell sd-key sd-digit kk-key${chosen === digit ? " is-chosen" : ""}`, label: String(digit), text: String(digit) };
+  }
+  const clue = clues[i];
+  if (clue) {
+    // A dark square: the across total top right, the down total bottom left (drawn from data-letter).
+    const wrong = kakuro.wrongTotals(state);
+    const done = kakuroDone(state);
+    const across = clue.across ?? null;
+    const down = clue.down ?? null;
+    const looks = [
+      across !== null || down !== null ? " has-clue" : "",
+      wrong.across.has(i) ? " ac-bad" : done.has(`a${i}`) ? " ac-done" : "",
+      wrong.down.has(i) ? " dn-bad" : done.has(`d${i}`) ? " dn-done" : "",
+    ].join("");
+    const words = [across !== null ? `across ${across}` : "", down !== null ? `down ${down}` : ""].filter(Boolean).join(", ");
+    return { className: `cell kk kk-clue${looks}`, label: words ? `Total ${words}` : "Dark square", text: across !== null ? String(across) : "", letter: down !== null ? String(down) : null };
+  }
+  const value = values[i];
+  const sees = selected !== null && selected !== i && kakuroPeers(state, selected).has(i);
+  let preview = "";
+  if (hinted.has(i) && kakuro.hintTarget(state) === i) preview = value ? " hint-wrong" : " hint-digit";
+  const looks = [
+    i === selected ? " is-selected" : sees ? " is-peer" : "",
+    value && clashes.has(i) ? " is-clash" : "",
+    !value && notes[i] ? " has-notes" : "",
+  ].join("");
+  return {
+    className: `cell kk sd${looks}${preview}`,
+    label: `${value ? String(value) : "Empty"}${value && clashes.has(i) ? ", repeats" : ""}${!value && notes[i] ? `, notes ${sdNotesText(notes[i], 9).replace(/[\s\u2007]+/g, " ").trim()}` : ""}`,
+    text: value ? String(value) : notes[i] ? sdNotesText(notes[i], 9) : "",
+    letter: preview === " hint-digit" ? String(kakuro.hintPreview(state)) : null,
+  };
+}
+/** The squares in the same runs as `cell`. */
+function kakuroPeers(state, cell) {
+  const { runs, of } = kakuroRuns(state.clues, state.size);
+  return new Set(of[cell].flatMap((r) => (r < 0 ? [] : runs[r].cells)));
+}
+const kakuroDoneCache = new WeakMap(); // worked out once per state
+/** Totals whose runs are filled and add up: "a<clue>" and "d<clue>". */
+function kakuroDone(state) {
+  if (kakuroDoneCache.has(state)) return kakuroDoneCache.get(state);
+  const done = new Set();
+  for (const run of kakuroRuns(state.clues, state.size).runs) {
+    const nums = run.cells.map((i) => state.values[i]);
+    if (nums.every(Boolean) && new Set(nums).size === nums.length && nums.reduce((a, b) => a + b, 0) === run.sum) done.add(`${run.dir[0]}${run.clue}`);
+  }
+  kakuroDoneCache.set(state, done);
+  return done;
+}
+
+function cagesCell(state, i, { clashes, hinted }) {
+  const { size, marks, notes, selected, notesMode } = state;
+  const cagesGame = puzzleById("cages");
+  const keys = sudokuKeys(state);
+  const chosen = selected === null ? 0 : marks[selected];
+  if (i >= keys.squares) {
+    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: `✏️ Notes ${notesMode ? "on" : "off"}` };
+    if (i === keys.erase) return { className: "cell sd-key sd-erase", label: "Erase", text: "⌫ Erase" };
+    const digit = i - keys.squares + 1;
+    const used = marks.filter((v) => v === digit).length >= size;
+    return { className: `cell sd-key sd-digit${used ? " is-used" : ""}${chosen === digit ? " is-chosen" : ""}`, label: `${digit}${used ? " (all placed)" : ""}`, text: String(digit) };
+  }
+  const { of, wrong } = cagesInfoOf(state);
+  const k = of[i];
+  const cage = state.cages[k];
+  const row = Math.floor(i / size);
+  const col = i % size;
+  // Thick lines where a cage ends; the cage's target sits in its first square's corner.
+  const edges = [
+    row === 0 || of[i - size] !== k ? " et" : "",
+    col === size - 1 || of[i + 1] !== k ? " er" : "",
+    row === size - 1 || of[i + size] !== k ? " eb" : "",
+    col === 0 || of[i - 1] !== k ? " el" : "",
+  ].join("");
+  const value = marks[i];
+  const sees = selected !== null && selected !== i && (Math.floor(selected / size) === row || selected % size === col);
+  let preview = "";
+  if (hinted.has(i) && cagesGame.hintTarget(state) === i) preview = value ? " hint-wrong" : ` hint-digit hint-d${cagesGame.hintPreview(state)}`;
+  const first = cage.cells[0] === i;
+  const label = `${cage.target}${cage.op}`;
+  const looks = [
+    i === selected ? " is-selected" : sees ? " is-peer" : "",
+    value && chosen && value === chosen && i !== selected ? " is-same" : "",
+    value && clashes.has(i) ? " is-clash" : "",
+    !value && notes[i] ? " has-notes" : "",
+    first && wrong.has(k) ? " cage-wrong" : "",
+  ].join("");
+  return {
+    className: `cell sd cg${edges}${looks}${preview}`,
+    label: `${value ? String(value) : "Empty"}${value && clashes.has(i) ? ", repeats" : ""}, cage ${label}${wrong.has(k) ? " (missed)" : ""}`,
+    text: value ? String(value) : notes[i] ? sdNotesText(notes[i], size <= 6 ? 6 : 9) : "",
+    letter: first ? label : null,
+  };
+}
+const cagesInfoCache = new WeakMap(); // worked out once per state
+function cagesInfoOf(state) {
+  if (!cagesInfoCache.has(state)) cagesInfoCache.set(state, puzzleById("cages").cageInfo(state));
+  return cagesInfoCache.get(state);
+}
+
+function loopCell(state, i, { hinted }) {
+  const { size, clues, marks } = state;
+  const loopGame = puzzleById("loop");
+  const edges = marks.length;
+  const broken = loopBrokenOf(state);
+  if (i >= edges) {
+    const s = i - edges;
+    const clue = clues[s];
+    if (clue === null) return { className: "cell lp-sq", label: "Square", text: "" };
+    const lines = loopSquareLines(state, s);
+    const open = loopGeometryOf(size).squareEdges[s].some((e) => marks[e] === null);
+    // A number fades once its sides are all settled and it has its lines.
+    const status = broken.squares.has(s) ? " is-over" : lines === clue && !open ? " is-done" : "";
+    return { className: `cell lp-sq has-number${status}`, label: `${clue}${status === " is-over" ? ", can't be matched" : status ? ", done" : ""}`, text: String(clue) };
+  }
+  const across = i < (size + 1) * size;
+  const m = marks[i];
+  let preview = "";
+  if (hinted.has(i) && loopGame.hintTarget(state) === i) preview = m !== null ? " hint-wrong" : loopGame.hintPreview(state) === 1 ? " hint-line" : " hint-cross";
+  return {
+    className: `cell lp-edge ${across ? "lp-a" : "lp-d"}${m === 1 ? " is-line" : m === 2 ? " is-cross" : ""}${m === 1 && broken.edges.has(i) ? " is-clash" : ""}${preview}`,
+    label: `${across ? "Across" : "Up and down"} edge: ${m === 1 ? "line" : m === 2 ? "no line" : "empty"}`,
+    text: m === 2 ? "✕" : "",
+  };
+}
+const loopBrokenCache = new WeakMap(); // worked out once per state
+function loopBrokenOf(state) {
+  if (!loopBrokenCache.has(state)) loopBrokenCache.set(state, loopBroken(state.clues, state.size, state.marks));
+  return loopBrokenCache.get(state);
+}
+const loopSquareLines = (state, s) => loopGeometryOf(state.size).squareEdges[s].filter((e) => state.marks[e] === 1).length;
+
 const litCache = new WeakMap(); // worked out once per state
 function litSquaresOf(state) {
   if (!litCache.has(state)) litCache.set(state, litSquares(state.walls, state.size, state.marks));
   return litCache.get(state);
 }
 
-const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell, codebreaker: codeCell, zip: zipCell, binary: binaryCell, sudoku: sudokuCell, bridges: bridgesCell, "light-up": lightUpCell };
+const DRAW = { "lights-out": lightsCell, "sliding-tiles": tileCell, minesweeper: mineCell, queens: queenCell, "peg-jump": pegCell, nonogram: nonoCell, codebreaker: codeCell, zip: zipCell, binary: binaryCell, sudoku: sudokuCell, bridges: bridgesCell, "light-up": lightUpCell, tents: tentsCell, "star-battle": starBattleCell, kakuro: kakuroCell, cages: cagesCell, loop: loopCell };
 
 const cellsOf = (boardEl) => boardEl.querySelectorAll(":scope > [data-index]");
 

@@ -32,6 +32,8 @@
   --bin-0: #dce8fb; --bin-0-text: #1e4f9c; --bin-1: #3949ab; --bin-1-text: #ffffff; --bin-line: rgba(31, 35, 80, 0.18);
   --twist: #7c3aed; --twist-text: #ffffff; --twist-soft: rgba(124, 58, 237, 0.13);
   --lu-wall: #2b2f5a; --lu-wall-text: #ffffff; --lu-lit: #fff1a8; --lu-dark: #ffffff;
+  --tn-ground: #fbf8ef; --tn-grass: #cfe8b4; --tn-tree: #e3f0d4;
+  --sb-0: #ffffff; --sb-1: #eaf1fd; --sb-2: #fdf3e3; --sb-3: #eef7ea; --sb-star: #f5a300;
   --wood: #e6bf86; --wood-edge: #c8965a; --hole: #7a4f25; --peg: #e5533d; --peg-hi: #ff9a7a;
   color-scheme: light;
 }
@@ -70,6 +72,8 @@
   --bin-0: #2b3d6b; --bin-0-text: #c4dbff; --bin-1: #8c9eff; --bin-1-text: #12142a; --bin-line: rgba(232, 234, 255, 0.16);
   --twist: #b794f6; --twist-text: #1a1033; --twist-soft: rgba(183, 148, 246, 0.2);
   --lu-wall: #05060f; --lu-wall-text: #e8eaff; --lu-lit: #a8862a; --lu-dark: #3d4380;
+  --tn-ground: #3d4380; --tn-grass: #2f5a3a; --tn-tree: #344d3c;
+  --sb-0: #2a2f5c; --sb-1: #333a6e; --sb-2: #3d3a5c; --sb-3: #2f4558; --sb-star: #ffc94d;
 }
 
 * { box-sizing: border-box; }
@@ -299,27 +303,27 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 .section-title { display: flex; justify-content: space-between; align-items: baseline; margin: 10px 2px 8px; font-size: 1.15rem; color: var(--muted); }
 .star-total { font-size: 0.85rem; font-weight: 600; }
-/* All puzzles: bold coloured tiles, three to a row on phones, each with a picture of its board.
-   Each tile is one button. */
-.puzzle-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+/* All puzzles: bold coloured tiles, four to a row on phones (so all 17 fit on one screen), each
+   with a picture of its board. Each tile is one button. */
+.puzzle-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .puzzle-tile {
-  position: relative; min-width: 0; min-height: 100px; padding: 6px 4px 4px;
+  position: relative; min-width: 0; min-height: 82px; padding: 4px 2px 3px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   border: 0; border-radius: 18px; background: var(--tile-color, var(--primary)); color: #fff;
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.16);
 }
 .puzzle-tile:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.16); }
-.tile-picture { width: 48px; height: 48px; display: grid; place-items: center; font-size: 2rem; line-height: 1; }
+.tile-picture { width: 40px; height: 40px; display: grid; place-items: center; font-size: 1.8rem; line-height: 1; }
 .tile-art { width: 100%; height: 100%; display: block; font-family: inherit; }
 .puzzle-name {
-  max-width: 100%; font-weight: 700; font-size: 0.92rem; line-height: 1.15; margin-top: 3px;
+  max-width: 100%; font-weight: 700; font-size: 0.8rem; line-height: 1.15; margin-top: 3px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
-.tile-stars { font-size: 0.75rem; letter-spacing: 2px; line-height: 1.2; color: rgba(255, 255, 255, 0.38); }
+.tile-stars { font-size: 0.7rem; letter-spacing: 2px; line-height: 1.2; color: rgba(255, 255, 255, 0.38); }
 .tile-stars .is-on { color: #fff; }
 .tile-new {
-  position: absolute; top: 5px; right: 5px; padding: 1px 6px; border-radius: 7px;
-  background: #e53935; color: #fff; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.3px;
+  position: absolute; top: 4px; right: 4px; padding: 1px 5px; border-radius: 7px;
+  background: #e53935; color: #fff; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.3px;
 }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -669,6 +673,148 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .lu.hint-bulb::after { content: "💡"; font-size: calc(var(--cell) * 0.55); opacity: 0.6; }
 .lu.hint-dot::after, .lu.hint-wrong::after { content: "✕"; font-size: calc(var(--cell) * 0.7); text-shadow: 0 0 3px #fff; }
 
+/* Tents: counts above and to the left; trees, tents and grass on a sandy ground. */
+.board-tents {
+  grid-template-columns: calc(var(--cell) * 0.7) repeat(var(--n), var(--cell));
+  grid-template-rows: calc(var(--cell) * 0.7) repeat(var(--n), var(--cell));
+  touch-action: none;
+}
+.tn {
+  border-radius: 0; background: var(--tn-ground); border: 1px solid var(--bin-line);
+  font-size: calc(var(--cell) * 0.6); line-height: 1; color: var(--text);
+}
+.tn-tree { background: var(--tn-tree); }
+.tn.is-grass { background: var(--tn-grass); color: color-mix(in srgb, var(--good) 70%, var(--text)); font-size: calc(var(--cell) * 0.3); font-weight: 700; }
+.tn.is-clash { background: var(--danger-soft); box-shadow: inset 0 0 0 3px var(--danger); }
+.tn:not(.tn-tree):active { filter: brightness(0.92); }
+.tn-count { align-items: center; justify-content: center; font-size: max(12px, calc(var(--cell) * 0.46)); }
+.tn-count.is-over { color: var(--danger); opacity: 1; }
+.board-tents .tn.is-hint { outline: 3px solid #ff6d00; outline-offset: -3px; z-index: 1; animation: none; }
+.tn.hint-tent::after, .tn.hint-dot::after, .tn.hint-wrong::after {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: #ff6d00; font-weight: 900; animation: hint-ring 1s ease-in-out infinite;
+}
+.tn.hint-tent::after { content: "⛺"; font-size: calc(var(--cell) * 0.55); opacity: 0.6; }
+.tn.hint-dot::after, .tn.hint-wrong::after { content: "✕"; font-size: calc(var(--cell) * 0.7); text-shadow: 0 0 3px #fff; }
+
+/* Star Battle: regions with thick borders and soft tints; stars in gold. */
+.board-star-battle { border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); touch-action: none; }
+.sb {
+  border-radius: 0; border: 1px solid var(--q-thin);
+  font-size: calc(var(--cell) * 0.72); line-height: 1; color: var(--sb-star);
+}
+.sb-t0 { background: var(--sb-0); } .sb-t1 { background: var(--sb-1); } .sb-t2 { background: var(--sb-2); } .sb-t3 { background: var(--sb-3); }
+.sb.et { border-top: 3px solid var(--q-line); }
+.sb.er { border-right: 3px solid var(--q-line); }
+.sb.eb { border-bottom: 3px solid var(--q-line); }
+.sb.el { border-left: 3px solid var(--q-line); }
+:root[data-theme="dark"] .sb.et { border-top-color: #9fa8da; }
+:root[data-theme="dark"] .sb.er { border-right-color: #9fa8da; }
+:root[data-theme="dark"] .sb.eb { border-bottom-color: #9fa8da; }
+:root[data-theme="dark"] .sb.el { border-left-color: #9fa8da; }
+.sb.is-star { text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
+.sb.is-dot { color: var(--muted); font-size: calc(var(--cell) * 0.36); font-weight: 700; }
+.sb.is-clash { color: var(--danger); background-image: repeating-linear-gradient(45deg, var(--danger-soft) 0 6px, transparent 6px 12px); }
+.sb:active { filter: brightness(0.92); }
+.board-star-battle .sb.is-hint { outline: 3px solid #ff6d00; outline-offset: -3px; z-index: 1; animation: none; }
+.sb.hint-star::after, .sb.hint-dot::after, .sb.hint-wrong::after {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: #ff6d00; font-weight: 900; animation: hint-ring 1s ease-in-out infinite;
+}
+.sb.hint-star::after { content: "★"; font-size: calc(var(--cell) * 0.72); opacity: 0.6; }
+.sb.hint-dot::after, .sb.hint-wrong::after { content: "✕"; font-size: calc(var(--cell) * 0.7); text-shadow: 0 0 3px #fff; }
+
+/* Kakuro: dark total squares with a diagonal line, white squares for numbers, then the keys. */
+.board-area:has(> .board-kakuro:not([data-wide])) { align-items: flex-end; }
+.board-kakuro {
+  grid-template-columns: repeat(var(--n), var(--cell));
+  grid-template-rows: repeat(var(--n), var(--cell)) calc(var(--cell) * 0.3) var(--cell) var(--cell);
+}
+.board-kakuro[data-wide] {
+  grid-template-columns: repeat(var(--n), var(--cell)) calc(var(--cell) * 0.3) repeat(3, var(--cell));
+  grid-template-rows: repeat(var(--n), var(--cell));
+}
+.kk-clue {
+  background: var(--lu-wall); border-radius: 0; border: 1px solid var(--lu-wall); color: var(--lu-wall-text);
+  font-size: max(10px, calc(var(--cell) * 0.3)); font-weight: 800; line-height: 1;
+  align-items: flex-start; justify-content: flex-end; padding: 8% 10%;
+}
+.kk-clue.has-clue { background-image: linear-gradient(to top right, transparent calc(50% - 1px), rgba(255, 255, 255, 0.45) 50%, transparent calc(50% + 1px)); }
+.kk-clue[data-letter]::after {
+  content: attr(data-letter); position: absolute; left: 10%; bottom: 8%;
+}
+.kk-clue.ac-done { color: color-mix(in srgb, var(--lu-wall-text) 40%, transparent); }
+.kk-clue.dn-done::after { color: color-mix(in srgb, var(--lu-wall-text) 40%, transparent); }
+.kk-clue.ac-bad { color: #ff8a80; }
+.kk-clue.dn-bad::after { color: #ff8a80; }
+.kk.sd.has-notes { font-size: calc(var(--cell) * 0.24); }
+.kk-key.sd-notes, .kk-key.sd-erase { font-size: max(13px, calc(var(--cell) * 0.3)); }
+.board-kakuro .kk.is-hint { outline: 3px solid #ff6d00; outline-offset: -3px; z-index: 1; animation: none; }
+
+/* Math Cages: Sudoku's look, with thick cage outlines and each cage's target in its corner. */
+.board-area:has(> .board-cages:not([data-wide])) { align-items: flex-end; }
+.board-cages {
+  grid-template-columns: repeat(var(--n), var(--cell));
+  grid-template-rows: repeat(var(--n), var(--cell)) calc(var(--cell) * 0.3) var(--cell) var(--cell);
+}
+.board-cages[data-wide] {
+  grid-template-columns: repeat(var(--n), var(--cell)) calc(var(--cell) * 0.3) repeat(3, var(--cell));
+  grid-template-rows: repeat(var(--n), var(--cell));
+}
+.cg { font-size: calc(var(--cell) * 0.5); }
+.cg.et { border-top: 3px solid var(--q-line); }
+.cg.er { border-right: 3px solid var(--q-line); }
+.cg.eb { border-bottom: 3px solid var(--q-line); }
+.cg.el { border-left: 3px solid var(--q-line); }
+:root[data-theme="dark"] .cg.et { border-top-color: #9fa8da; }
+:root[data-theme="dark"] .cg.er { border-right-color: #9fa8da; }
+:root[data-theme="dark"] .cg.eb { border-bottom-color: #9fa8da; }
+:root[data-theme="dark"] .cg.el { border-left-color: #9fa8da; }
+.cg[data-letter]::before {
+  content: attr(data-letter); position: absolute; top: 3px; left: 4px; white-space: nowrap;
+  font-size: max(11px, calc(var(--cell) * 0.22)); font-weight: 800; line-height: 1; color: var(--text); letter-spacing: 0;
+}
+.cg.cage-wrong::before { color: var(--danger); }
+.cg.has-notes { padding-top: 10%; }
+.board-cages .cg.is-hint { outline: 3px solid #ff6d00; outline-offset: -3px; z-index: 1; animation: none; }
+.cg.hint-digit::after, .cg.hint-wrong::after {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: #ff6d00; font-weight: 900; font-size: calc(var(--cell) * 0.5); animation: hint-ring 1s ease-in-out infinite;
+}
+.cg.hint-d1::after { content: "1"; } .cg.hint-d2::after { content: "2"; } .cg.hint-d3::after { content: "3"; }
+.cg.hint-d4::after { content: "4"; } .cg.hint-d5::after { content: "5"; } .cg.hint-d6::after { content: "6"; }
+.cg.hint-wrong::after { content: "✕"; font-size: calc(var(--cell) * 0.8); text-shadow: 0 0 3px #fff; }
+
+/* Loop: dots, with edges on thin tracks between the squares. An edge's tap area reaches into
+   the squares beside it, so it's easy to hit; the squares themselves don't take taps. */
+.board-loop {
+  --thin: calc(var(--cell) * 0.3);
+  grid-template-columns: var(--thin) repeat(var(--n), var(--cell) var(--thin));
+  grid-template-rows: var(--thin) repeat(var(--n), var(--cell) var(--thin));
+  grid-auto-rows: auto; touch-action: none; position: relative;
+  background: var(--card); border-radius: 12px; box-shadow: var(--shadow); padding: var(--pad);
+}
+.lp-dots { z-index: 0; pointer-events: none; }
+.lp-dots svg { width: 100%; height: 100%; display: block; fill: var(--text); }
+.lp-sq {
+  z-index: 0; pointer-events: none; background: transparent; border-radius: 0;
+  font-size: calc(var(--cell) * 0.55); font-weight: 800; color: var(--text);
+}
+.lp-sq.is-done { color: var(--muted); opacity: 0.55; }
+.lp-sq.is-over { color: var(--danger); }
+.lp-edge { z-index: 1; background: transparent; border-radius: 0; color: var(--muted); font-size: max(10px, calc(var(--thin) * 0.85)); font-weight: 800; line-height: 1; overflow: visible; }
+.lp-edge::before { content: ""; position: absolute; }
+.lp-a::before { left: 0; right: 0; top: calc(var(--cell) * -0.38); bottom: calc(var(--cell) * -0.38); }
+.lp-d::before { top: 0; bottom: 0; left: calc(var(--cell) * -0.38); right: calc(var(--cell) * -0.38); }
+.lp-edge.is-line::after, .lp-edge.hint-line::after { content: ""; position: absolute; border-radius: 99px; background: var(--primary-dark, var(--text)); }
+.lp-a.is-line::after, .lp-a.hint-line::after { left: calc(var(--thin) * -0.5); right: calc(var(--thin) * -0.5); top: 28%; bottom: 28%; }
+.lp-d.is-line::after, .lp-d.hint-line::after { top: calc(var(--thin) * -0.5); bottom: calc(var(--thin) * -0.5); left: 28%; right: 28%; }
+.lp-edge.is-clash::after { background: var(--danger); }
+.lp-edge.hint-line::after { background: #ff6d00; opacity: 0.7; animation: hint-ring 1s ease-in-out infinite; }
+.lp-edge.hint-cross::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center; color: #ff6d00; animation: hint-ring 1s ease-in-out infinite; }
+.board-loop .lp-edge.is-hint { outline: 3px solid #ff6d00; outline-offset: 1px; border-radius: 6px; animation: none; z-index: 2; }
+.board-loop .lp-sq.is-hint { outline: 3px solid #ff6d00; outline-offset: -6px; border-radius: 8px; animation: none; }
+
 /* Upright, Sudoku sits low in its space, so hint messages above it have room and cover nothing. */
 .board-area:has(> .board-sudoku:not([data-wide])) { align-items: flex-end; }
 /* Sudoku: the grid with thick lines between boxes, then the number keys, Notes and Erase. */
@@ -796,10 +942,12 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .help-daily ul { line-height: 1.35; }
 .help-daily li { margin: 2px 0; }
 .guide-heading { margin: 12px 0 6px; }
-/* Two columns of games, so the list stays on one screen as games are added. */
-.guide-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+/* Three columns of games, each its icon over its name, so the list stays on one screen as games
+   are added. */
+.guide-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .guide-row {
-  width: 100%; height: 100%; min-height: 48px; display: flex; align-items: center; gap: 7px; padding: 4px 6px;
+  width: 100%; height: 100%; min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; padding: 4px 3px 3px; text-align: center;
   border: 0; border-radius: 14px; background: var(--primary-soft); color: var(--text); text-align: left; font: inherit;
 }
 /* A game's tile colour and board picture, small: How to play and the level panel use the same
@@ -817,8 +965,9 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 .game-icon.is-medium { width: 44px; height: 44px; padding: 6px; border-radius: 12px; }
 .game-icon.is-large { width: 56px; height: 56px; padding: 8px; border-radius: 15px; font-size: 2rem; }
-.guide-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-.guide-text strong { line-height: 1.15; }
+.guide-row .game-icon { width: 26px; height: 26px; padding: 3px; border-radius: 7px; }
+.guide-text { min-width: 0; max-width: 100%; display: flex; flex-direction: column; line-height: 1.25; font-size: 0.85rem; }
+.guide-text strong { line-height: 1.15; overflow-wrap: anywhere; }
 .help-lead { margin: 0 0 4px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 10px; }
 .help-section h3 { margin: 14px 0 4px; }
 .help-twist { margin: 10px 0; padding: 2px 14px 10px; border-radius: 14px; background: var(--twist-soft); border-left: 4px solid var(--twist); }
@@ -905,8 +1054,10 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* ---------- Larger screens (iPad, desktop) ---------- */
 @media (min-width: 700px) {
   .screen { max-width: 760px; }
-  .puzzle-grid { grid-template-columns: repeat(4, 1fr); }
-  .tile-picture { width: 60px; height: 60px; }
+  .puzzle-grid { grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .puzzle-tile { min-height: 112px; }
+  .tile-picture { width: 56px; height: 56px; }
+  .puzzle-name { font-size: 0.9rem; }
   .game-title h2 { font-size: 1.6rem; }
   .status-item { font-size: 1.15rem; }
   .control { font-size: 1.1rem; min-height: 54px; }
@@ -975,21 +1126,21 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #home .challenge-dot { height: 22px; min-width: 26px; }
   #home .medals { gap: 3px; }
   #home .medals:not(.trophy-weeks) li { width: 18px; height: 18px; font-size: 0.66rem; }
-  .puzzle-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .puzzle-tile { min-height: 78px; padding: 4px 3px 3px; }
-  .tile-picture { width: 36px; height: 36px; font-size: 1.6rem; }
-  .puzzle-name { font-size: 0.85rem; }
+  .puzzle-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .puzzle-tile { min-height: 74px; padding: 4px 2px 3px; }
+  .tile-picture { width: 34px; height: 34px; font-size: 1.5rem; }
+  .puzzle-name { font-size: 0.74rem; }
   #home .home-foot { grid-column: 1; grid-row: 5; align-self: start; margin: 0; }
   #home .home-foot .link-button { padding: 2px 6px; }
 }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 640px) {
-  .puzzle-grid { grid-template-columns: repeat(3, 1fr); }
-  .puzzle-name { font-size: 0.78rem; }
+  .puzzle-grid { grid-template-columns: repeat(4, 1fr); }
+  .puzzle-name { font-size: 0.72rem; }
 }
 /* Shorter phones held upright (360×780 and smaller): slimmer tiles keep Home near one screen. */
 @media (orientation: portrait) and (max-height: 800px) {
-  .puzzle-tile { min-height: 90px; }
-  .tile-picture { width: 42px; height: 42px; }
+  .puzzle-tile { min-height: 74px; }
+  .tile-picture { width: 34px; height: 34px; }
   .daily-ring { width: 64px; height: 64px; }
   .daily-count { width: 50px; height: 50px; }
 }
