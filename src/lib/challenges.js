@@ -6,7 +6,10 @@ import { THEMED_PICTURES } from "../puzzles/nonogram-pictures.js";
 // ---------- Weekly big one ----------
 
 /** The games the weekly big one takes turns between: ones solved by logic, with no way to lose. */
-export const WEEKLY_GAMES = ["nonogram", "sudoku", "bridges", "light-up", "binary", "queens", "zip"];
+export const WEEKLY_GAMES = ["nonogram", "sudoku", "bridges", "light-up", "binary", "queens", "zip", "tents", "kakuro", "cages", "loop"];
+/** Weeks before the classics arrived keep the turns they had, so past weeks stay the same. */
+export const CLASSICS_WEEK = "2026-12-21";
+const EARLIER_WEEKLY_GAMES = WEEKLY_GAMES.slice(0, 7);
 export const WEEKLY_LEVEL = "hard";
 
 /** The Monday ("YYYY-MM-DD") of the week `day` is in. */
@@ -23,7 +26,8 @@ const weekNumber = (monday) => {
 
 /** The week's puzzle: { id, level, seed }, the same for everyone. */
 export function weeklyPuzzle(monday) {
-  return { id: WEEKLY_GAMES[weekNumber(monday) % WEEKLY_GAMES.length], level: WEEKLY_LEVEL, seed: `weekly-${monday}` };
+  const games = monday < CLASSICS_WEEK ? EARLIER_WEEKLY_GAMES : WEEKLY_GAMES;
+  return { id: games[weekNumber(monday) % games.length], level: WEEKLY_LEVEL, seed: `weekly-${monday}` };
 }
 
 /** Days left in the week, counting `day` itself (Sunday is 1). */

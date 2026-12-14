@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HOLIDAYS, WEEKLY_GAMES, currentEvent, doorPicture, easter, eventsFor, findEvent, thanksgiving, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "../../src/lib/challenges.js";
+import { CLASSICS_WEEK, HOLIDAYS, WEEKLY_GAMES, currentEvent, doorPicture, easter, eventsFor, findEvent, thanksgiving, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "../../src/lib/challenges.js";
 import { addDays } from "../../src/lib/random.js";
 
 test("a week runs Monday to Sunday", () => {
@@ -13,9 +13,12 @@ test("a week runs Monday to Sunday", () => {
 });
 
 test("the weekly big one takes turns between the games, the same for everyone", () => {
-  const ids = Array.from({ length: WEEKLY_GAMES.length }, (_, i) => weeklyPuzzle(addDays("2026-12-07", i * 7)).id);
+  const ids = Array.from({ length: WEEKLY_GAMES.length }, (_, i) => weeklyPuzzle(addDays(CLASSICS_WEEK, i * 7)).id);
   assert.deepEqual([...ids].sort(), [...WEEKLY_GAMES].sort());
   assert.deepEqual(weeklyPuzzle("2026-12-07"), weeklyPuzzle("2026-12-07"));
+  // Weeks before the classics arrived keep the game they had.
+  assert.deepEqual(["2026-11-30", "2026-12-07", "2026-12-14"].map((monday) => weeklyPuzzle(monday).id), ["bridges", "light-up", "binary"]);
+  assert.ok(Array.from({ length: 12 }, (_, i) => weeklyPuzzle(addDays("2026-09-07", i * 7)).id).every((id) => WEEKLY_GAMES.slice(0, 7).includes(id)));
   assert.equal(weeklyPuzzle("2026-12-07").level, "hard");
 });
 

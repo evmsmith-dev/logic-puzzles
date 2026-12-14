@@ -12,6 +12,10 @@ import { ZIP_LEVELS, createZip, nextZipHint, wallKey } from "./zip.js";
 import { SUDOKU_LEVELS, clashingSquares, createSudoku, isSolved as sudokuSolved, nextSudokuHint, shapeOf } from "./sudoku.js";
 import { BRIDGES_LEVELS, bridgeTotals, createBridges, isSolved as bridgesSolved, nextBridgesHint } from "./bridges.js";
 import { BULB as LU_BULB, DOT as LU_DOT, LIGHTUP_LEVELS, brokenSquares as luBroken, createLightUp, isSolved as lightUpSolved, litSquares, nextLightUpHint } from "./light-up.js";
+import { GRASS as TN_GRASS, TENT as TN_TENT, TENTS_LEVELS, createTents, isSolved as tentsSolved, nextTentsHint, tentsIn, touchingTents } from "./tents.js";
+import { KAKURO_LEVELS, digitsOf as digitsOfMask, clashingSquares as kkClashes, createKakuro, isSolved as kakuroSolved, nextKakuroHint, runLeft, runIsWrong, runsOf as kkRuns } from "./kakuro.js";
+import { CAGES_LEVELS, cageLabel, cageOf, clashingSquares as cgClashes, createCages, isSolved as cagesSolved, nextCagesHint, wrongCages } from "./cages.js";
+import { CROSS as LP_CROSS, LINE as LP_LINE, LOOP_LEVELS, brokenParts, createLoop, geometryOf as loopGeometry, isSolved as loopSolved, nextLoopHint } from "./loop.js";
 import { BINARY_LEVELS, brokenSquares, createBinary, isSolved as binarySolved, nextBinaryHint } from "./binary.js";
 import { PEG_LEVELS, applyJump, createPegJump, fullBoard, goodJump, has, holeCount, legalJumps, pegsLeft, rating, rowCol } from "./peg-jump.js";
 import { AUTO_CROSS, CROSS, QUEEN, QUEENS_LEVELS, clashingQueens, createQueens, isSolved as queensPlaced, nextMark, solveByLogic, withAutoCrosses } from "./queens.js";
@@ -1387,7 +1391,576 @@ const lightUp = {
   look: { gap: 0 },
 };
 
-export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, binary, sudoku, bridges, lightUp, pegJump];
+// ---------- Tents ----------
+
+const TN_NEXT = new Map([[null, TN_TENT], [TN_TENT, TN_GRASS], [TN_GRASS, null]]); // a tap goes empty → tent → ✕ → empty
+const tnHints = new WeakMap(); // worked out once per state
+const tnHint = (state) => {
+  if (!tnHints.has(state)) tnHints.set(state, nextTentsHint(state));
+  return tnHints.get(state);
+};
+const tnS = (n) => (n === 1 ? "" : "s");
+const tnLineName = (line) => `${line.kind} ${line.n + 1}`;
+const tnLineCells = (size, line) => Array.from({ length: size }, (_, k) => (line.kind === "row" ? line.n * size + k : k * size + line.n));
+const tnNeed = (state, line) => (line.kind === "row" ? state.rows[line.n] : state.cols[line.n]);
+
+const tents = {
+  id: "tents",
+  name: "Tents",
+  emoji: "⛺",
+  tagline: "Pitch a tent beside every tree",
+  addedLater: true,
+  added: "2026-12-14", // Home marks it NEW for a few weeks after this day, until it's played
+  sizes: Object.fromEntries(Object.entries(TENTS_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  rules: [
+    "Every 🌳 tree gets <strong>one tent of its own</strong>, in a square right beside it: above, below, left or right (not at a corner).",
+    "<strong>Tents never touch</strong> each other, not even at a corner.",
+    "The numbers above each column and beside each row say how many tents that line has.",
+    "Tap a square for a tent, again for ✕ (grass, no tent), and a third time to clear it. Drag across empty squares to mark them all ✕.",
+    "Tents that touch turn red, and a number turns red when its line has too many. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next step and why.",
+  ],
+  create(level, seed) {
+    const { size, trees, rows, cols, solution } = createTents(level, seed);
+    return { size, trees, rows, cols, solution, marks: trees.map(() => null), history: [], par: null };
+  },
+  restart: (state) => ({ ...state, marks: state.trees.map(() => null), history: [] }),
+  tap(state, index) {
+    if (state.trees[index]) return { state, moved: 0 };
+    const marks = state.marks.slice();
+    marks[index] = TN_NEXT.get(marks[index]);
+    return { state: { ...state, marks, history: [...state.history, state.marks] }, moved: 1 };
+  },
+  // Tents never sit side by side, so a drag marks grass: from an empty square it marks empty
+  // squares ✕, and from a ✕ it clears ✕s. Starting on a tent does nothing.
+  paintValue: (state, start) => (state.trees[start] || state.marks[start] === TN_TENT ? undefined : state.marks[start] === TN_GRASS ? null : TN_GRASS),
+  paint(state, index, { first = false, value }) {
+    if (value === undefined || state.trees[index]) return state;
+    if (state.marks[index] !== (value === null ? TN_GRASS : null)) return state;
+    const marks = state.marks.slice();
+    marks[index] = value;
+    return { ...state, marks, history: first ? [...state.history, state.marks] : state.history };
+  },
+  paintFeel: (value) => ({ sound: value === null ? "clear" : "cross", haptic: "tap" }),
+  undo: (state) => (state.history.length ? { ...state, marks: state.history.at(-1), history: state.history.slice(0, -1) } : state),
+  canUndo: (state) => state.history.length > 0,
+  isWon: (state) => tentsSolved(state.trees, state.size, state.rows, state.cols, state.marks),
+  winText: () => "Every tree has its tent!",
+  // The square to mark first, then the squares that show why (outlined too).
+  hint(state) {
+    const next = tnHint(state);
+    if (!next) return null;
+    const why = [];
+    if (next.tent !== undefined) why.push(next.tent);
+    if (next.tree !== undefined) why.push(next.tree);
+    if (next.trees) why.push(...next.trees);
+    if (next.run) why.push(...next.run);
+    else if (next.line) why.push(...tnLineCells(state.size, next.line).filter((i) => !state.trees[i]));
+    return [next.cell, ...new Set(why.filter((i) => i !== next.cell))];
+  },
+  hintText(state) {
+    const next = tnHint(state);
+    if (!next) return "Nothing left to work out.";
+    if (next.wrong) {
+      return next.value === TN_GRASS
+        ? "The glowing tent doesn't belong there. Tap it once to change it to ✕."
+        : "The glowing square needs a tent, not ✕. Tap it twice (✕ → empty → tent).";
+    }
+    const mark = "Mark it ✕ (tap twice).";
+    const line = next.line ? tnLineName(next.line) : "";
+    const Line = line && line[0].toUpperCase() + line.slice(1);
+    switch (next.rule) {
+      case "touch": return `The glowing square touches the outlined tent, and tents never touch, even at a corner. ${mark}`;
+      case "full": return tnNeed(state, next.line) === 0
+        ? `${Line} has no tents (its number is 0), so the glowing square can't have one. ${mark}`
+        : `${Line} already has its ${tnNeed(state, next.line)} tent${tnS(tnNeed(state, next.line))}, so the glowing square can't have one. ${mark}`;
+      case "fill": return next.need === 1
+        ? `${Line} needs 1 more tent, and the glowing square is its only open square. Tap it once for a tent.`
+        : `${Line} needs ${next.need} more tents and has just ${next.need} open squares, so they're all tents. Tap the glowing one.`;
+      case "notree": return `The glowing square has no tree beside it (above, below, left or right), so it can't have a tent. ${mark}`;
+      case "taken": return `Every tree beside the glowing square already has a tent of its own, so it can't have one. ${mark}`;
+      case "tree": return "The outlined tree still needs its tent, and the glowing square is the only open square beside it. Tap it once.";
+      case "room": return `${Line} needs ${next.need} more tent${tnS(next.need)}, all its open squares can fit. So the outlined stretch has one on every other square. Tap the glowing one.`;
+      default: break;
+    }
+    // The look-ahead step.
+    if (next.value === TN_GRASS) {
+      return next.tree !== undefined
+        ? `A tent on the glowing square would leave the outlined tree no square for its tent. ${mark}`
+        : `A tent on the glowing square would leave ${line} without room for its tents. ${mark}`;
+    }
+    return next.tree !== undefined
+      ? "Without a tent on the glowing square, the outlined tree would have no square left for its tent. Tap it once."
+      : `Without a tent on the glowing square, ${line} wouldn't have room for its tents. Tap it once.`;
+  },
+  /** What a hint suggests for its square: a tent or a ✕, shown faintly inside it. */
+  hintPreview: (state) => tnHint(state)?.value ?? null,
+  hintTarget: (state) => tnHint(state)?.cell ?? null,
+  feel(before, after, index) {
+    const m = after.marks[index];
+    if (m === TN_TENT && touchingTents(after.size, after.marks).has(index)) return { sound: "clash", haptic: "clash" };
+    return { sound: m === null ? "clear" : m === TN_TENT ? "fill" : "cross", haptic: m === null ? null : "tap" };
+  },
+  counter: (state) => ["Tents", `${state.marks.filter((m) => m === TN_TENT).length}/${state.trees.filter(Boolean).length}`],
+  showMoves: false,
+  clashes: (state) => touchingTents(state.size, state.marks),
+  // The counts sit above and to the left of the squares, in a band a little narrower than a square.
+  grid: (state) => [state.size + 0.7, state.size + 0.7],
+  cellCount: (state) => state.size * state.size,
+  boardVars: (state) => ({ "--n": state.size }),
+  place: (state, index) => ({ row: Math.floor(index / state.size) + 2, col: (index % state.size) + 2 }),
+  /** The tent counts: done ones fade, too many turn red, and a hinted line's count lights up. */
+  extras(state, { hint = null } = {}) {
+    const next = hint === null ? null : tnHint(state);
+    const items = [];
+    for (const kind of ["row", "column"]) {
+      for (let n = 0; n < state.size; n++) {
+        const line = { kind, n };
+        const need = tnNeed(state, line);
+        const have = tentsIn(tnLineCells(state.size, line), state.marks);
+        const isHint = next?.line && next.line.kind === kind && next.line.n === n;
+        items.push({
+          row: kind === "row" ? n + 2 : 1,
+          col: kind === "row" ? 1 : n + 2,
+          className: `clue tn-count${have === need ? " is-done" : have > need ? " is-over" : ""}${isHint ? " is-hint" : ""}`,
+          html: String(need),
+          label: `${kind} ${n + 1}: ${need} tent${tnS(need)}${have > need ? ", too many" : have === need ? ", done" : ""}`,
+        });
+      }
+    }
+    return items;
+  },
+  look: { gap: 0, min: 26 },
+};
+
+// ---------- Kakuro ----------
+
+// The board's buttons: the squares, then the number keys 1–9, then Notes and Erase.
+export const kakuroKeys = (state) => {
+  const squares = state.size * state.size;
+  return { squares, digit: (d) => squares + d - 1, notes: squares + 9, erase: squares + 10 };
+};
+const kkHints = new WeakMap(); // worked out once per state
+const kkHint = (state) => {
+  if (!kkHints.has(state)) kkHints.set(state, nextKakuroHint(state));
+  return kkHints.get(state);
+};
+/** Numbers as short text: "1–3, 5 or 7". */
+function kkNumbers(digits) {
+  const parts = [];
+  for (let k = 0; k < digits.length; k++) {
+    let end = k;
+    while (end + 1 < digits.length && digits[end + 1] === digits[end] + 1) end++;
+    parts.push(end - k >= 2 ? `${digits[k]}–${digits[end]}` : end > k ? `${digits[k]}, ${digits[end]}` : String(digits[k]));
+    k = end;
+  }
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} or ${parts.at(-1)}` : parts[0];
+}
+/** "needs 13 from 2 (4–9)", or "needs 6" for the last open square. */
+function kkNeeds(run, values) {
+  const { sum, open, options } = runLeft(run, values);
+  return open === 1 ? `needs ${sum}` : `needs ${sum} from ${open} (${kkNumbers(options)})`;
+}
+
+const kakuro = {
+  id: "kakuro",
+  name: "Kakuro",
+  emoji: "➕",
+  tagline: "A crossword with numbers that add up",
+  addedLater: true,
+  added: "2026-12-14",
+  sizes: Object.fromEntries(Object.entries(KAKURO_LEVELS).map(([level, { size }]) => [level, `${size - 1}×${size - 1}`])),
+  rules: [
+    "Fill every white square with a number from <strong>1 to 9</strong>.",
+    "A number on a dark square is a <strong>total</strong>: the one above the line is for the white squares to its right, the one below the line for the squares under it.",
+    "<strong>No number repeats</strong> within one total's run of squares. So a total of 4 in two squares can only be 1 + 3.",
+    "Tap a square, then a number key. Turn on <strong>Notes</strong> to jot small possible numbers.",
+    "Repeats turn red, and so does a total that's gone wrong. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next step and why.",
+  ],
+  create(level, seed) {
+    const { size, clues, solution } = createKakuro(level, seed);
+    return { size, clues, solution, values: clues.map(() => 0), notes: clues.map(() => 0), selected: null, notesMode: false, history: [], par: null };
+  },
+  restart: (state) => ({ ...state, values: state.clues.map(() => 0), notes: state.clues.map(() => 0), selected: null, notesMode: false, history: [] }),
+  tap(state, index) {
+    const keys = kakuroKeys(state);
+    if (index < keys.squares) {
+      if (state.clues[index] || state.selected === index) return { state, moved: 0 };
+      return { state: { ...state, selected: index }, moved: 0 };
+    }
+    if (index === keys.notes) return { state: { ...state, notesMode: !state.notesMode }, moved: 0 };
+    const cell = state.selected;
+    if (cell === null) return { state, moved: 0 };
+    const saved = [...state.history, { values: state.values, notes: state.notes }];
+    const values = state.values.slice();
+    const notes = state.notes.slice();
+    if (index === keys.erase) {
+      if (!values[cell] && !notes[cell]) return { state, moved: 0 };
+      values[cell] = 0;
+      notes[cell] = 0;
+      return { state: { ...state, values, notes, history: saved }, moved: 1 };
+    }
+    const digit = index - keys.squares + 1;
+    if (state.notesMode && !values[cell]) {
+      notes[cell] ^= 1 << digit;
+      return { state: { ...state, notes, history: saved }, moved: 1 };
+    }
+    if (values[cell] === digit) {
+      values[cell] = 0;
+    } else {
+      values[cell] = digit;
+      notes[cell] = 0;
+      // It can't be anywhere else in its two runs.
+      const { runs, of } = kkRuns(state.clues, state.size);
+      for (const r of of[cell]) for (const j of runs[r].cells) notes[j] &= ~(1 << digit);
+    }
+    return { state: { ...state, values, notes, history: saved }, moved: 1 };
+  },
+  undo: (state) => (state.history.length ? { ...state, ...state.history.at(-1), history: state.history.slice(0, -1) } : state),
+  canUndo: (state) => state.history.length > 0,
+  isWon: (state) => kakuroSolved(state.clues, state.size, state.values),
+  winText: () => "Every total adds up!",
+  // The square first, then the runs (and their totals) that explain it.
+  hint(state) {
+    const next = kkHint(state);
+    if (!next) return null;
+    const runs = next.wrong ? [] : next.rule === "cross" ? [next.across, next.down] : [next.run];
+    const why = runs.flatMap((run) => [run.clue, ...run.cells]);
+    return [next.cell, ...new Set(why.filter((i) => i !== next.cell))];
+  },
+  hintText(state) {
+    const next = kkHint(state);
+    if (!next) return "Nothing left to work out.";
+    const { cell, digit } = next;
+    const taps = state.selected === cell ? `Tap the ${digit} key.` : `Tap it, then the ${digit} key.`;
+    if (next.wrong) return `The glowing ${state.values[cell]} isn't right: that square is ${digit}. ${taps}`;
+    if (next.rule === "cross") {
+      return `Across ${kkNeeds(next.across, state.values)}; down ${kkNeeds(next.down, state.values)}. Only ${digit} fits both. ${taps}`;
+    }
+    const { sum, open } = runLeft(next.run, state.values);
+    if (next.rule === "only") {
+      return `Every way to make ${sum} from ${open} different numbers uses ${digit}, and only the glowing square in this run can be ${digit}. ${taps}`;
+    }
+    return `The run's other open squares can only be ${kkNumbers(digitsOfMask(next.allowed))}, so to make ${sum} the glowing square is ${digit}. ${taps}`;
+  },
+  hintPreview: (state) => kkHint(state)?.digit ?? null,
+  hintTarget: (state) => kkHint(state)?.cell ?? null,
+  feel(before, after, index) {
+    const keys = kakuroKeys(after);
+    if (index < keys.squares || index === keys.notes) return { sound: "pick", haptic: "tap" };
+    const cell = after.selected;
+    const v = after.values[cell];
+    if (v && kkClashes(after.clues, after.size, after.values).has(cell)) return { sound: "clash", haptic: "clash" };
+    if (v && v !== before.values[cell]) return { sound: "fill", haptic: "tap" };
+    return after.notes[cell] !== before.notes[cell] && after.notes[cell] ? { sound: "cross", haptic: "tap" } : { sound: "clear", haptic: null };
+  },
+  counter: (state) => ["Filled", `${state.values.filter(Boolean).length}/${state.clues.filter((c) => !c).length}`],
+  showMoves: false,
+  clashes: (state) => kkClashes(state.clues, state.size, state.values),
+  /** Totals that can't be right any more: { across: Set, down: Set } of clue squares. */
+  wrongTotals(state) {
+    const { runs } = kkRuns(state.clues, state.size);
+    const wrong = { across: new Set(), down: new Set() };
+    for (const run of runs) if (runIsWrong(run, state.values)) wrong[run.dir].add(run.clue);
+    return wrong;
+  },
+  // Upright, the keys sit in two rows under the grid; held sideways ("wide"), in three columns beside it.
+  grid(state, { wide = false } = {}) {
+    if (wide) return [state.size + 0.3 + 3, Math.max(state.size, 5)];
+    return [state.size, state.size + 0.3 + 2];
+  },
+  cellCount: (state) => state.size * state.size + 11,
+  boardVars: (state) => ({ "--n": state.size }),
+  place(state, index, { wide = false } = {}) {
+    const { size } = state;
+    const keys = kakuroKeys(state);
+    if (index < keys.squares) return { row: Math.floor(index / size) + 1, col: (index % size) + 1 };
+    if (wide) {
+      if (index === keys.notes) return { row: 4, col: size + 2, span: 3 };
+      if (index === keys.erase) return { row: 5, col: size + 2, span: 3 };
+      const d = index - keys.squares;
+      return { row: Math.floor(d / 3) + 1, col: size + 2 + (d % 3) };
+    }
+    // Row size + 1 is a thin spacer. The first key row has 1 to `size`; the second the rest of
+    // the numbers, then Notes and Erase sharing what's left.
+    const d = index - keys.squares; // 0–8 for the numbers
+    if (index < keys.notes) return d < size ? { row: size + 2, col: d + 1 } : { row: size + 3, col: d - size + 1 };
+    const used = 9 - size;
+    const room = size - used;
+    const notesSpan = Math.ceil(room / 2);
+    if (index === keys.notes) return { row: size + 3, col: used + 1, span: notesSpan };
+    return { row: size + 3, col: used + 1 + notesSpan, span: room - notesSpan };
+  },
+  look: { gap: 0, wide: true, keys: true },
+};
+
+// ---------- Math Cages ----------
+
+const cgHints = new WeakMap(); // worked out once per state
+const cgHint = (state) => {
+  if (!cgHints.has(state)) cgHints.set(state, nextCagesHint(state));
+  return cgHints.get(state);
+};
+const cgList = (nums) => (nums.length === 1 ? String(nums[0]) : `${nums.slice(0, -1).join(", ")} and ${nums.at(-1)}`);
+const cgOr = (nums) => (nums.length === 1 ? String(nums[0]) : `${nums.slice(0, -1).join(", ")} or ${nums.at(-1)}`);
+/** The board's buttons: the squares, then the number keys, Notes and Erase (laid out like Sudoku's). */
+const cgKeys = (state) => sudokuKeys(state);
+
+const cages = {
+  id: "cages",
+  name: "Math Cages",
+  emoji: "🧮",
+  tagline: "Every number once per line, and the cages add up",
+  addedLater: true,
+  added: "2026-12-14",
+  sizes: { easy: "4×4 · + −", medium: "5×5 · + − ×", hard: "6×6 · + − × ÷" },
+  rules: [
+    "Fill the grid so every <strong>row</strong> and every <strong>column</strong> has each number once: 1 to 4 on a 4×4 grid, up to 6 on 6×6.",
+    "The thick outlines are <strong>cages</strong>. The numbers in a cage must make the target in its corner with its sign: <strong>+</strong> add, <strong>×</strong> multiply, <strong>−</strong> the bigger minus the smaller, <strong>÷</strong> the bigger divided by the smaller.",
+    "A cage of one square just shows its number. A number can repeat inside a cage, as long as it's not in the same row or column.",
+    "Tap a square, then a number key. Turn on <strong>Notes</strong> to jot small possible numbers.",
+    "Repeats turn red, and so does a full cage that misses its target. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next step and why.",
+  ],
+  create(level, seed) {
+    const { size, cages: list, solution } = createCages(level, seed);
+    return { size, cages: list, solution, marks: solution.map(() => 0), notes: solution.map(() => 0), selected: null, notesMode: false, history: [], par: null };
+  },
+  restart: (state) => ({ ...state, marks: state.solution.map(() => 0), notes: state.solution.map(() => 0), selected: null, notesMode: false, history: [] }),
+  tap(state, index) {
+    const keys = cgKeys(state);
+    if (index < keys.squares) return { state: state.selected === index ? state : { ...state, selected: index }, moved: 0 };
+    if (index === keys.notes) return { state: { ...state, notesMode: !state.notesMode }, moved: 0 };
+    const cell = state.selected;
+    if (cell === null) return { state, moved: 0 };
+    const saved = [...state.history, { marks: state.marks, notes: state.notes }];
+    const marks = state.marks.slice();
+    const notes = state.notes.slice();
+    if (index === keys.erase) {
+      if (!marks[cell] && !notes[cell]) return { state, moved: 0 };
+      marks[cell] = 0;
+      notes[cell] = 0;
+      return { state: { ...state, marks, notes, history: saved }, moved: 1 };
+    }
+    const digit = index - keys.squares + 1;
+    if (state.notesMode && !marks[cell]) {
+      notes[cell] ^= 1 << digit;
+      return { state: { ...state, notes, history: saved }, moved: 1 };
+    }
+    if (marks[cell] === digit) {
+      marks[cell] = 0;
+    } else {
+      marks[cell] = digit;
+      notes[cell] = 0;
+      // It can't be anywhere else in its row or column.
+      const { size } = state;
+      for (let k = 0; k < size; k++) {
+        notes[Math.floor(cell / size) * size + k] &= ~(1 << digit);
+        notes[k * size + (cell % size)] &= ~(1 << digit);
+      }
+    }
+    return { state: { ...state, marks, notes, history: saved }, moved: 1 };
+  },
+  undo: (state) => (state.history.length ? { ...state, ...state.history.at(-1), history: state.history.slice(0, -1) } : state),
+  canUndo: (state) => state.history.length > 0,
+  isWon: (state) => cagesSolved(state.cages, state.size, state.marks),
+  winText: () => "Every cage on target!",
+  // The square first, then its cage (or the row or column) that explains it.
+  hint(state) {
+    const next = cgHint(state);
+    if (!next) return null;
+    const why = next.wrong ? [] : next.rule === "hidden" ? next.line.cells : next.cage.cells;
+    return [next.cell, ...why.filter((i) => i !== next.cell)];
+  },
+  hintText(state) {
+    const next = cgHint(state);
+    if (!next) return "Nothing left to work out.";
+    const { cell, digit } = next;
+    const taps = state.selected === cell ? `Tap the ${digit} key.` : `Tap it, then the ${digit} key.`;
+    if (next.wrong) return `The glowing ${state.marks[cell]} isn't right: that square is ${digit}. ${taps}`;
+    if (next.rule === "single") {
+      if (next.cage.op === "") return `The glowing square is a cage on its own, so it's just its number, ${digit}. ${taps}`;
+      const label = cageLabel(next.cage);
+      if (!next.used.length) return `Every way to make ${label} in this cage's ${next.cage.cells.length} squares puts ${digit} here. ${taps}`;
+      return `The ${label} cage allows ${cgOr(next.allows)} here, and its row and column already have ${cgList(next.used)}. ${taps}`;
+    }
+    if (next.rule === "hidden") {
+      return `In ${next.line.kind} ${next.line.n + 1}, ${digit} can only go in the glowing square: the other squares' cages, rows or columns rule it out. ${taps}`;
+    }
+    return `Try every way to make the ${cageLabel(next.cage)} cage with numbers its rows and columns allow: each puts ${digit} here. ${taps}`;
+  },
+  hintPreview: (state) => cgHint(state)?.digit ?? null,
+  hintTarget: (state) => cgHint(state)?.cell ?? null,
+  feel(before, after, index) {
+    const keys = cgKeys(after);
+    if (index < keys.squares || index === keys.notes) return { sound: "pick", haptic: "tap" };
+    const cell = after.selected;
+    const v = after.marks[cell];
+    if (v && cgClashes(after.size, after.marks).has(cell)) return { sound: "clash", haptic: "clash" };
+    if (v && v !== before.marks[cell]) return { sound: "fill", haptic: "tap" };
+    return after.notes[cell] !== before.notes[cell] && after.notes[cell] ? { sound: "cross", haptic: "tap" } : { sound: "clear", haptic: null };
+  },
+  counter: (state) => ["Filled", `${state.marks.filter(Boolean).length}/${state.size * state.size}`],
+  showMoves: false,
+  clashes: (state) => cgClashes(state.size, state.marks),
+  /** Which cage each square is in, and the cages that are full but off target. */
+  cageInfo: (state) => ({ of: cageOf(state.cages, state.size), wrong: wrongCages(state.cages, state.marks) }),
+  // Laid out like Sudoku: keys in two rows under the grid, or in three columns beside it.
+  grid(state, { wide = false } = {}) {
+    if (wide) return [state.size + 0.3 + 3, state.size];
+    return [state.size, state.size + 0.3 + 2];
+  },
+  cellCount: (state) => state.size * state.size + state.size + 2,
+  boardVars: (state) => ({ "--n": state.size }),
+  place(state, index, layout = {}) {
+    const keys = cgKeys(state);
+    const { size } = state;
+    if (index < keys.squares || !layout.wide) return sudoku.place(state, index, layout);
+    // Sideways, the number keys fill three columns, then Notes and Erase under them.
+    const keyRows = Math.ceil(size / 3);
+    if (index === keys.notes) return { row: keyRows + 1, col: size + 2, span: 3 };
+    if (index === keys.erase) return { row: keyRows + 2, col: size + 2, span: 3 };
+    const d = index - keys.squares;
+    return { row: Math.floor(d / 3) + 1, col: size + 2 + (d % 3) };
+  },
+  look: { gap: 0, wide: true, keys: true },
+};
+
+// ---------- Loop ----------
+
+const LP_NEXT = new Map([[null, LP_LINE], [LP_LINE, LP_CROSS], [LP_CROSS, null]]); // a tap goes empty → line → ✕ → empty
+const LP_THIN = 0.3; // the dotted tracks between squares, as a share of a square
+const lpHints = new WeakMap(); // worked out once per state
+const lpHint = (state) => {
+  if (!lpHints.has(state)) lpHints.set(state, nextLoopHint(state));
+  return lpHints.get(state);
+};
+const lpEdges = (state) => loopGeometry(state.size).edgeCount;
+
+const loop = {
+  id: "loop",
+  name: "Loop",
+  emoji: "➰",
+  tagline: "Draw one loop around the numbers",
+  addedLater: true,
+  added: "2026-12-14",
+  sizes: Object.fromEntries(Object.entries(LOOP_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
+  rules: [
+    "Draw <strong>one loop</strong> along the dotted lines, joining dots up, down, left and right.",
+    "A number in a square says how many of its <strong>four sides</strong> the loop uses. Squares without a number can have any.",
+    "The loop never crosses or touches itself, never branches, and there's only one: every dot has two lines or none.",
+    "Tap between two dots for a line, again for ✕ (no line), and a third time to clear it. Drag along the dots to draw several lines.",
+    "Three lines at a dot, or a number with too many lines, turn red. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next step and why.",
+  ],
+  create(level, seed) {
+    const { size, clues, solution } = createLoop(level, seed);
+    return { size, clues, solution, marks: solution.map(() => null), history: [], par: null };
+  },
+  restart: (state) => ({ ...state, marks: state.solution.map(() => null), history: [] }),
+  tap(state, index) {
+    if (index >= lpEdges(state)) return { state, moved: 0 }; // a square
+    const marks = state.marks.slice();
+    marks[index] = LP_NEXT.get(marks[index]);
+    return { state: { ...state, marks, history: [...state.history, state.marks] }, moved: 1 };
+  },
+  // Dragging works from the first edge: from an empty edge it draws lines on empty edges, from a
+  // line it clears lines, and from a ✕ it marks empty edges ✕.
+  paintValue: (state, start) => (start >= lpEdges(state) ? undefined : { null: LP_LINE, [LP_LINE]: null, [LP_CROSS]: LP_CROSS }[state.marks[start]]),
+  paint(state, index, { first = false, value }) {
+    if (value === undefined || index >= lpEdges(state)) return state;
+    const target = value === null ? LP_LINE : null; // which edges a drag changes
+    if (state.marks[index] !== target) return state;
+    const marks = state.marks.slice();
+    marks[index] = value;
+    return { ...state, marks, history: first ? [...state.history, state.marks] : state.history };
+  },
+  paintFeel: (value) => ({ sound: value === LP_LINE ? "fill" : value === LP_CROSS ? "cross" : "clear", haptic: "tap" }),
+  undo: (state) => (state.history.length ? { ...state, marks: state.history.at(-1), history: state.history.slice(0, -1) } : state),
+  canUndo: (state) => state.history.length > 0,
+  isWon: (state) => loopSolved(state.clues, state.size, state.marks),
+  winText: () => "One loop, every number matched!",
+  // The edge to mark first, then what explains it: a numbered square, or the other edges at a dot.
+  hint(state) {
+    const next = lpHint(state);
+    if (!next) return null;
+    const { dotEdges } = loopGeometry(state.size);
+    const why = [];
+    if (next.square !== undefined) why.push(lpEdges(state) + next.square);
+    if (next.dot !== undefined) why.push(...dotEdges[next.dot]);
+    if (next.ends) for (const d of next.ends) why.push(...dotEdges[d].filter((e) => state.marks[e] === LP_LINE));
+    return [next.edge, ...new Set(why.filter((i) => i !== next.edge))];
+  },
+  hintText(state) {
+    const next = lpHint(state);
+    if (!next) return "Nothing left to work out.";
+    const mark = "Mark it ✕ (tap twice).";
+    if (next.wrong) {
+      return next.value === LP_CROSS
+        ? "The glowing line isn't part of the loop. Tap it once to change it to ✕."
+        : "The glowing edge is part of the loop, not ✕. Tap it twice (✕ → empty → line)."
+    }
+    const n = next.square === undefined ? null : state.clues[next.square];
+    switch (next.rule) {
+      case "full": return n === 0
+        ? `The outlined 0 has no lines around it, so the glowing edge isn't a line. ${mark}`
+        : `The outlined ${n} already has its ${n} line${n === 1 ? "" : "s"}, so the glowing edge isn't one. ${mark}`;
+      case "need": return next.need === 1
+        ? `The outlined ${n} needs 1 more line, and the glowing edge is its only open side. Tap it once for a line.`
+        : `The outlined ${n} needs ${next.need} more lines and has just ${next.need} open sides, so they're all lines. Tap the glowing one.`;
+      case "busy": return `Two lines already meet at the glowing edge's dot, and the loop never branches. ${mark}`;
+      case "dead": return `The other edges at its dot are all ✕, so a line on the glowing edge would stop dead. ${mark}`;
+      case "carry": return "A line stops at this dot, and the glowing edge is its only way on. Tap it once for a line.";
+      case "close": return `A line here would close a small loop and leave other lines out. There's only one loop. ${mark}`;
+      default: break;
+    }
+    // The look-ahead step.
+    const what = next.square !== undefined ? `the outlined ${n} couldn't get its lines`
+      : next.dot !== undefined ? "a dot would end up with a dead end or three lines"
+        : "a small loop would close, leaving other lines out";
+    return next.tried === LP_LINE
+      ? `If the glowing edge were a line, the lines it forces mean ${what}. ${mark}`
+      : `If the glowing edge were ✕, the lines that follow mean ${what}. Tap it once for a line.`;
+  },
+  /** What a hint suggests for its edge: a line or a ✕, shown faintly. */
+  hintPreview: (state) => lpHint(state)?.value ?? null,
+  hintTarget: (state) => lpHint(state)?.edge ?? null,
+  feel(before, after, index) {
+    const m = after.marks[index];
+    if (m === LP_LINE && brokenParts(after.clues, after.size, after.marks).edges.has(index)) return { sound: "clash", haptic: "clash" };
+    return { sound: m === null ? "clear" : m === LP_LINE ? "fill" : "cross", haptic: m === null ? null : "tap" };
+  },
+  counter: (state) => ["Lines", String(state.marks.filter((m) => m === LP_LINE).length)],
+  showMoves: false,
+  // Edges sit on thin tracks between the squares; the grid counts in squares.
+  grid: (state) => [state.size + (state.size + 1) * LP_THIN, state.size + (state.size + 1) * LP_THIN],
+  cellCount: (state) => lpEdges(state) + state.size * state.size,
+  boardVars: (state) => ({ "--n": state.size }),
+  place(state, index) {
+    const { size } = state;
+    const acrossCount = (size + 1) * size;
+    if (index < acrossCount) return { row: 2 * Math.floor(index / size) + 1, col: 2 * (index % size) + 2 };
+    if (index < lpEdges(state)) {
+      const k = index - acrossCount;
+      return { row: 2 * Math.floor(k / (size + 1)) + 2, col: 2 * (k % (size + 1)) + 1 };
+    }
+    const s = index - lpEdges(state);
+    return { row: 2 * Math.floor(s / size) + 2, col: 2 * (s % size) + 2 };
+  },
+  /** The dots, drawn under the edges. */
+  extras(state) {
+    const { size } = state;
+    const width = size + (size + 1) * LP_THIN;
+    const dots = [];
+    for (let r = 0; r <= size; r++) {
+      for (let c = 0; c <= size; c++) dots.push(`<circle cx="${LP_THIN / 2 + c * (1 + LP_THIN)}" cy="${LP_THIN / 2 + r * (1 + LP_THIN)}" r="${LP_THIN * 0.32}"/>`);
+    }
+    return [{ row: "1 / -1", col: "1 / -1", className: "lp-dots", html: `<svg viewBox="0 0 ${width} ${width}" preserveAspectRatio="none" aria-hidden="true">${dots.join("")}</svg>`, label: "" }];
+  },
+  look: { gap: 0, min: 26, pad: 10 },
+};
+
+export const PUZZLES = [lightsOut, slidingTiles, minesweeper, queens, nonogram, codeBreaker, zip, binary, sudoku, bridges, lightUp, tents, kakuro, cages, loop, pegJump];
+
+/** The games added together in December 2026: Tents, Kakuro, Math Cages and Loop. */
+export const CLASSICS = ["tents", "kakuro", "cages", "loop"];
 
 /** The puzzles that take turns in the daily set. */
 export const DAILY_PUZZLES = PUZZLES.filter((puzzle) => puzzle.daily !== false);
@@ -1428,32 +2001,38 @@ export const dailyRotation = (day) => rotate(DAILY_PUZZLES, day);
  * The second rotation (from when Code Breaker and Zip arrived until Binary Grid did): four of
  * seven. Kept so streaks from those days still count.
  */
-export const secondDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["binary", "sudoku", "bridges", "light-up"].includes(puzzle.id)), day);
+export const secondDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => ![...CLASSICS, "binary", "sudoku", "bridges", "light-up"].includes(puzzle.id)), day);
 
 /**
  * The third rotation (from when Binary Grid arrived until Sudoku did): four of eight. Kept so
  * streaks from those days still count.
  */
-export const thirdDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["sudoku", "bridges", "light-up"].includes(puzzle.id)), day);
+export const thirdDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => ![...CLASSICS, "sudoku", "bridges", "light-up"].includes(puzzle.id)), day);
 
 /**
  * The fourth rotation (from when Sudoku arrived until Bridges did): four of nine. Kept so
  * streaks from those days still count.
  */
-export const fourthDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !["bridges", "light-up"].includes(puzzle.id)), day);
+export const fourthDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => ![...CLASSICS, "bridges", "light-up"].includes(puzzle.id)), day);
 
 /**
  * The fifth rotation (from when Bridges arrived until Light Up did): four of ten. Kept so
  * streaks from those days still count.
  */
-export const fifthDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => puzzle.id !== "light-up"), day);
+export const fifthDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => ![...CLASSICS, "light-up"].includes(puzzle.id)), day);
+
+/**
+ * The sixth rotation (from when Light Up arrived until the classics did): four of eleven. Kept
+ * so streaks from those days still count.
+ */
+export const sixthDailyRotation = (day) => rotate(DAILY_PUZZLES.filter((puzzle) => !CLASSICS.includes(puzzle.id)), day);
 
 /**
  * The first rotation (from when Nonogram arrived until Code Breaker and Zip did): four of five,
  * each sitting out one day in five. Kept so streaks from those days still count.
  */
 export function firstDailyRotation(day) {
-  const pool = DAILY_PUZZLES.filter((puzzle) => !["codebreaker", "zip", "binary", "sudoku", "bridges", "light-up"].includes(puzzle.id));
+  const pool = DAILY_PUZZLES.filter((puzzle) => ![...CLASSICS, "codebreaker", "zip", "binary", "sudoku", "bridges", "light-up"].includes(puzzle.id));
   const rest = dayNumber(day) % pool.length;
   return pool.filter((_, i) => i !== rest);
 }
