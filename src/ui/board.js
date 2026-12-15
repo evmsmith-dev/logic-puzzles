@@ -481,7 +481,8 @@ export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = 
   const extras = puzzle.extras?.(state, { hint, ...layout }) ?? [];
 
   const shape = `${puzzleId}:${cols}x${rows}:${count}:${extras.length}:${layout.wide}`;
-  if (boardEl.dataset.shape !== shape) {
+  const rebuilt = boardEl.dataset.shape !== shape;
+  if (rebuilt) {
     boardEl.dataset.shape = shape;
     const buttons = [];
     for (let i = 0; i < count; i++) {
@@ -508,12 +509,16 @@ export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = 
   }
 
   const buttons = cellsOf(boardEl);
+  const changed = [];
+  const clashed = [];
   for (let i = 0; i < count; i++) {
     const { className, label, text, letter = null } = draw(state, i, { finished, clashes, regionLetters, hinted });
     const button = buttons[i];
     const fullClass = className + (hinted.has(i) ? " is-hint" : "");
     // A placed square says where it is; others get their row and column.
     const fullLabel = puzzle.place ? label : `${label}, row ${Math.floor(i / cols) + 1}, column ${(i % cols) + 1}`;
+    if (button.textContent !== text || lasting(button.className) !== lasting(fullClass)) changed.push(button);
+    if (MISTAKE.test(fullClass) && !MISTAKE.test(button.className)) clashed.push(button);
     if (button.className !== fullClass) button.className = fullClass;
     if (button.getAttribute("aria-label") !== fullLabel) button.setAttribute("aria-label", fullLabel);
     if (button.textContent !== text) button.textContent = text;
@@ -531,6 +536,66 @@ export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = 
     if (el.innerHTML !== html) el.innerHTML = html;
     if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
   });
+  waveDoneGroups(boardEl, puzzle, state, buttons, rebuilt || finished);
+  if (rebuilt || finished) return;
+  // A move gets a small pop on the squares it changed (games with their own move animation keep
+  // theirs), and a square that has just become a mistake gives a short shake. A big change, such
+  // as a restart or Minesweeper opening an area, doesn't pop.
+  if (changed.length <= 6 && !ANIMATE[puzzleId]) changed.forEach((cell) => motion(cell, POP, 140));
+  if (clashed.length <= 6) clashed.forEach((cell) => motion(cell, SHAKE, 220));
+}
+
+// Classes that come and go without the square itself changing (a hint, the selected square and
+// the squares it can see), so they don't count as a change worth a pop.
+const PASSING = /(^|\s)(is-hint|is-peer|is-same|is-selected|is-current|is-chosen|is-ready|hint-[\w-]+)(?=\s|$)/g;
+const lasting = (className) => className.replace(PASSING, "").trim();
+const MISTAKE = /(^|\s)(is-clash|is-over|is-exploded|cage-wrong)(\s|$)/;
+const POP = [{ transform: "scale(0.86)" }, { transform: "scale(1.06)", offset: 0.6 }, { transform: "none" }];
+const SHAKE = [{ transform: "none" }, { transform: "translateX(-3px)" }, { transform: "translateX(3px)" }, { transform: "translateX(-2px)" }, { transform: "none" }];
+
+/** Plays a short keyframe animation, unless the player prefers less motion. */
+function motion(el, frames, duration, options = {}) {
+  if (reduceMotion() || typeof el.animate !== "function") return;
+  try {
+    el.animate(frames, { duration, easing: "ease-out", ...options });
+  } catch {
+    // An animation is never worth an error.
+  }
+}
+
+const doneBefore = new WeakMap(); // board → the groups that were done when it was last drawn
+
+/** A row, box or cage that has just been completed gets a quick wave across its squares. */
+function waveDoneGroups(boardEl, puzzle, state, buttons, quiet) {
+  if (!puzzle.doneGroups) return;
+  const groups = puzzle.doneGroups(state);
+  const keys = new Set(groups.map((cells) => cells.join(",")));
+  const before = doneBefore.get(boardEl);
+  doneBefore.set(boardEl, keys);
+  if (quiet || !before) return;
+  const fresh = groups.filter((cells) => !before.has(cells.join(",")));
+  if (fresh.length > 3) return; // a restart or undo of many moves, not one completion
+  for (const cells of fresh) {
+    cells.forEach((i, k) => motion(buttons[i], [{ transform: "none" }, { transform: "scale(1.1)", offset: 0.5 }, { transform: "none" }], 260, { delay: k * 35 }));
+  }
+}
+
+/**
+ * A solve: a wave runs across the squares from the top left corner, and the board's tray
+ * flashes gold. It fits inside the wait before the result pop-up.
+ */
+export function playSolve(boardEl) {
+  if (reduceMotion() || typeof boardEl.animate !== "function") return;
+  const cells = [...cellsOf(boardEl)].filter((cell) => !cell.matches(".sd-key, .kk-key, .cg-key, .peg-pick, .code-check"));
+  if (!cells.length) return;
+  const box = boardEl.getBoundingClientRect();
+  const reach = box.width + box.height || 1;
+  cells.forEach((cell) => {
+    const r = cell.getBoundingClientRect();
+    const along = (r.left - box.left + r.top - box.top) / reach; // 0 at the top left, 1 at the bottom right
+    motion(cell, [{ transform: "none" }, { transform: "scale(1.12)", offset: 0.45 }, { transform: "none" }], 360, { delay: Math.round(along * 600), easing: "ease-in-out" });
+  });
+  motion(boardEl, [{ filter: "none" }, { filter: "drop-shadow(0 0 14px #ffca28)", offset: 0.4 }, { filter: "none" }], 1100, { delay: 150 });
 }
 
 // ---------- Move animations ----------
@@ -613,8 +678,11 @@ export function fitBoard(areaEl, boardEl, puzzleId, state) {
   if (turned) [cols, rows] = [rows, cols];
   if (turned) boardEl.dataset.turned = "true";
   else delete boardEl.dataset.turned;
-  const width = Math.min(areaEl.clientWidth, MAX_BOARD) - 2 * pad;
-  const height = Math.min(areaEl.clientHeight, MAX_BOARD) - 2 * pad;
+  // The area's padding leaves room for the tray drawn around the board.
+  const area = getComputedStyle(areaEl);
+  const inner = (size, a, b) => size - (parseFloat(a) || 0) - (parseFloat(b) || 0);
+  const width = Math.min(inner(areaEl.clientWidth, area.paddingLeft, area.paddingRight), MAX_BOARD) - 2 * pad;
+  const height = Math.min(inner(areaEl.clientHeight, area.paddingTop, area.paddingBottom), MAX_BOARD) - 2 * pad;
   // Grid sizes can be fractional (Nonogram's clues), so count only the gaps between whole squares.
   const fit = (space, count) => (space - gap * Math.max(0, Math.ceil(count) - 1)) / count;
   // Below `min` the squares get too small to tap; the board then scrolls instead.

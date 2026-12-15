@@ -1105,6 +1105,12 @@ const sudoku = {
   counter: (state) => ["Filled", `${state.marks.filter(Boolean).length}/${state.size * state.size}`],
   showMoves: false,
   clashes: (state) => clashingSquares(state.marks, sdShape(state)),
+  // Rows, columns and boxes that are full with no repeats; the board gives them a little wave.
+  doneGroups(state) {
+    const shape = sdShape(state);
+    const clashes = clashingSquares(state.marks, shape);
+    return shape.units.filter((unit) => unit.cells.every((i) => state.marks[i] && !clashes.has(i))).map((unit) => unit.cells);
+  },
   // Upright, the keys sit in two rows under the grid; held sideways ("wide"), in three columns beside it.
   grid(state, { wide = false } = {}) {
     if (wide) return [state.size + 0.3 + 3, state.size];
@@ -1679,6 +1685,13 @@ const kakuro = {
   counter: (state) => ["Filled", `${state.values.filter(Boolean).length}/${state.clues.filter((c) => !c).length}`],
   showMoves: false,
   clashes: (state) => kkClashes(state.clues, state.size, state.values),
+  // Runs that are full, add up and don't repeat a number.
+  doneGroups(state) {
+    const clashes = kkClashes(state.clues, state.size, state.values);
+    return kkRuns(state.clues, state.size).runs
+      .filter((run) => run.cells.every((i) => state.values[i] && !clashes.has(i)) && !runIsWrong(run, state.values))
+      .map((run) => run.cells);
+  },
   /** Totals that can't be right any more: { across: Set, down: Set } of clue squares. */
   wrongTotals(state) {
     const { runs } = kkRuns(state.clues, state.size);
@@ -1831,6 +1844,11 @@ const cages = {
   clashes: (state) => cgClashes(state.size, state.marks),
   /** Which cage each square is in, and the cages that are full but off target. */
   cageInfo: (state) => ({ of: cageOf(state.cages, state.size), wrong: wrongCages(state.cages, state.marks) }),
+  // Cages that are full and make their target.
+  doneGroups(state) {
+    const wrong = wrongCages(state.cages, state.marks);
+    return state.cages.filter((cage, k) => !wrong.has(k) && cage.cells.every((i) => state.marks[i])).map((cage) => cage.cells);
+  },
   // Laid out like Sudoku: keys in two rows under the grid, or in three columns beside it.
   grid(state, { wide = false } = {}) {
     if (wide) return [state.size + 0.3 + 3, state.size];
