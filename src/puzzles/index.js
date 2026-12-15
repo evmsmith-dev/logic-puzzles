@@ -2004,6 +2004,18 @@ const loop = {
     for (let r = 0; r <= size; r++) {
       for (let c = 0; c <= size; c++) dots.push(`<circle cx="${LP_THIN / 2 + c * (1 + LP_THIN)}" cy="${LP_THIN / 2 + r * (1 + LP_THIN)}" r="${LP_THIN * 0.32}"/>`);
     }
+    // The lines, drawn as one road: a kerb, the road and a dashed centre line, each a single path,
+    // so where two lines meet at a dot they join up instead of lying on top of each other.
+    const { ends } = loopGeometry(size);
+    const at = (d) => `${LP_THIN / 2 + (d % (size + 1)) * (1 + LP_THIN)} ${LP_THIN / 2 + Math.floor(d / (size + 1)) * (1 + LP_THIN)}`;
+    const broken = brokenParts(state.clues, size, state.marks).edges;
+    const segment = (e) => `M${at(ends[e][0])}L${at(ends[e][1])}`;
+    const lines = state.marks.map((m, e) => (m === LP_LINE ? e : -1)).filter((e) => e >= 0);
+    if (lines.length) {
+      const road = lines.map(segment).join("");
+      const bad = lines.filter((e) => broken.has(e)).map(segment).join("");
+      dots.push(`<path class="lp-road-edge" d="${road}"/><path class="lp-road" d="${road}"/>${bad ? `<path class="lp-road-bad" d="${bad}"/>` : ""}<path class="lp-road-line" d="${road}"/>`);
+    }
     // The Twist's ringed dots, which the loop must pass through.
     for (const d of state.visits ?? []) {
       const r = Math.floor(d / (size + 1));
