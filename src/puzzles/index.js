@@ -572,15 +572,15 @@ const codeBreaker = {
   emoji: "🔐",
   tagline: "Crack the secret color code",
   addedLater: true,
-  sizes: { easy: "4 pegs · 6 colors", medium: "4 pegs · repeats", hard: "5 pegs · 8 colors", twist: "4 pegs · ● only" },
+  sizes: { easy: "4 spots · 6 colors", medium: "4 spots · repeats", hard: "5 spots · 8 colors", twist: "4 spots · ● only" },
   twist: {
     name: "Right spots only",
-    rule: "Each answer shows only <strong>●</strong>, a peg that's the right color in the right spot. There's <strong>no ○</strong>, so a right color in the wrong spot gives no sign at all. Codes use each color once, and you get 10 guesses.",
+    rule: "Each answer shows only <strong>●</strong>, a right color in the right spot. There's <strong>no ○</strong>, so a right color in the wrong spot gives no sign at all. Codes use each color once, and you get 10 guesses.",
   },
   rules: [
-    "There's a secret code of colored pegs. Work it out in as few guesses as you can.",
-    "Tap colors to fill your guess, left to right (tap a peg in your guess to take it out), then tap <strong>Check</strong>.",
-    "Beside each guess, a <strong>●</strong> means one peg is the right color in the right spot. A <strong>○</strong> means one peg is a right color but in the wrong spot. They don't say which pegs — that's for you to work out.",
+    "There's a secret code of colors. Work it out in as few guesses as you can.",
+    "Tap colors to fill your guess, left to right (tap a color in your guess to take it out), then tap <strong>Check</strong>.",
+    "Beside each guess, a <strong>●</strong> means one color is right and in the right spot. A <strong>○</strong> means one color is right but in the wrong spot. They don't say which colors — that's for you to work out.",
     "Easy codes use each color once. On Medium and Hard a color can appear more than once. Every color has its own symbol too.",
     "Tap 💡 Hint to see what your clues prove so far, or a good next guess.",
   ],
@@ -632,7 +632,7 @@ const codeBreaker = {
     sound: "finish",
     haptic: "finish",
   }),
-  /** The squares a hint lights up: guess pegs (with a preview of the color) and color buttons. */
+  /** The squares a hint lights up: guess spots (with a preview of the color) and color buttons. */
   hint(state) {
     if (codeWon(state)) return null;
     const hint = codeHint(state);
@@ -1293,7 +1293,7 @@ const bridges = {
 
 // ---------- Light Up ----------
 
-const LU_NEXT = new Map([[null, LU_BULB], [LU_BULB, LU_DOT], [LU_DOT, null]]); // a tap goes empty → bulb → ✕ → empty
+const LU_NEXT = new Map([[null, LU_BULB], [LU_BULB, LU_DOT], [LU_DOT, null]]); // a tap goes empty → light → ✕ → empty
 const luHints = new WeakMap(); // worked out once per state
 const luHint = (state) => {
   if (!luHints.has(state)) luHints.set(state, nextLightUpHint(state));
@@ -1310,11 +1310,11 @@ const lightUp = {
   added: "2026-12-11", // Home marks it NEW for a few weeks after this day, until it's played
   sizes: Object.fromEntries(Object.entries(LIGHTUP_LEVELS).map(([level, { size }]) => [level, `${size}×${size}`])),
   rules: [
-    "Put <strong>bulbs</strong> in the open squares until <strong>every open square is lit</strong> (turns yellow).",
-    "A bulb lights its own square and shines along its row and column until a black wall stops it.",
-    "<strong>No bulb may shine on another bulb.</strong>",
-    "A number on a wall says exactly how many bulbs touch it, above, below, left and right. Walls without a number can have any.",
-    "Tap a square for a bulb, again for ✕ (no bulb here), and a third time to clear it. Drag to do the same to several squares.",
+    "Put <strong>lights</strong> in the open squares until <strong>every open square is lit</strong>.",
+    "A light shines on its own square and along its row and column until a wall stops it.",
+    "<strong>No light may shine on another light.</strong>",
+    "A number on a wall says exactly how many lights touch it, above, below, left and right. Walls without a number can have any.",
+    "Tap a square for a light, again for ✕ (no light here), and a third time to clear it. Drag to do the same to several squares.",
     "Mistakes turn red. Every puzzle has one answer you can reach by logic, with no guessing — tap 💡 Hint to see the next step and why.",
   ],
   create(level, seed) {
@@ -1354,31 +1354,31 @@ const lightUp = {
     if (!next) return "Nothing left to work out.";
     if (next.wrong) {
       return next.value === LU_DOT
-        ? "The glowing bulb doesn't belong there. Tap it once to change it to ✕."
-        : "The glowing square needs a bulb, not ✕. Tap it twice (✕ → empty → bulb).";
+        ? "The glowing light doesn't belong there. Tap it once to change it to ✕."
+        : "The glowing square needs a light, not ✕. Tap it twice (✕ → empty → light).";
     }
     const n = next.wall === undefined ? null : state.walls[next.wall];
     if (next.rule === "number") {
       const { need } = next;
       return need === next.open.length && need > 1
-        ? `The outlined ${n} needs ${need} more bulbs and has just ${need} open squares beside it, so all of them get bulbs. Tap the glowing one.`
-        : `The outlined ${n} needs ${need} more bulb${luS(need)}, and the glowing square is its only open square left. Tap it once for a bulb.`;
+        ? `The outlined ${n} needs ${need} more lights and has just ${need} open squares beside it, so all of them get lights. Tap the glowing one.`
+        : `The outlined ${n} needs ${need} more light${luS(need)}, and the glowing square is its only open square left. Tap it once for a light.`;
     }
     if (next.rule === "only") {
       return next.dark === next.cell
-        ? "Nothing else can light the glowing square: every square in its row and column is lit or ✕. So it needs a bulb itself. Tap it once."
-        : "The outlined square can only be lit from the glowing square; every other square in its line is lit or ✕. Tap it once for a bulb.";
+        ? "Nothing else can light the glowing square: every square in its row and column is lit or ✕. So it needs a light itself. Tap it once."
+        : "The outlined square can only be lit from the glowing square; every other square in its line is lit or ✕. Tap it once for a light.";
     }
     if (next.rule === "full") {
       return n === 0
-        ? "The outlined 0 can't touch any bulb, so the glowing square can't have one. Mark it ✕ (tap twice)."
-        : `The outlined ${n} already has its ${n} bulb${luS(n)}, so the glowing square can't have one. Mark it ✕ (tap twice).`;
+        ? "The outlined 0 can't touch any light, so the glowing square can't have one. Mark it ✕ (tap twice)."
+        : `The outlined ${n} already has its ${n} light${luS(n)}, so the glowing square can't have one. Mark it ✕ (tap twice).`;
     }
     return next.dark !== undefined
-      ? "A bulb on the glowing square would leave the outlined square with no way to be lit. Mark it ✕ (tap twice)."
-      : `A bulb on the glowing square would leave the outlined ${n} without room for its bulbs. Mark it ✕ (tap twice).`;
+      ? "A light on the glowing square would leave the outlined square with no way to be lit. Mark it ✕ (tap twice)."
+      : `A light on the glowing square would leave the outlined ${n} without room for its lights. Mark it ✕ (tap twice).`;
   },
-  /** What a hint suggests for its square: a bulb or a ✕, shown faintly inside it. */
+  /** What a hint suggests for its square: a light or a ✕, shown faintly inside it. */
   hintPreview: (state) => luHint(state)?.value ?? null,
   hintTarget: (state) => luHint(state)?.cell ?? null,
   feel(before, after, index) {
@@ -1598,8 +1598,8 @@ const kakuro = {
     rule: "A few totals are hidden behind a <strong>?</strong>. Their runs still need different numbers, but they can add up to anything, so work them out from the runs that cross them.",
   },
   rules: [
-    "Fill every white square with a number from <strong>1 to 9</strong>.",
-    "A number on a dark square is a <strong>total</strong>: the one above the line is for the white squares to its right, the one below the line for the squares under it.",
+    "Fill every open square with a number from <strong>1 to 9</strong>.",
+    "A number on a dark square is a <strong>total</strong>: the one above the line is for the open squares to its right, the one below the line for the squares under it.",
     "<strong>No number repeats</strong> within one total's run of squares. So a total of 4 in two squares can only be 1 + 3.",
     "Tap a square, then a number key. Turn on <strong>Notes</strong> to jot small possible numbers.",
     "Repeats turn red, and so does a total that's gone wrong. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next step and why.",

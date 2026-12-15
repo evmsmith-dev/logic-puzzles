@@ -161,7 +161,7 @@ export function nextCodeHint(level, guesses, current) {
   if (!code) {
     // Each peg could be right on its own, but no code has them all together.
     const spot = current.findLastIndex((color) => color != null);
-    return { kind: "clash", spot, color: current[spot], count: possible.length, text: `No code that fits your clues has these pegs together — take out the glowing ${colorName(current[spot])} and try another color.` };
+    return { kind: "clash", spot, color: current[spot], count: possible.length, text: `No code that fits your clues has these colors together — take out the glowing ${colorName(current[spot])} and try another color.` };
   }
   if (!current.includes(null)) {
     return { kind: "try", code, count: possible.length, text: `This guess fits every clue so far, so it could be right — tap Check.` };

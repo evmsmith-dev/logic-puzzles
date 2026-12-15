@@ -1,6 +1,6 @@
-// Light Up: put bulbs in white squares so every white square is lit. A bulb lights its own
-// square and shines along its row and column until a wall stops it. No bulb may shine on
-// another, and a number on a wall says how many bulbs touch its sides.
+// Light Up: put lights (BULB marks) in open squares so every open square is lit. A light lights its own
+// square and shines along its row and column until a wall stops it. No light may shine on
+// another, and a number on a wall says how many lights touch its sides.
 //
 // `walls` is a flat array, row by row: null for a white square, WALL for a plain wall, or 0–4
 // for a numbered wall. `marks` holds the player's marks on white squares: null, BULB or DOT
