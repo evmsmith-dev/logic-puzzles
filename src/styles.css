@@ -1383,6 +1383,47 @@ body:has(#game:not([hidden])) {
 /* Code Breaker's Check looks dimmed until the guess is full. */
 #game .code-check:not(.is-ready) { opacity: 0.6; }
 
+
+/* Zip: a constellation. A night sky in both themes; the numbers are golden stars and the line is
+   a glowing star trail. */
+#game .board-zip {
+  --tray: #141a3c; background-color: #141a3c;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cg fill='%23fff'%3E%3Ccircle cx='10' cy='14' r='.8' opacity='.7'/%3E%3Ccircle cx='52' cy='8' r='.6' opacity='.5'/%3E%3Ccircle cx='75' cy='40' r='1' opacity='.8'/%3E%3Ccircle cx='30' cy='60' r='.7' opacity='.6'/%3E%3Ccircle cx='66' cy='78' r='.6' opacity='.5'/%3E%3Ccircle cx='14' cy='84' r='.9' opacity='.7'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(120% 90% at 30% 10%, #2a3270, #141a3c 70%);
+}
+#game .zipc { border-color: rgba(255, 255, 255, 0.07); }
+#game .zipc.is-on { background: rgba(255, 215, 90, 0.1); }
+#game .zipc.has-num, :root[data-theme="dark"] #game .zipc.has-num { color: #3a2a00; }
+#game .zipc.has-num::before, :root[data-theme="dark"] #game .zipc.has-num::before {
+  background: radial-gradient(circle at 40% 35%, #fffbe0, #ffd54f 55%, #f0a800);
+  box-shadow: 0 0 10px 2px rgba(255, 213, 79, 0.55), 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+#game .zip-line polyline { stroke: #ffe9a8; opacity: 0.9; }
+#game .zip-line circle { fill: #ffe9a8; }
+#game .zip-walls line { stroke: #c4a5ff; }
+
+/* Nonogram: cross-stitch. Aida cloth with a faint weave; a filled square is an X stitch. */
+#game .board-nonogram { --tray: #f3ecdc; --card: #fbf7ee; --nono-line: rgba(120, 100, 60, 0.18); }
+#game .nono { background-image: radial-gradient(rgba(120, 100, 60, 0.14) 1px, transparent 1.4px); background-size: 25% 25%; }
+#game .nono.is-filled {
+  background:
+    linear-gradient(45deg, transparent 30%, #00796b 30% 70%, transparent 70%),
+    linear-gradient(-45deg, transparent 30%, #00897b 30% 70%, transparent 70%), var(--card);
+}
+:root[data-theme="dark"] #game .board-nonogram { --tray: #2a2f3e; --card: #1f2333; }
+:root[data-theme="dark"] #game .nono { background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1.4px); }
+:root[data-theme="dark"] #game .nono.is-filled {
+  background:
+    linear-gradient(45deg, transparent 30%, #4db6ac 30% 70%, transparent 70%),
+    linear-gradient(-45deg, transparent 30%, #80cbc4 30% 70%, transparent 70%), var(--card);
+}
+
+/* Peg Jump: wood grain on the triangle, drilled holes and turned pegs. */
+#game .board-peg-jump::before { background: var(--grain), radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.18), transparent 60%), linear-gradient(180deg, var(--wood), var(--wood-edge)); }
+#game .peg:not(.has-peg):not(.is-target) { box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.35); }
+#game .peg.has-peg:not(.is-selected) { box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25), inset 0 0 0 3px rgba(255, 255, 255, 0.12), 0 3px 4px rgba(0, 0, 0, 0.35); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
