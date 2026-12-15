@@ -1183,7 +1183,7 @@ body:has(#game:not([hidden])) {
 }
 
 /* Readability: given numbers get a soft tint, and box lines are drawn in the game's colour. */
-#game .sd { border-color: color-mix(in srgb, var(--text) 16%, transparent); }
+#game .board-sudoku .sd { border-color: color-mix(in srgb, var(--text) 16%, transparent); }
 #game .sd.bxr { border-right-color: color-mix(in srgb, var(--game) 70%, var(--text)); }
 #game .sd.bxb { border-bottom-color: color-mix(in srgb, var(--game) 70%, var(--text)); }
 #game .board-sudoku .sd.is-given:not(.is-selected):not(.is-same):not(.is-clash) { background: color-mix(in srgb, var(--game) 12%, var(--card)); }
@@ -1199,8 +1199,8 @@ body:has(#game:not([hidden])) {
 :root[data-theme="dark"] #game .bin.midb { border-bottom-color: color-mix(in srgb, var(--game) 45%, #e8eaff); }
 #game .bin.is-given::before { width: 7px; height: 7px; top: 4px; left: 4px; opacity: 0.8; }
 /* Done clues fade, but stay readable. */
-#game .clue.is-done { opacity: 0.45; }
-#game .lp-sq.is-done { color: var(--text); opacity: 0.45; }
+#game .clue.is-done { opacity: 0.55; }
+#game .lp-sq.is-done { color: var(--text); opacity: 0.55; }
 #game .nono { border-color: color-mix(in srgb, var(--text) 18%, transparent); }
 #game .nono.b5r { border-right-color: color-mix(in srgb, var(--game) 60%, var(--text)); }
 #game .nono.b5b { border-bottom-color: color-mix(in srgb, var(--game) 60%, var(--text)); }
@@ -1219,27 +1219,37 @@ body:has(#game:not([hidden])) {
 }
 #game .tile.is-gap { box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.14); background: color-mix(in srgb, var(--game) 10%, transparent); }
 
-/* Minesweeper: raised turf squares that open into sunken soil (clearly different, not only by colour). */
-#game .board-minesweeper { --n2: #276b2b; --n6: #00707a; --n8: #616161; }
+/* Minesweeper: raised turf blocks on a lawn; an opened square is a hole dug in it, with a grass
+   lip, a shaded top wall and a lit bottom. The middle of the hole stays plain so numbers read. */
+#game .board-minesweeper { --tray: #3d8b44; --n1: #0d47a1; --n2: #1b5e20; --n3: #a31515; --n4: #4a148c; --n5: #6d2c00; --n6: #00606a; --n7: #212121; --n8: #4e4e4e; }
 #game .mine:not(.is-open) {
   background: linear-gradient(#5cb060, #4a9f50);
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), inset 0 -3px 0 rgba(0, 0, 0, 0.2);
 }
 #game .mine:not(.is-open):active { background: #6cc070; }
-#game .mine.is-flag { background: linear-gradient(#7cc47f, #63b067); }
-#game .mine.is-open { background: #f4ecdc; box-shadow: inset 0 1px 3px rgba(80, 50, 10, 0.18); }
-#game .mine.is-mine { background: var(--danger-soft); }
+#game .mine.is-flag { background: linear-gradient(#7cc47f, #63b067); text-shadow: 0 0 2px #fff, 0 0 1px #fff; }
+#game .mine.is-open:where(:not(.is-mine)) {
+  border-radius: 7px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cg fill='%237a5530' fill-opacity='.45'%3E%3Ccircle cx='3' cy='15' r='.9'/%3E%3Ccircle cx='16' cy='4' r='.7'/%3E%3Ccircle cx='17' cy='16' r='1'/%3E%3Ccircle cx='4' cy='5' r='.6'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100%,
+    radial-gradient(circle at 50% 58%, #ead7b2 0 40%, #d6b886 64%, #b38d5c);
+  box-shadow: inset 0 0 0 2px #4f9a54, inset 0 5px 5px -1px rgba(70, 40, 10, 0.55), inset 0 -2px 2px rgba(255, 236, 200, 0.45);
+}
+#game .mine.is-mine { background: var(--danger-soft); box-shadow: inset 0 0 0 2px var(--danger); }
 #game .mine.is-exploded { background: var(--danger); }
-/* The hint glow is orange with a dark inner edge, so it shows on turf and on soil. */
+/* The hint glow is orange with a dark inner edge, so it shows on turf and in a hole. */
 #game .mine.is-hint { outline-color: #ff6d00; box-shadow: inset 0 0 0 6px #1f2350; }
-:root[data-theme="dark"] #game .mine.is-hint { box-shadow: inset 0 0 0 6px #ffffff; }
-:root[data-theme="dark"] #game .board-minesweeper { --n2: #81c784; --n6: #4dd0e1; --n8: #9e9e9e; }
+:root[data-theme="dark"] #game .board-minesweeper { --tray: #2c5a33; --n1: #82b1ff; --n2: #9be7a0; --n3: #ff8a80; --n4: #c5b3ef; --n5: #ffb74d; --n6: #4dd0e1; --n7: #e0e0e0; --n8: #bdbdbd; }
 :root[data-theme="dark"] #game .mine:not(.is-open) { background: linear-gradient(#4b8a52, #3f7a46); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18), inset 0 -3px 0 rgba(0, 0, 0, 0.3); }
 :root[data-theme="dark"] #game .mine:not(.is-open):active { background: #559a5c; }
-:root[data-theme="dark"] #game .mine.is-flag { background: linear-gradient(#5a9a60, #4b8a52); }
-:root[data-theme="dark"] #game .mine.is-open { background: #1b1e3a; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4); }
-:root[data-theme="dark"] #game .mine.is-mine { background: var(--danger-soft); }
-:root[data-theme="dark"] #game .mine.is-exploded { background: var(--danger); }
+:root[data-theme="dark"] #game .mine.is-flag { background: linear-gradient(#5a9a60, #4b8a52); text-shadow: 0 0 2px #000, 0 0 1px #000; }
+:root[data-theme="dark"] #game .mine.is-open:where(:not(.is-mine)) {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cg fill='%23000' fill-opacity='.35'%3E%3Ccircle cx='3' cy='15' r='.9'/%3E%3Ccircle cx='16' cy='4' r='.7'/%3E%3Ccircle cx='17' cy='16' r='1'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100%,
+    radial-gradient(circle at 50% 58%, #33281d 0 40%, #2a2017 64%, #1d150e);
+  box-shadow: inset 0 0 0 2px #3f7a46, inset 0 5px 5px -1px rgba(0, 0, 0, 0.6), inset 0 -2px 2px rgba(255, 220, 170, 0.12);
+}
+:root[data-theme="dark"] #game .mine.is-hint { box-shadow: inset 0 0 0 6px #fff3dc; }
 
 /* Code Breaker: a felt board with sunken holes and glossy marbles. */
 #game .board-codebreaker { --tray: #2f6b4f; --text: #f4f1e6; --muted: rgba(244, 241, 230, 0.75); }
@@ -1266,11 +1276,11 @@ body:has(#game:not([hidden])) {
 
 /* Bridges: a sea with soft waves, sandy islands and wooden bridges. */
 #game .board-bridges {
-  --tray: #e6f6ff;
-  background-color: #a7dcf7;
+  --tray: #d3eefc;
+  background-color: #86caef;
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='14'%3E%3Cpath d='M0 7q5-5 10 0t10 0t10 0t10 0' fill='none' stroke='%23ffffff' stroke-opacity='.5' stroke-width='1.4'/%3E%3C/svg%3E"),
-    radial-gradient(circle at 30% 20%, #d6f1ff, rgba(214, 241, 255, 0) 70%);
+    radial-gradient(circle at 30% 20%, #bfe6fb, rgba(191, 230, 251, 0) 70%);
   background-size: 40px 28px, auto;
 }
 :root[data-theme="dark"] #game .board-bridges {
@@ -1314,6 +1324,64 @@ body:has(#game:not([hidden])) {
 #game .lp-dots svg { fill: #6d4c41; }
 :root[data-theme="dark"] #game .board-loop { --tray: #2b2622; background-color: #2b2622; }
 :root[data-theme="dark"] #game .lp-dots svg { fill: #d7c4b0; }
+
+
+/* Sliding Tiles: a wooden puzzle box. Maple blocks with carved numbers on a walnut tray; a tile in
+   its spot is green-stained wood, and the empty slot is a dark recess. */
+#game {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .35' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .14 0 0 0 0 .05 0 0 0 .4 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='f'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .25 0 0 0 0 .2 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+}
+#game .board-sliding-tiles { --tray: #7a4b26; background-image: var(--grain); }
+:root[data-theme="dark"] #game .board-sliding-tiles { --tray: #3b2412; }
+#game .tile:not(.is-gap) {
+  background: var(--grain), linear-gradient(#f0d3a0, #d9b077); color: #5a3410;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55), 0 -1px 0 rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), inset 0 -5px 0 #b98a52, 0 3px 4px rgba(0, 0, 0, 0.35);
+}
+#game .tile.is-home { background: var(--grain), linear-gradient(#cfe3b0, #a9c983); color: #2f4a12; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), inset 0 -5px 0 #87a862, 0 3px 4px rgba(0, 0, 0, 0.35); }
+#game .tile.is-gap { background: rgba(0, 0, 0, 0.3); box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.5); }
+
+/* Lights Out: an electronic toy, a black case with each light set in a bezel. */
+#game .board-lights-out { --tray: #2b2e3b; background-image: linear-gradient(rgba(255, 255, 255, 0.06), transparent 40%); }
+:root[data-theme="dark"] #game .board-lights-out { --tray: #14151d; }
+#game .light { box-shadow: 0 0 0 3px #16171f, 0 0 0 4px rgba(255, 255, 255, 0.12), inset 0 -4px 0 rgba(0, 0, 0, 0.3); }
+#game .light.is-on { box-shadow: 0 0 0 3px #16171f, 0 0 16px var(--light-on-glow); }
+
+/* Sudoku, Kakuro and Math Cages: a puzzle book, cream paper on a kraft clipboard. Givens are
+   printed ink and your numbers blue pen. The paper inside the grid stays plain. */
+#game :is(.board-sudoku, .board-kakuro, .board-cages) { --tray: #c9a878; --card: #fffdf6; background-image: var(--fibre); }
+:root[data-theme="dark"] #game :is(.board-sudoku, .board-cages) { --tray: #3a3024; --card: #262a44; }
+:root[data-theme="dark"] #game .board-kakuro { --tray: #3a3024; }
+#game .board-sudoku .sd.is-given { color: #1d2340; }
+#game .board-sudoku .sd:not(.is-given):not(.sd-key):not(.is-clash):not(.has-notes) { color: #3c5aa6; }
+#game .board-cages .cg:not(.sd-key):not(.is-clash):not(.has-notes) { color: #3c5aa6; }
+:root[data-theme="dark"] #game .board-sudoku .sd.is-given { color: #ffffff; }
+:root[data-theme="dark"] #game .board-sudoku .sd:not(.is-given):not(.sd-key):not(.is-clash):not(.has-notes),
+:root[data-theme="dark"] #game .board-cages .cg:not(.sd-key):not(.is-clash):not(.has-notes) { color: #b3c1ff; }
+
+/* Queens: a quilt. Each region is a linen patch with a faint weave; region edges are seams. */
+#game .queen {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Cpath d='M0 3h6M3 0v6' stroke='%23000' stroke-opacity='.07'/%3E%3C/svg%3E");
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.2);
+}
+:root[data-theme="dark"] #game .queen { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.08); }
+#game .board-queens { --q-line: #5b3a1e; }
+:root[data-theme="dark"] #game .board-queens { --q-line: #e8d7c0; }
+#game .queen.is-clash { background-image: repeating-linear-gradient(45deg, var(--danger) 0 6px, transparent 6px 12px); }
+
+/* Hint outlines on the themed boards get a dark ring beside the orange, so they show on felt,
+   sea, grass and pegboard. */
+#game .board-codebreaker .cell.is-hint { box-shadow: 0 0 0 7px #1f2350; }
+#game .board-bridges .brc.is-hint:not(.br-island) { box-shadow: inset 0 0 0 5px #1f2350; }
+#game .board-bridges .br-island.is-hint::after { box-shadow: 0 0 0 2px #1f2350, inset 0 0 0 2px #1f2350; }
+#game .board-tents .tn.is-hint { box-shadow: inset 0 0 0 5px #1f2350; }
+#game .board-loop .lp-edge.is-hint { box-shadow: 0 0 0 6px #1f2350; border-radius: 6px; }
+#game .board-loop .lp-sq.is-hint { box-shadow: inset 0 0 0 10px #1f2350; border-radius: 8px; }
+:root[data-theme="dark"] #game .board-loop .lp-sq.is-hint { color: #fff; }
+#game .board-loop .lp-sq.is-hint { color: #fff; }
+/* Code Breaker's Check looks dimmed until the guess is full. */
+#game .code-check:not(.is-ready) { opacity: 0.6; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
