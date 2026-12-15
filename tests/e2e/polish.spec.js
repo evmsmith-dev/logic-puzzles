@@ -1628,3 +1628,11 @@ test("Each game screen takes its Home tile colour, and the board sits on a tray 
   // Home keeps its own plain background.
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).toBe("none");
 });
+
+test("Math Cages keeps its thick dark cage lines on the puzzle-book paper", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "cages", "easy");
+  const edge = await page.locator("#board .cg.et").first().evaluate((el) => ({ width: getComputedStyle(el).borderTopWidth, color: getComputedStyle(el).borderTopColor }));
+  expect(edge.width).toBe("3px");
+  expect(edge.color).toBe("rgb(43, 47, 90)");
+});
