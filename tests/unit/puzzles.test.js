@@ -2140,3 +2140,20 @@ test("Twists for the classics are made quickly", () => {
     assert.ok(Date.now() - started < 4000, `${make.name}: 10 twists in ${Date.now() - started} ms`);
   }
 });
+
+test("doneGroups: full rows, boxes, cages and runs with no mistakes count as done", () => {
+  for (const id of ["sudoku", "cages", "kakuro"]) {
+    const puzzle = PUZZLES.find((p) => p.id === id);
+    const state = puzzle.create("easy", "done-groups");
+    const field = id === "kakuro" ? "values" : "marks";
+    const before = puzzle.doneGroups(state).length;
+    const solved = { ...state, [field]: state.solution };
+    const all = puzzle.doneGroups(solved);
+    assert.ok(all.length > before, `${id}: the solved board has more done groups`);
+    assert.ok(all.every((cells) => cells.every((i) => solved[field][i])), `${id}: every done group is full`);
+    // One wrong number takes its groups off the list.
+    const cell = all[0][0];
+    const wrong = { ...solved, [field]: solved[field].map((v, i) => (i === cell ? (v === 9 ? 1 : v + 1) : v)) };
+    assert.ok(puzzle.doneGroups(wrong).length < all.length, `${id}: a wrong number undoes its groups`);
+  }
+});

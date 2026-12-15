@@ -1608,3 +1608,23 @@ test("the result pop-up after a solve has no Share button", async ({ page }) => 
   await h.expectSolved(page, "Lights Out solved!");
   await expect(page.locator("#result-overlay button", { hasText: "Share" })).toHaveCount(0);
 });
+
+// ---------- Board looks ----------
+
+test("Each game screen takes its Home tile colour, and the board sits on a tray in it", async ({ page }) => {
+  await h.openApp(page);
+  for (const [id, color] of [["bridges", "#039be5"], ["sudoku", "#43a047"]]) {
+    await h.play(page, id, "easy");
+    const look = await page.evaluate(() => ({
+      game: getComputedStyle(document.documentElement).getPropertyValue("--game").trim(),
+      tray: getComputedStyle(document.getElementById("board")).boxShadow,
+      glow: getComputedStyle(document.body).backgroundImage,
+    }));
+    expect(look.game).toBe(color);
+    expect(look.tray).toContain("0px 0px 0px 8px"); // the tray's ring
+    expect(look.glow).toContain("radial-gradient");
+    await page.goBack();
+  }
+  // Home keeps its own plain background.
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).toBe("none");
+});

@@ -8,7 +8,7 @@ import { STREAK_MILESTONES, earnTrophies, levelDone, trophyGoals, trophyName } f
 import { KEYS, readJson, requestPersistentStorage, writeJson } from "./storage.js";
 import { getSettings, onSettingsChange, setting, updateSettings } from "./lib/settings.js";
 import { audioSettingsChanged, play, setMood, unlockAudio } from "./ui/audio.js";
-import { animateMove, fitBoard, renderBoard } from "./ui/board.js";
+import { animateMove, fitBoard, playSolve, renderBoard } from "./ui/board.js";
 import { buzz, hapticsAvailable } from "./ui/haptics.js";
 import { anyOpen, backToHome, closeTop, enterGame, initOverlays, isOpen, openOverlay } from "./ui/overlays.js";
 import { initInstall } from "./ui/install.js";
@@ -568,6 +568,9 @@ function showGame() {
   const puzzle = puzzleById(game.puzzleId);
   byId("home").hidden = true;
   byId("game").hidden = false;
+  // The game's Home tile colour follows it onto its screen: the background glow, the board's
+  // tray, the chips and the New button all take it.
+  document.documentElement.style.setProperty("--game", tileColor(puzzle.id));
   byId("game-name").innerHTML = `${gameIcon(puzzle, "is-inline")} ${puzzle.name}`;
   const level = byId("game-level");
   level.textContent = game.challenge ? challengeName(game.challenge)
@@ -1136,9 +1139,20 @@ function hideHintToast() {
   byId("toast").classList.remove("is-visible");
 }
 
+/** A solve: a ripple across the board, then confetti in the game's own colours. */
 function celebrate() {
-  if (typeof window.confetti !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  window.confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  playSolve(byId("board"));
+  if (typeof window.confetti !== "function") return;
+  const color = tileColor(app.game.puzzleId);
+  window.confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 }, colors: [color, darken(color), "#ffca28", "#ffffff"] });
+}
+
+/** A hex colour about a third darker (confetti takes hex colours only). */
+function darken(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const part = (shift) => Math.round(((n >> shift) & 255) * 0.65).toString(16).padStart(2, "0");
+  return `#${part(16)}${part(8)}${part(0)}`;
 }
 
 function shareDaily() {
