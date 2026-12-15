@@ -257,21 +257,21 @@ function lightUpCell(state, i, { clashes, hinted }) {
   const lightUp = puzzleById("light-up");
   const wall = walls[i];
   if (wall !== null) {
-    // A numbered wall goes green once it has its bulbs, and red when it can't be right.
+    // A numbered wall goes green once it has its torches, and red when it can't be right.
     const number = wall >= 0;
     const around = [i - size, i + size, i % size ? i - 1 : -1, (i + 1) % size ? i + 1 : -1]
       .filter((j) => j >= 0 && j < walls.length && marks[j] === 1).length;
     const status = clashes.has(i) ? " is-clash" : number && around === wall ? " is-done" : "";
     return {
       className: `cell lu lu-wall${number ? " has-number" : ""}${status}`,
-      label: number ? `Wall ${wall}${status === " is-clash" ? ", wrong number of bulbs" : status === " is-done" ? ", done" : ""}` : "Wall",
+      label: number ? `Wall ${wall}${status === " is-clash" ? ", wrong number of torches" : status === " is-done" ? ", done" : ""}` : "Wall",
       text: number ? String(wall) : "",
     };
   }
   const lit = litSquaresOf(state)[i];
   const m = marks[i];
   const clash = m === 1 && clashes.has(i);
-  // The hinted square previews a bulb or a ✕; a wrong mark is crossed in orange.
+  // The hinted square previews a torch or a ✕; a wrong mark is crossed in orange.
   let preview = "";
   if (hinted.has(i) && lightUp.hintTarget(state) === i) {
     const hint = lightUp.hintPreview(state);
@@ -279,7 +279,7 @@ function lightUpCell(state, i, { clashes, hinted }) {
   }
   return {
     className: `cell lu${lit ? " is-lit" : ""}${m === 1 ? " is-bulb" : m === 2 ? " is-dot" : ""}${clash ? " is-clash" : ""}${preview}`,
-    label: `${m === 1 ? "Bulb" : m === 2 ? "Marked no bulb" : "Empty"}${lit && m !== 1 ? ", lit" : !lit ? ", dark" : ""}${clash ? ", shines on another bulb" : ""}`,
+    label: `${m === 1 ? "Torch" : m === 2 ? "Marked no torch" : "Empty"}${lit && m !== 1 ? ", lit" : !lit ? ", dark" : ""}${clash ? ", shines on another torch" : ""}`,
     text: m === 1 ? "💡" : m === 2 ? "✕" : "",
   };
 }
