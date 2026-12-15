@@ -492,6 +492,7 @@ export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = 
         const spot = puzzle.place(state, i, layout);
         button.style.gridRow = spot.row;
         button.style.gridColumn = spot.span ? `${spot.col} / span ${spot.span}` : spot.col;
+        if (spot.span) button.style.setProperty("--span", spot.span); // lets wide keys size their label to fit
       }
       buttons.push(button);
     }
