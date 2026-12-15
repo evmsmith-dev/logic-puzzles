@@ -291,7 +291,7 @@ test("after a win the solved board shows first, and the result can be put away a
   await expect(page.locator("#board")).not.toHaveClass(/is-finished/);
   await expect(page.locator("#result-btn")).toBeHidden();
   await expect(page.locator("#hint-btn")).toBeVisible();
-  await page.clock.runFor(2_000);
+  await page.clock.runFor(3_000);
   await expect(page.locator("#result-overlay")).toBeHidden();
 });
 
@@ -301,7 +301,7 @@ test("leaving a solved puzzle before the result appears doesn't bring it up on H
   for (const cell of solveLights(await h.readLights(page), 4)) await h.tapCell(page, cell);
   await page.locator("#game-back-btn").click();
   await expect(page.locator("#home")).toBeVisible();
-  await page.clock.runFor(2_000);
+  await page.clock.runFor(3_000);
   await expect(page.locator("#result-overlay")).toBeHidden();
 });
 

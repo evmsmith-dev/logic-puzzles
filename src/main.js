@@ -859,7 +859,7 @@ function restartGame() {
 
 // A pause before the result pop-up, so the finished board can be seen first. A win gets a
 // longer one, time to take in the solved board and the confetti.
-const RESULT_DELAY = { won: 1500, lost: 800 };
+const RESULT_DELAY = { won: 2600, lost: 800 };
 
 function showResult({ emoji, title, text, stats, primary, secondary = null, art = null, delay = RESULT_DELAY.won }) {
   // A picture of the finished board (Nonogram) takes the place of the emoji.
