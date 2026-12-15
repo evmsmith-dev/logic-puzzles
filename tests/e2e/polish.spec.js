@@ -1636,3 +1636,17 @@ test("Math Cages keeps its thick dark cage lines on the puzzle-book paper", asyn
   expect(edge.width).toBe("3px");
   expect(edge.color).toBe("rgb(43, 47, 90)");
 });
+
+test("Loop draws its lines as one road, so corners join instead of overlapping", async ({ page }) => {
+  await h.openApp(page);
+  await h.play(page, "loop", "easy");
+  await expect(page.locator("#board .lp-road")).toHaveCount(0);
+  const edges = page.locator("#board .lp-edge");
+  await edges.nth(0).click(); // the top edge of the first square
+  const down = await page.evaluate(() => [...document.querySelectorAll("#board .lp-edge")].findIndex((el) => el.classList.contains("lp-d")));
+  await edges.nth(down).click(); // the left edge of the first square: a corner
+  const road = page.locator("#board .lp-road");
+  await expect(road).toHaveCount(1); // one path for every line
+  expect((await road.getAttribute("d")).match(/M/g)).toHaveLength(2);
+  expect(await page.locator("#board .lp-edge.is-line").first().evaluate((el) => getComputedStyle(el, "::after").display)).toBe("none");
+});

@@ -777,6 +777,13 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* The Twist's ringed dots, which the loop must pass through. */
 .lp-dots svg:has(.lp-visit) { overflow: visible; }
 .lp-dots .lp-visit { fill: var(--card); stroke: var(--primary); stroke-width: 0.055; }
+/* The lines are drawn in the dots' picture as one road (see the Loop extras), so corners join up. */
+.lp-dots path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.lp-road-edge { stroke: #e9e2cf; stroke-width: 0.34; }
+.lp-road { stroke: #44474d; stroke-width: 0.26; }
+.lp-road-bad { stroke: var(--danger); stroke-width: 0.26; }
+.lp-road-line { stroke: #ffd54f; stroke-width: 0.035; stroke-dasharray: 0.11 0.1; stroke-linecap: butt; }
+.lp-edge.is-line:not(.hint-line)::after { display: none; }
 .lp-sq {
   z-index: 0; pointer-events: none; background: transparent; border-radius: 0;
   font-size: calc(var(--cell) * 0.55); font-weight: 800; color: var(--text);
@@ -1193,10 +1200,6 @@ body:has(#game:not([hidden])) {
 :root[data-theme="dark"] #game .board-sudoku .sd:not(.is-given):not(.is-clash) { color: #b3c1ff; }
 /* The orange hint outline gets a dark inner edge on the yellow selected square, so it shows. */
 #game .sd.is-selected.is-hint, #game .cg.is-selected.is-hint, #game .kk.is-selected.is-hint { box-shadow: inset 0 0 0 5px #1f2350; }
-#game .bin.midr { border-right-color: color-mix(in srgb, var(--game) 70%, var(--text)); }
-#game .bin.midb { border-bottom-color: color-mix(in srgb, var(--game) 70%, var(--text)); }
-:root[data-theme="dark"] #game .bin.midr { border-right-color: color-mix(in srgb, var(--game) 45%, #e8eaff); }
-:root[data-theme="dark"] #game .bin.midb { border-bottom-color: color-mix(in srgb, var(--game) 45%, #e8eaff); }
 #game .bin.is-given::before { width: 7px; height: 7px; top: 4px; left: 4px; opacity: 0.8; }
 /* Done clues fade, but stay readable. */
 #game .clue.is-done { opacity: 0.55; }
@@ -1306,10 +1309,6 @@ body:has(#game:not([hidden])) {
 #game .br-bridge { stroke: #7a4f22; }
 :root[data-theme="dark"] #game .br-bridge { stroke: #e2b679; }
 
-/* Light Up: a clearer warm beam; dark text on it in dark mode. */
-#game .lu.is-lit { background: #ffd84d; }
-:root[data-theme="dark"] #game .lu.is-lit { background: #d9b02e; color: #1f2350; }
-:root[data-theme="dark"] #game .lu.is-lit.is-dot { color: #4a3b00; }
 
 /* Tents: the tray is a grassy edge; dark mode gets a soil ground that stands apart from the grass. */
 #game .board-tents { --tray: #e3f1d2; }
@@ -1319,12 +1318,18 @@ body:has(#game:not([hidden])) {
 :root[data-theme="dark"] #game .board-kakuro { --card: #3f4589; --primary: #c9d2ff; }
 #game .kk-clue.has-clue { background-image: linear-gradient(to top right, transparent calc(50% - 1px), rgba(255, 255, 255, 0.7) 50%, transparent calc(50% + 1px)); }
 
-/* Loop: a warm pegboard with clear dots. */
-#game .board-loop { --tray: #f7efe4; background-color: #f7efe4; }
-#game .lp-dots svg { fill: #6d4c41; }
-:root[data-theme="dark"] #game .board-loop { --tray: #2b2622; background-color: #2b2622; }
-:root[data-theme="dark"] #game .lp-dots svg { fill: #d7c4b0; }
-
+/* Loop: a country road. Grass with a faint texture; the dots are small posts and the lines are a
+   road with a yellow centre line. */
+#game .board-loop {
+  --tray: #b9d99a; background-color: #c7e3a8;
+  background-image: radial-gradient(rgba(60, 100, 40, 0.12) 1px, transparent 1.5px); background-size: 9px 9px;
+}
+#game .lp-dots svg { fill: #6d7a5f; }
+:root[data-theme="dark"] #game .board-loop { --tray: #22382a; background-color: #2a4532; background-image: radial-gradient(rgba(0, 0, 0, 0.25) 1px, transparent 1.5px); }
+:root[data-theme="dark"] #game .lp-dots svg { fill: #9fb08f; }
+:root[data-theme="dark"] #game .lp-road-edge { stroke: #8a8f7a; }
+:root[data-theme="dark"] #game .lp-road { stroke: #2b2d31; }
+:root[data-theme="dark"] .lp-road-bad { stroke: #e57373; }
 
 /* Sliding Tiles: a wooden puzzle box. Maple blocks with carved numbers on a walnut tray; a tile in
    its spot is green-stained wood, and the empty slot is a dark recess. */
@@ -1423,6 +1428,46 @@ body:has(#game:not([hidden])) {
 #game .board-peg-jump::before { background: var(--grain), radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.18), transparent 60%), linear-gradient(180deg, var(--wood), var(--wood-edge)); }
 #game .peg:not(.has-peg):not(.is-target) { box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.35); }
 #game .peg.has-peg:not(.is-selected) { box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25), inset 0 0 0 3px rgba(255, 255, 255, 0.12), 0 3px 4px rgba(0, 0, 0, 0.35); }
+
+
+/* Binary Grid: an LED panel on a circuit board. Gold traces on the tray; each square is a socket,
+   a 0 lights blue and a 1 lights orange. Given numbers glow brightest; yours are softer. */
+#game .board-binary { --tray: #1f5e3d; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M0 12h8l4-4h12' fill='none' stroke='%23d4af37' stroke-opacity='.35'/%3E%3C/svg%3E"); }
+:root[data-theme="dark"] #game .board-binary { --tray: #123b27; }
+#game .bin:not(.is-clash) { background: #183a2a; border-color: #0f2a1d; color: #cfe8d8; }
+#game .bin.is-v0:not(.is-clash) { background: radial-gradient(circle, #9adcff 0 32%, #2a86c4 64%, #12476b); color: #062a45; }
+#game .bin.is-v1:not(.is-clash) { background: radial-gradient(circle, #ffe3a0 0 32%, #ff9800 64%, #a85a00); color: #3d1f00; box-shadow: 0 0 10px rgba(255, 152, 0, 0.5); }
+#game .bin.is-v0:not(.is-given):not(.is-clash) { background: radial-gradient(circle, #c4ebff 0 34%, #6aaedb 68%, #3a7aa6); }
+#game .bin.is-v1:not(.is-given):not(.is-clash) { background: radial-gradient(circle, #fff0c8 0 34%, #ffbf66 68%, #d68a1f); box-shadow: none; }
+#game .bin.is-given::before { background: currentColor; }
+#game .bin.midr { border-right-color: #d4af37; }
+#game .bin.midb { border-bottom-color: #d4af37; }
+#game .board-binary .bin.is-hint { box-shadow: inset 0 0 0 5px #0b1f15; }
+#game .bin.hint-wrong::after { text-shadow: 0 0 3px #000; }
+
+/* Light Up: a castle. Stone walls, a dark flagstone floor, and torches (in place of bulbs) that
+   throw warm light along the rows and columns. */
+#game .board-light-up { --tray: #5b5f6b; }
+:root[data-theme="dark"] #game .board-light-up { --tray: #3a3d46; }
+#game .lu { border-color: rgba(0, 0, 0, 0.35); }
+#game .lu-wall {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cpath d='M0 .5h20M0 10.5h20M10 0v10M0 10v10M20 10v10' stroke='%23000' stroke-opacity='.4' fill='none'/%3E%3C/svg%3E"),
+    linear-gradient(#7b808c, #555a66);
+  border-color: #3f434d; color: #ffffff; text-shadow: 0 1px 2px #000;
+}
+#game .lu-wall.is-done { color: #b9f6ca; }
+#game .lu-wall.is-clash { background: #c62828; color: #fff; }
+#game .lu:not(.lu-wall):not(.is-lit):not(.is-clash) { background: #3a3550; color: #d9d3ef; }
+:root[data-theme="dark"] #game .lu:not(.lu-wall):not(.is-lit):not(.is-clash) { background: #262236; }
+#game .lu.is-lit:not(.is-clash) { background: radial-gradient(circle, #ffcc66, #f29c38 75%); color: #3a1d00; }
+#game .lu.is-dot:not(.is-lit) { color: #b9b2d6; }
+#game .lu.is-bulb { font-size: 0; }
+#game .lu.is-bulb.is-lit:not(.is-clash) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10.2 12.5h3.6l-.9 10h-1.8z' fill='%236d4c41'/%3E%3Cpath d='M11 13h.7l-.4 9.5h-.4z' fill='%23a1887f'/%3E%3Crect x='8.3' y='10.3' width='7.4' height='3' rx='1' fill='%23757575'/%3E%3Crect x='8.3' y='10.3' width='7.4' height='1' rx='.5' fill='%23bdbdbd'/%3E%3Cpath d='M12 .8c3.2 3 4.3 5.3 4.3 7.2a4.3 4.3 0 0 1-8.6 0c0-2 1-3.4 2.2-5.2.1 2 1 3 2 3.2C12 4.4 11.8 2.7 12 .8z' fill='%23ff8f00'/%3E%3Cpath d='M12 4.2c1.6 2 2.2 3.2 2.2 4.4a2.2 2.2 0 0 1-4.4 0c0-1 .5-2 1.1-3 .3 1 .7 1.5 1.1 1.6z' fill='%23ffeb3b'/%3E%3C/svg%3E"), radial-gradient(circle, #ffe0a0, #f29c38 75%); background-size: 72% 72%, 100% 100%; background-position: center; background-repeat: no-repeat; }
+#game .lu.is-bulb.is-clash { background-size: 72% 72%, auto; background-position: center; background-repeat: no-repeat; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10.2 12.5h3.6l-.9 10h-1.8z' fill='%236d4c41'/%3E%3Cpath d='M11 13h.7l-.4 9.5h-.4z' fill='%23a1887f'/%3E%3Crect x='8.3' y='10.3' width='7.4' height='3' rx='1' fill='%23757575'/%3E%3Crect x='8.3' y='10.3' width='7.4' height='1' rx='.5' fill='%23bdbdbd'/%3E%3Cpath d='M12 .8c3.2 3 4.3 5.3 4.3 7.2a4.3 4.3 0 0 1-8.6 0c0-2 1-3.4 2.2-5.2.1 2 1 3 2 3.2C12 4.4 11.8 2.7 12 .8z' fill='%23ff8f00'/%3E%3Cpath d='M12 4.2c1.6 2 2.2 3.2 2.2 4.4a2.2 2.2 0 0 1-4.4 0c0-1 .5-2 1.1-3 .3 1 .7 1.5 1.1 1.6z' fill='%23ffeb3b'/%3E%3C/svg%3E"), repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.25) 0 5px, transparent 5px 10px); background-color: var(--danger); }
+#game .lu.hint-bulb::after { content: ""; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10.2 12.5h3.6l-.9 10h-1.8z' fill='%236d4c41'/%3E%3Cpath d='M11 13h.7l-.4 9.5h-.4z' fill='%23a1887f'/%3E%3Crect x='8.3' y='10.3' width='7.4' height='3' rx='1' fill='%23757575'/%3E%3Crect x='8.3' y='10.3' width='7.4' height='1' rx='.5' fill='%23bdbdbd'/%3E%3Cpath d='M12 .8c3.2 3 4.3 5.3 4.3 7.2a4.3 4.3 0 0 1-8.6 0c0-2 1-3.4 2.2-5.2.1 2 1 3 2 3.2C12 4.4 11.8 2.7 12 .8z' fill='%23ff8f00'/%3E%3Cpath d='M12 4.2c1.6 2 2.2 3.2 2.2 4.4a2.2 2.2 0 0 1-4.4 0c0-1 .5-2 1.1-3 .3 1 .7 1.5 1.1 1.6z' fill='%23ffeb3b'/%3E%3C/svg%3E") center / 62% 62% no-repeat; opacity: 0.7; }
+#game .board-light-up .lu.is-hint:not(.lu-wall) { box-shadow: inset 0 0 0 4px #fff3dc; }
+#game .board-light-up .lu.is-lit.is-hint { box-shadow: inset 0 0 0 4px #1f2350; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
