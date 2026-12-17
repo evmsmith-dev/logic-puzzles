@@ -161,14 +161,15 @@ test("the board is updated in place, so squares keep their focus", async ({ page
   await expect(page.locator("#game-moves")).toHaveText("1");
 });
 
-test("a hint glows and its message stays until the next move; Queens hints explain why", async ({ page }) => {
+test("a hint is outlined and its message stays until the next move; Queens hints explain why", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" }); // tests normally turn motion off
   await h.openApp(page);
   await h.play(page, "queens", "easy");
   await page.locator("#hint-btn").click();
   await expect(page.locator("#board .is-hint")).toHaveCount(1);
-  const animation = await page.locator("#board .is-hint").evaluate((el) => getComputedStyle(el).animationName);
-  expect(animation).toBe("hint-pulse");
+  // A steady orange outline, like every other game's, so it never fades out on a yellow region.
+  await expect(page.locator("#board .is-hint")).toHaveCSS("outline-color", "rgb(255, 109, 0)");
+  await expect(page.locator("#board .is-hint")).toHaveCSS("animation-name", "none");
   await expect(page.locator("#toast")).toContainText("has only one place left");
   await page.clock.runFor(6_000);
   await expect(page.locator("#toast")).toHaveClass(/is-visible/);
@@ -1144,7 +1145,8 @@ test("Sudoku: pick a square and a number, notes, repeats turn red, and hints sol
   await expect(square).toHaveText("");
   // Notes.
   await h.tapCell(page, keys.notes);
-  await expect(page.locator(`#board [data-index="${keys.notes}"]`)).toHaveText(/Notes on/);
+  await expect(page.locator(`#board [data-index="${keys.notes}"]`)).toHaveClass(/is-on/);
+  await expect(page.locator(`#board [data-index="${keys.notes}"]`)).toHaveAttribute("aria-label", "Notes on");
   await h.tapCell(page, keys.digit(1));
   await h.tapCell(page, keys.digit(5));
   await expect(square).toHaveClass(/has-notes/);

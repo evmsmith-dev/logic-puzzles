@@ -441,6 +441,7 @@ const strip = (pattern) => `<span class="rule-strip" aria-label="${pattern.repla
 
 const nonogram = {
   id: "nonogram",
+  hintNudge: true, // two-step hints: outline first, answer on the second tap
   name: "Nonogram",
   emoji: "🖼️",
   tagline: "Fill squares from the clues to reveal a picture",
@@ -673,8 +674,11 @@ const codeBreaker = {
       return { row: Math.ceil(colors / 2) + 1, col: cols + 2, span: 2 };
     }
     if (index < slots + colors) {
+      // Rows of equal length, centred (six colors as 3 + 3, eight as 4 + 4), never one left over.
+      const rows = Math.ceil(colors / cols);
+      const perRow = Math.ceil(colors / rows);
       const c = index - slots;
-      return { row: maxGuesses + 2 + Math.floor(c / cols), col: (c % cols) + 1 };
+      return { row: maxGuesses + 2 + Math.floor(c / perRow), col: (c % perRow) + 1 + Math.floor((cols - perRow) / 2) };
     }
     return { row: maxGuesses + 2 + Math.ceil(colors / cols), col: 1, span: cols };
   },
@@ -851,6 +855,7 @@ const binTaps = (value) => (value === 0 ? "tap it once for 0" : "tap it twice fo
 
 const binary = {
   id: "binary",
+  hintNudge: true, // two-step hints: outline first, answer on the second tap
   name: "Binary Grid",
   emoji: "0️⃣",
   tagline: "Balance the 0s and 1s",
@@ -1003,6 +1008,7 @@ export const sdNotesText = (bits, size) => Array.from({ length: size / 3 }, (_, 
 
 const sudoku = {
   id: "sudoku",
+  hintNudge: true, // two-step hints: outline first, answer on the second tap
   name: "Sudoku",
   emoji: "✏️",
   tagline: "Every number once in each row, column and box",
@@ -1303,6 +1309,7 @@ const luS = (n) => (n === 1 ? "" : "s");
 
 const lightUp = {
   id: "light-up",
+  hintNudge: true, // two-step hints: outline first, answer on the second tap
   name: "Light Up",
   emoji: "🔦",
   tagline: "Light every square",
@@ -1417,6 +1424,7 @@ const tnNeed = (state, line) => (line.kind === "row" ? state.rows[line.n] : stat
 
 const tents = {
   id: "tents",
+  hintNudge: true, // two-step hints: outline first, answer on the second tap
   name: "Tents",
   emoji: "⛺",
   tagline: "Pitch a tent beside every tree",
@@ -1587,6 +1595,7 @@ function kkNeeds(run, values) {
 
 const kakuro = {
   id: "kakuro",
+  hintNudge: true, // two-step hints: outline first, answer on the second tap
   name: "Kakuro",
   emoji: "➕",
   tagline: "A crossword with numbers that add up",
@@ -1743,6 +1752,7 @@ const cgKeys = (state) => sudokuKeys(state);
 
 const cages = {
   id: "cages",
+  hintNudge: true, // two-step hints: outline first, answer on the second tap
   name: "Math Cages",
   emoji: "🧮",
   tagline: "Every number once per line, and the cages add up",
@@ -1883,6 +1893,7 @@ const lpEdges = (state) => loopGeometry(state.size).edgeCount;
 
 const loop = {
   id: "loop",
+  hintNudge: true, // two-step hints: outline first, answer on the second tap
   name: "Loop",
   emoji: "➰",
   tagline: "Draw one loop around the numbers",

@@ -11,10 +11,10 @@ test("best time and moves only improve, and hinted solves don't set a best", () 
   assert.deepEqual(newBest, { time: true, moves: true });
   ({ stats, newBest } = recordSolve(stats, "a", "easy", { time: 6000, moves: 8, hinted: false }));
   assert.deepEqual(newBest, { time: false, moves: true });
-  assert.deepEqual(stats.a.easy, { solved: 2, bestTime: 5000, bestMoves: 8 });
+  assert.deepEqual(stats.a.easy, { solved: 2, bestTime: 5000, bestMoves: 8, clean: 2, timeSum: 11000, timed: 2, recent: [5000, 6000] });
   ({ stats, newBest } = recordSolve(stats, "a", "easy", { time: 1000, moves: 1, hinted: true }));
   assert.deepEqual(newBest, { time: false, moves: false });
-  assert.deepEqual(stats.a.easy, { solved: 3, bestTime: 5000, bestMoves: 8 });
+  assert.deepEqual(stats.a.easy, { solved: 3, bestTime: 5000, bestMoves: 8, clean: 2, timeSum: 11000, timed: 2, recent: [5000, 6000] });
 });
 
 test("only the first finish of a daily puzzle counts, and old days are dropped", () => {
@@ -125,4 +125,33 @@ test("the best streak is remembered after a streak ends", () => {
   const info = streakInfo(allDone(days), "2026-10-10", IDS);
   assert.equal(info.streak, 1);
   assert.equal(info.best, 3);
+});
+
+test("mastery: hint-free solves are counted, with times for the average and the recent chart", async () => {
+  const { recordSolve, cleanSolves, averageTime, masteryRank, RECENT_TIMES } = await import("../../src/lib/progress.js");
+  let stats = {};
+  ({ stats } = recordSolve(stats, "sudoku", "easy", { time: 100, moves: 1, hinted: false }));
+  ({ stats } = recordSolve(stats, "sudoku", "easy", { time: 300, moves: 1, hinted: true }));
+  ({ stats } = recordSolve(stats, "sudoku", "hard", { time: 500, moves: 1, hinted: false }));
+  assert.equal(stats.sudoku.easy.solved, 2);
+  assert.equal(stats.sudoku.easy.clean, 1);
+  assert.equal(averageTime(stats.sudoku.easy), 100);
+  assert.deepEqual(stats.sudoku.easy.recent, [100]);
+  assert.equal(cleanSolves(stats, "sudoku"), 2);
+  for (let i = 0; i < 12; i++) ({ stats } = recordSolve(stats, "sudoku", "easy", { time: i, moves: 1, hinted: false }));
+  assert.equal(stats.sudoku.easy.recent.length, RECENT_TIMES);
+  assert.equal(stats.sudoku.easy.recent.at(-1), 11);
+  assert.equal(averageTime({}), null);
+});
+
+test("mastery: saves from before counting started count one hint-free solve if there's a best time", async () => {
+  const { recordSolve, cleanSolves, masteryRank } = await import("../../src/lib/progress.js");
+  const old = { zip: { easy: { solved: 7, bestTime: 50, bestMoves: 3 }, hard: { solved: 2, bestTime: null, bestMoves: null } } };
+  assert.equal(cleanSolves(old, "zip"), 1);
+  const { stats } = recordSolve(old, "zip", "hard", { time: 10, moves: 1, hinted: false });
+  assert.equal(stats.zip.hard.clean, 1);
+  assert.equal(cleanSolves(stats, "zip"), 2);
+  assert.deepEqual([masteryRank(0).rank, masteryRank(0).next.id], [null, "bronze"]);
+  assert.deepEqual([masteryRank(5).rank.id, masteryRank(24).next.id], ["bronze", "silver"]);
+  assert.deepEqual([masteryRank(100).rank.id, masteryRank(100).next], ["gold", null]);
 });

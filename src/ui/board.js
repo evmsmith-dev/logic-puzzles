@@ -198,7 +198,7 @@ function sudokuCell(state, i, { clashes, hinted }) {
   const keys = sudokuKeys(state);
   const chosen = selected === null ? 0 : marks[selected];
   if (i >= keys.squares) {
-    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: `✏️ Notes ${notesMode ? "on" : "off"}` };
+    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: "✏️ Notes" };
     if (i === keys.erase) return { className: "cell sd-key sd-erase", label: "Erase", text: "⌫ Erase" };
     const digit = i - keys.squares + 1;
     const used = marks.filter((v) => v === digit).length >= size;
@@ -368,7 +368,7 @@ function cagesCell(state, i, { clashes, hinted }) {
   const keys = sudokuKeys(state);
   const chosen = selected === null ? 0 : marks[selected];
   if (i >= keys.squares) {
-    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: `✏️ Notes ${notesMode ? "on" : "off"}` };
+    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: "✏️ Notes" };
     if (i === keys.erase) return { className: "cell sd-key sd-erase", label: "Erase", text: "⌫ Erase" };
     const digit = i - keys.squares + 1;
     const used = marks.filter((v) => v === digit).length >= size;
@@ -467,13 +467,15 @@ function layoutOf(boardEl, puzzle) {
   return { wide };
 }
 
-export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = false, regionLetters = false } = {}) {
+export function renderBoard(boardEl, puzzleId, state, { hint = null, nudge = false, finished = false, regionLetters = false } = {}) {
   const puzzle = puzzleById(puzzleId);
   const layout = layoutOf(boardEl, puzzle);
   const [cols, rows] = puzzle.grid(state, layout);
   const count = puzzle.cellCount?.(state) ?? cols * rows;
   const draw = DRAW[puzzleId];
   const hinted = new Set(hint === null ? [] : [hint].flat());
+  // The first step of a two-step hint outlines the squares but keeps their answer back.
+  const previewed = nudge ? new Set() : hinted;
   const clashes = puzzle.clashes?.(state) ?? new Set();
   boardEl.className = `board board-${puzzleId}${finished ? " is-finished" : ""}`;
   boardEl.style.setProperty("--cols", puzzle.place && !puzzle.boardVars ? cols * 2 : cols); // Peg Jump uses half-width columns
@@ -512,7 +514,7 @@ export function renderBoard(boardEl, puzzleId, state, { hint = null, finished = 
   const changed = [];
   const clashed = [];
   for (let i = 0; i < count; i++) {
-    const { className, label, text, letter = null } = draw(state, i, { finished, clashes, regionLetters, hinted });
+    const { className, label, text, letter = null } = draw(state, i, { finished, clashes, regionLetters, hinted: previewed });
     const button = buttons[i];
     const fullClass = className + (hinted.has(i) ? " is-hint" : "");
     // A placed square says where it is; others get their row and column.

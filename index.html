@@ -82,7 +82,8 @@
 
     <p class="home-foot">
       <button type="button" id="help-btn" class="link-button">How to play</button>
-      <button type="button" id="share-app-btn" class="link-button">Share with a friend</button>
+      <button type="button" id="archive-btn" class="link-button">Past dailies</button>
+      <button type="button" id="share-app-btn" class="link-button" aria-label="Share with a friend">Share</button>
     </p>
   </main>
 
@@ -128,7 +129,10 @@
       </div>
       <div id="level-choices" class="level-choices" role="group" aria-label="Level"></div>
       <button type="button" id="level-play" class="play-big">Play</button>
-      <button type="button" id="level-rules" class="link-button sheet-rules">How to play</button>
+      <p class="sheet-links">
+        <button type="button" id="level-rules" class="link-button sheet-rules">How to play</button>
+        <button type="button" id="level-stats" class="link-button sheet-rules">📊 Stats</button>
+      </p>
     </div>
   </div>
 
@@ -139,6 +143,27 @@
       <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
       <h2 id="trophy-title">🏆 Trophies</h2>
       <div id="trophy-body" class="help-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== One game's stats and mastery rank ==================== -->
+  <div id="stats-overlay" class="overlay" hidden>
+    <div class="overlay-backdrop" data-close></div>
+    <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <h2 id="stats-title">Stats</h2>
+      <div id="stats-body" class="help-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== Past dailies ==================== -->
+  <div id="archive-overlay" class="overlay" hidden>
+    <div class="overlay-backdrop" data-close></div>
+    <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="archive-title">
+      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <h2 id="archive-title">📅 Past dailies</h2>
+      <p class="archive-note">Play any daily from the last four weeks, for fun. They don't change your streak.</p>
+      <div id="archive-body" class="help-body"></div>
     </div>
   </div>
 
@@ -160,6 +185,10 @@
       <button type="button" id="help-back" class="help-back" data-close hidden>‹ All games</button>
       <h2 id="help-title">How to play</h2>
       <div id="help-body" class="help-body"></div>
+      <div id="help-actions" class="help-actions" hidden>
+        <button type="button" id="help-play" class="play-big">Got it, play</button>
+        <button type="button" id="help-easy" class="install-setting-btn">Try an Easy one first</button>
+      </div>
     </div>
   </div>
 
@@ -192,17 +221,38 @@
       </div>
       <p class="setting-label">Playing</p>
       <div class="toggles">
+        <label class="toggle"><span>Hints in two steps<small>First where to look, then the answer</small></span><input type="checkbox" id="set-two-step" switch></label>
         <label class="toggle"><span>Relaxed mode<small>Hide the timer</small></span><input type="checkbox" id="set-relaxed" switch></label>
         <label class="toggle"><span>Queens: auto-✕<small>Mark the squares a new queen rules out</small></span><input type="checkbox" id="set-auto-cross" switch></label>
         <label class="toggle"><span>Queens: region letters<small>A letter in each colored region</small></span><input type="checkbox" id="set-region-letters" switch></label>
         <label class="toggle"><span>Larger text</span><input type="checkbox" id="set-large-text" switch></label>
       </div>
       <p class="setting-label">App</p>
+      <button type="button" id="backup-setting" class="install-setting-btn">💾 Back up or restore progress</button>
       <button type="button" id="share-app-setting" class="install-setting-btn">📤 Share Logic Puzzles</button>
       <div id="install-setting" hidden>
         <button type="button" id="install-setting-btn" class="install-setting-btn">📲 Install Logic Puzzles</button>
       </div>
-      <p class="settings-note">Your best times and daily streak are saved on this device.</p>
+      <p class="settings-note">Your progress is saved only on this device. Back it up to keep it safe or move it to a new phone.</p>
+    </div>
+  </div>
+
+  <!-- ==================== Back up and restore ==================== -->
+  <div id="backup-overlay" class="overlay" hidden>
+    <div class="overlay-backdrop" data-close></div>
+    <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <h2 id="backup-title">💾 Back up progress</h2>
+      <p class="backup-text">Your streaks, medals, badges and best times are saved only on this device. Copy a backup code and keep it somewhere safe, like a note or an email to yourself.</p>
+      <button type="button" id="backup-copy" class="play-big">📋 Copy backup code</button>
+      <button type="button" id="backup-share" class="install-setting-btn" hidden>📤 Send backup code</button>
+      <p id="backup-status" class="backup-status" role="status"></p>
+      <h3 class="backup-heading">Restore</h3>
+      <p class="backup-text">On a new phone, or after clearing the browser, paste your code here. It replaces the progress on this device.</p>
+      <label class="visually-hidden" for="backup-input">Backup code</label>
+      <textarea id="backup-input" class="backup-input" rows="3" placeholder="Paste your backup code here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <button type="button" id="backup-restore" class="install-setting-btn">Restore</button>
+      <p id="backup-restore-status" class="backup-status" role="status"></p>
     </div>
   </div>
 

@@ -1,11 +1,12 @@
 // Logic Puzzles: Home, the game screen, pop-ups and saving. The puzzles themselves are in
 // src/puzzles (pure logic); this file wires them to the page.
 import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, levelName, levelsOf, dailyRotation, firstDailyRotation, puzzleById, fifthDailyRotation, fourthDailyRotation, secondDailyRotation, sixthDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
-import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
+import { FREEZE_EVERY, MASTERY, MAX_FREEZES, averageTime, cleanSolves, masteryRank, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { addDays, dateKey, newSeed } from "./lib/random.js";
 import { bestWeeklyRun, currentEvent, findEvent, holidayBadges, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
 import { STREAK_MILESTONES, earnTrophies, levelDone, trophyGoals, trophyName } from "./lib/trophies.js";
 import { KEYS, readJson, requestPersistentStorage, writeJson } from "./storage.js";
+import { backupSummary, makeBackup, readBackup, restoreBackup } from "./lib/backup.js";
 import { getSettings, onSettingsChange, setting, updateSettings } from "./lib/settings.js";
 import { audioSettingsChanged, play, setMood, unlockAudio } from "./ui/audio.js";
 import { animateMove, fitBoard, playSolve, renderBoard } from "./ui/board.js";
@@ -24,6 +25,7 @@ const app = {
   stats: readJson(KEYS.stats, {}),
   daily: readJson(KEYS.daily, {}),
   weekly: readJson(KEYS.weekly, {}), // the weekly big one solved, by its week's Monday
+  archive: readJson(KEYS.archive, {}), // past dailies played later: { [day]: { [puzzleId]: result } }
   events: readJson(KEYS.events, {}), // event doors solved: { [eventId]: { [door]: result } }
   trophies: readJson(KEYS.trophies, {}), // trophies earned, kept for good: { [id]: day earned }
   levels: readJson("levels", {}), // last level chosen per puzzle
@@ -32,6 +34,7 @@ const app = {
   game: null, // { puzzleId, level, seed, daily, challenge, state, moves, elapsed, hinted, finished }
   flagMode: false,
   hint: null,
+  hintNudge: false, // the hint is at its first step: squares outlined, answer kept back
 };
 
 // ---------- Daily set ----------
@@ -185,9 +188,11 @@ function renderHome() {
     const count = solved.filter(Boolean).length;
     stars += count;
     const fresh = isNew(puzzle, today);
-    const label = `${puzzle.name}${fresh ? ", new" : ""}: ${count} of 3 levels solved; ${levelName(puzzle, level)}${best ? `, ${best}` : ""}`;
+    const { rank } = masteryRank(cleanSolves(app.stats, puzzle.id));
+    const label = `${puzzle.name}${fresh ? ", new" : ""}${rank ? `, ${rank.name} rank` : ""}: ${count} of 3 levels solved; ${levelName(puzzle, level)}${best ? `, ${best}` : ""}`;
     return `<button type="button" class="puzzle-tile" data-puzzle="${puzzle.id}" style="--tile-color: ${tileColor(puzzle.id)}" aria-label="${label}">
       ${fresh ? `<span class="tile-new" aria-hidden="true">NEW</span>` : ""}
+      ${rank ? `<span class="tile-rank" aria-hidden="true">${rank.emoji}</span>` : ""}
       <span class="tile-picture" aria-hidden="true">${tileArt(puzzle.id) || puzzle.emoji}</span>
       <span class="puzzle-name">${puzzle.name}</span>
       <span class="tile-stars" aria-hidden="true">${solved.map((s) => `<span class="${s ? "is-on" : ""}">★</span>`).join("")}</span>
@@ -248,8 +253,102 @@ const eventById = (id) => findEvent(id);
 
 /** The name a challenge goes by on the game screen and the Continue card. */
 function challengeName(challenge) {
+  if (challenge.kind === "past") return `Daily · ${shortDate(challenge.key)}`;
   if (challenge.kind === "weekly") return `Weekly big one · ${weekRange(challenge.key)}`;
   return `${eventById(challenge.key)?.name ?? "Event"} · Door ${challenge.door}`;
+}
+
+// ---------- One game's stats ----------
+
+/** A game's stats: its mastery rank, then each level's solves, best and average, and recent times. */
+function showStats(puzzleId) {
+  const puzzle = puzzleById(puzzleId);
+  const clean = cleanSolves(app.stats, puzzleId);
+  const { rank, next } = masteryRank(clean);
+  const from = rank?.need ?? 0;
+  const progress = next ? (clean - from) / (next.need - from) : 1;
+  const ranks = MASTERY.map((r) => `<li class="${clean >= r.need ? "is-earned" : ""}" aria-label="${r.name}: ${r.need} hint-free solves${clean >= r.need ? ", earned" : ""}"><span aria-hidden="true">${r.emoji}</span><small aria-hidden="true">${r.need}</small></li>`).join("");
+  const levels = levelsOf(puzzle).map((level) => {
+    const entry = app.stats[puzzleId]?.[level];
+    const average = averageTime(entry);
+    const recent = entry?.recent ?? [];
+    const slowest = Math.max(...recent, 1);
+    const bars = recent.length > 1
+      ? `<ol class="stats-bars" aria-label="Last ${recent.length} hint-free times, oldest first: ${recent.map(formatTime).join(", ")}">${recent.map((t) => `<li style="--h: ${Math.max(8, Math.round((t / slowest) * 100))}%" class="${t === entry.bestTime ? "is-best" : ""}"></li>`).join("")}</ol>`
+      : "";
+    const cell = (label, value) => `<div><span>${label}</span><strong>${value}</strong></div>`;
+    return `<section class="stats-level">
+      <h3>${level === "twist" ? "🌀 " : ""}${levelName(puzzle, level)} <small>${puzzle.sizes[level]}</small></h3>
+      ${entry?.solved ? `<div class="stats-grid">
+        ${cell("Solved", entry.solved)}
+        ${cell("No hint", entry.clean ?? (entry.bestTime != null ? "1+" : 0))}
+        ${cell("Best", entry.bestTime != null ? formatTime(entry.bestTime) : "–")}
+        ${cell("Average", average != null ? formatTime(average) : "–")}
+      </div>${bars}` : `<p class="stats-none">Not solved yet.</p>`}
+    </section>`;
+  }).join("");
+  byId("stats-title").innerHTML = `${gameIcon(puzzle, "is-inline")} ${puzzle.name}`;
+  byId("stats-body").innerHTML = `
+    <div class="stats-rank">
+      <p class="stats-rank-title">${rank ? `${rank.emoji} ${rank.name} rank` : "No rank yet"}</p>
+      <p class="stats-rank-text">${clean} solved without a hint${next ? ` · ${next.need - clean} more for ${next.emoji} ${next.name}` : " · the top rank!"}</p>
+      <div class="stats-meter" role="progressbar" aria-label="Progress to the next rank" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress * 100)}"><span style="width: ${Math.round(progress * 100)}%"></span></div>
+      <ol class="stats-ranks">${ranks}</ol>
+    </div>
+    ${levels}
+    <p class="stats-none">Average and recent times count only puzzles solved without a hint.</p>`;
+  byId("stats-body").scrollTop = 0;
+  openOverlay("stats-overlay");
+}
+
+// ---------- Past dailies ----------
+
+const ARCHIVE_DAYS = 28;
+
+/** A past day's daily puzzle, played later: the same puzzle as on the day, kept apart from the streak. */
+const pastChallenge = (day) => ({ kind: "past", key: day, seed: day });
+
+/**
+ * A past day's set: the latest rotation, the set everyone with this version had that day,
+ * unless that day was played here with an older set (see dailyIds), which it then keeps.
+ */
+function pastIds(day) {
+  const latest = dailyRotation(day).map((puzzle) => puzzle.id);
+  const played = Object.keys(app.daily[day] || {});
+  return played.every((id) => latest.includes(id)) ? latest : dailyIds(day);
+}
+
+/** Solved on the day, or later from the past dailies. */
+const pastResult = (day, puzzleId) => app.daily[day]?.[puzzleId] || app.archive[day]?.[puzzleId] || null;
+
+function showArchive() {
+  const today = dateKey();
+  const rows = [];
+  for (let i = 1; i <= ARCHIVE_DAYS; i++) {
+    const day = addDays(today, -i);
+    const ids = pastIds(day);
+    const done = ids.filter((id) => pastResult(day, id)).length;
+    const games = ids.map((id) => {
+      const puzzle = puzzleById(id);
+      const result = pastResult(day, id);
+      return `<button type="button" class="archive-game${result ? " is-done" : ""}" data-day="${day}" data-puzzle="${id}" aria-label="${puzzle.name}, ${shortDate(day)}${result ? `, solved in ${formatTime(result.time)}` : ""}">
+        ${gameIcon(puzzle, "is-daily")}<span class="archive-name">${result ? `✓ ${formatTime(result.time)}` : puzzle.name}</span></button>`;
+    }).join("");
+    rows.push(`<section class="archive-day${done === ids.length ? " is-complete" : ""}">
+      <h3>${i === 1 ? "Yesterday" : shortDate(day)} <span class="archive-count">${done === ids.length ? "✓ All done" : `${done}/${ids.length}`}</span></h3>
+      <div class="archive-games">${games}</div></section>`);
+  }
+  byId("archive-body").innerHTML = rows.join("");
+  byId("archive-body").scrollTop = 0;
+  openOverlay("archive-overlay");
+}
+
+function playPast(day, puzzleId) {
+  if (pastResult(day, puzzleId)) {
+    toast("Already solved. Pick one without a ✓.");
+    return;
+  }
+  afterClosing(() => startNewFromHome(puzzleId, DAILY_LEVEL, null, pastChallenge(day)));
 }
 
 function weeklyChallenge(today) {
@@ -399,12 +498,25 @@ function showCard(name, { instant = false } = {}) {
 function markDots() {
   const current = currentCard();
   for (const dot of byId("challenge-dots").children) dot.setAttribute("aria-current", String(dot.dataset.goto === current));
+  // The cards beside the one showing peek in as colour only, so their cut-off words don't look
+  // like a layout glitch.
+  for (const card of byId("challenge-track").querySelectorAll(".challenge-card")) card.classList.toggle("is-peek", card.dataset.card !== current);
 }
 
 /** The words and buttons of a solved challenge's result pop-up. */
 function challengeResult(challenge, bestNote, winText = "") {
   const lead = winText ? `${winText} ` : "";
   const home = ["Home", () => backToHome()];
+  if (challenge.kind === "past") {
+    const day = challenge.key;
+    const left = pastIds(day).filter((id) => !pastResult(day, id));
+    if (!left.length) return { text: `${lead}${bestNote ? `${bestNote} ` : ""}That's every daily from ${shortDate(day)}.`, primary: home };
+    return {
+      text: `${lead}${bestNote ? `${bestNote} ` : ""}${left.length} more from ${shortDate(day)}.`,
+      primary: ["Next puzzle", () => startGame(left[0], DAILY_LEVEL, { challenge: pastChallenge(day) })],
+      secondary: home,
+    };
+  }
   if (challenge.kind === "weekly") {
     const run = weeklyRun(app.weekly, dateKey());
     return {
@@ -453,7 +565,7 @@ async function shareText(lines, { title, invite = "Play free:" } = {}) {
 /** "Share the app" on Home and in Settings. */
 function shareApp() {
   return shareText(
-    ["🧩 Logic Puzzles: 12 free puzzle games, from Sudoku and Queens to Nonogram and Bridges, with a new daily set every day.", "Works offline, no ads, no sign-up."],
+    ["🧩 Logic Puzzles: 16 free puzzle games, from Sudoku and Queens to Nonogram and Bridges, with a new daily set every day.", "Works offline, no ads, no sign-up."],
     { title: "Logic Puzzles", invite: "Try it:" },
   );
 }
@@ -558,7 +670,8 @@ function updateStatus() {
 
 function drawBoard() {
   const { game } = app;
-  renderBoard(byId("board"), game.puzzleId, game.state, { hint: app.hint, finished: game.finished, regionLetters: setting("regionLetters") });
+  renderBoard(byId("board"), game.puzzleId, game.state, { hint: app.hint, nudge: app.hintNudge, finished: game.finished, regionLetters: setting("regionLetters") });
+  byId("hint-btn").textContent = app.hintNudge ? "💡 Show" : "💡 Hint";
   fitBoard(byId("board-area"), byId("board"), game.puzzleId, game.state);
   updateStatus();
 }
@@ -592,6 +705,7 @@ function showGame() {
   byId("undo-btn").hidden = !puzzle.undo;
   byId("new-btn").hidden = Boolean(game.daily || game.challenge); // these puzzles are fixed
   app.hint = null;
+  app.hintNudge = false;
   hideHintToast();
   window.scrollTo(0, 0);
   drawBoard();
@@ -609,7 +723,21 @@ function showIntroOnce() {
   app.introSeen = { ...app.introSeen, [key]: true };
   writeJson("introSeen", app.introSeen);
   stopClock();
-  showHelp(puzzleId, { onClose: () => startClock(), twist });
+  // New to a game and starting above Easy (the daily set is always Medium): offer an Easy one
+  // first. The puzzle being left isn't lost; a daily or challenge waits on Home.
+  const offerEasy = !twist && level !== "easy" && !app.stats[puzzleId];
+  showHelp(puzzleId, { onClose: () => startClock(), twist, offerEasy });
+}
+
+/** From a new game's rules: swap to an Easy puzzle of the same game. */
+function tryEasyFirst() {
+  const { game } = app;
+  const fixed = game.daily || game.challenge;
+  if (fixed) saveGame(); // the challenge keeps its own copy
+  afterClosing(() => {
+    startGame(game.puzzleId, "easy");
+    toast(fixed ? "Here's an Easy one to start. The other puzzle is still on Home." : "Here's an Easy one to start.");
+  });
 }
 
 /**
@@ -657,6 +785,7 @@ function afterMove(moved) {
   const puzzle = puzzleById(game.puzzleId);
   game.moves += moved;
   app.hint = null;
+  app.hintNudge = false;
   hideHintToast();
   if (puzzle.isWon(game.state)) finishGame(true);
   else if (puzzle.isLost?.(game.state)) finishGame(false);
@@ -717,6 +846,7 @@ function undoMove() {
   game.finished = false;
   lastResult = null;
   app.hint = null;
+  app.hintNudge = false;
   hideHintToast();
   play("undo");
   drawBoard();
@@ -734,14 +864,28 @@ function showHint() {
     return;
   }
   game.hinted = true;
+  // Two steps (unless turned off in Settings): first the squares to look at, with the reason
+  // left for the player to find; tapping again shows the answer and why.
+  const nudge = Boolean(puzzle.hintNudge && setting("twoStepHints") && app.hint === null);
   app.hint = index;
+  app.hintNudge = nudge;
   drawBoard();
   saveGame();
   play("hint");
+  if (nudge) {
+    toast("There's a step you can work out in the outlined squares. Stuck? Tap 💡 Show.", {
+      untilMove: true,
+      hint: true,
+      avoid: [...document.querySelectorAll("#board .is-hint")],
+      top: Boolean(puzzle.look.keys),
+    });
+    return;
+  }
   if (puzzle.hintInBoard?.(game.state)) return; // the board shows the words itself
   // The hint stays up until the next move, so there's time to read it.
   toast(puzzle.hintText?.(game.state, index, { regionLetters: setting("regionLetters") }) ?? "Try tapping the glowing square.", {
     untilMove: true,
+    hint: true,
     avoid: [...document.querySelectorAll("#board .is-hint")],
     top: Boolean(puzzle.look.keys),
   });
@@ -790,6 +934,11 @@ function finishGame(won) {
   if (game.challenge?.kind === "weekly") {
     app.weekly = recordWeekly(app.weekly, game.challenge.key, result);
     writeJson(KEYS.weekly, app.weekly);
+  }
+  if (game.challenge?.kind === "past") {
+    const day = game.challenge.key;
+    app.archive = { ...app.archive, [day]: { ...app.archive[day], [game.puzzleId]: result } };
+    writeJson(KEYS.archive, app.archive);
   }
   if (game.challenge?.kind === "event") {
     app.events = recordDoor(app.events, game.challenge.key, game.challenge.door, result);
@@ -849,6 +998,7 @@ function restartGame() {
   Object.assign(game, { state: puzzle.restart(game.state), moves: 0, finished: false, elapsed: keep });
   lastResult = null;
   app.hint = null;
+  app.hintNudge = false;
   hideHintToast();
   drawBoard();
   startClock();
@@ -905,8 +1055,9 @@ function runResultAction(which) {
 }
 
 /** Asks before doing something that loses progress. Resolves true for the red button. */
-function askConfirm({ title, text, ok }) {
+function askConfirm({ title, text, ok, cancel = "Keep playing" }) {
   byId("confirm-title").textContent = title;
+  byId("confirm-cancel").textContent = cancel;
   byId("confirm-text").textContent = text;
   byId("confirm-ok").textContent = ok;
   return new Promise((resolve) => {
@@ -920,8 +1071,9 @@ function askConfirm({ title, text, ok }) {
 }
 
 /** One game's rules. From the list of games (`fromGuide`), "‹ All games" and Back return to it. */
-function showHelp(puzzleId, { onClose = null, twist = false } = {}) {
+function showHelp(puzzleId, { onClose = null, twist = false, offerEasy = false } = {}) {
   const puzzle = puzzleById(puzzleId);
+  byId("help-actions").hidden = !offerEasy;
   const fromGuide = isOpen("guide-overlay");
   byId("help-title").textContent = `How to play ${puzzle.name}`;
   byId("help-back").hidden = !fromGuide;
@@ -1027,6 +1179,20 @@ function showTrophies() {
     badge(goal, { icon: gameIcon(goal.puzzle, "is-medium"), title: goal.puzzle.name, note: goal.puzzle.twist.name, colors: gameColors(goal.puzzle), extra: "<b>🌀</b>" })).join("");
   const hard = goals.filter((goal) => goal.group === "hard").map((goal) =>
     badge(goal, { icon: gameIcon(goal.puzzle, "is-medium"), title: goal.puzzle.name, note: goal.bestTime != null ? formatTime(goal.bestTime) : earned(goal) ? "Done" : "Not yet", colors: gameColors(goal.puzzle) })).join("");
+  let mastered = 0;
+  const mastery = PUZZLES.map((puzzle) => {
+    const clean = cleanSolves(app.stats, puzzle.id);
+    const { rank, next } = masteryRank(clean);
+    if (rank) mastered++;
+    const note = next ? `${clean} of ${next.need}` : "Top rank";
+    return `<li class="trophy-badge is-tappable${rank ? " is-earned" : ""}" style="--ev-a: ${gameColors(puzzle)[0]}; --ev-b: ${gameColors(puzzle)[1]}">
+      <button type="button" class="trophy-stats-btn" data-stats="${puzzle.id}" aria-label="${puzzle.name}: ${rank ? `${rank.name} rank` : "no rank yet"}, ${clean} hint-free solves. Show stats">
+        <span class="trophy-badge-emoji is-game" aria-hidden="true">${gameIcon(puzzle, "is-medium")}${rank ? `<b>${rank.emoji}</b>` : ""}</span>
+        <strong aria-hidden="true">${puzzle.name}</strong>
+        <small aria-hidden="true">${note}</small>
+      </button>
+    </li>`;
+  }).join("");
   const count = (group) => { const list = goals.filter((goal) => group.includes(goal.group)); return `${list.filter(earned).length}/${list.length}`; };
 
   byId("trophy-body").innerHTML = `
@@ -1046,6 +1212,9 @@ function showTrophies() {
     <h3 class="trophy-heading">🌀 Twists <span class="trophy-count">${count(["twist"])}</span></h3>
     <p class="trophy-tip">Solve a game's Twist level, under Hard.</p>
     <ul class="trophy-badges trophy-twists">${twists}</ul>
+    <h3 class="trophy-heading">🎖️ Mastery <span class="trophy-count">${mastered}/${PUZZLES.length}</span></h3>
+    <p class="trophy-tip">Solve a game without hints ${MASTERY.map((r) => `${r.need} times for ${r.emoji}`).join(", ").replace(/, ([^,]+)$/, " and $1")}. Tap one for its stats.</p>
+    <ul class="trophy-badges trophy-mastery">${mastery}</ul>
     <h3 class="trophy-heading">💪 Hard, no hints <span class="trophy-count">${count(["hard"])}</span></h3>
     <p class="trophy-tip">Solve a Hard puzzle without a hint. Shows your best time.</p>
     <ul class="trophy-badges trophy-hard">${hard}</ul>`;
@@ -1060,6 +1229,7 @@ const SWITCHES = {
   "set-music": "music",
   "set-vibration": "vibration",
   "set-relaxed": "relaxed",
+  "set-two-step": "twoStepHints",
   "set-auto-cross": "autoCross",
   "set-region-letters": "regionLetters",
   "set-large-text": "largeText",
@@ -1094,26 +1264,101 @@ function applyTheme(preference) {
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
 }
 
+// ---------- Back up and restore ----------
+
+function showBackup() {
+  byId("backup-status").textContent = "";
+  byId("backup-restore-status").textContent = "";
+  byId("backup-input").value = "";
+  byId("backup-share").hidden = !navigator.share;
+  openOverlay("backup-overlay", { focus: "#backup-copy" });
+}
+
+function backupStatus(id, message, error = false) {
+  const el = byId(id);
+  el.textContent = message;
+  el.classList.toggle("is-error", error);
+}
+
+async function copyBackup() {
+  saveGame(); // the puzzle in progress goes in the backup too
+  const code = makeBackup(localStorage, dateKey());
+  try {
+    await navigator.clipboard.writeText(code);
+    backupStatus("backup-status", "Copied. Paste it somewhere safe.");
+  } catch {
+    // No clipboard here: put the code in the box so it can be selected and copied by hand.
+    byId("backup-input").value = code;
+    byId("backup-input").select();
+    backupStatus("backup-status", "Copy the code from the box below.");
+  }
+}
+
+async function shareBackup() {
+  saveGame();
+  try {
+    await navigator.share({ title: "Logic Puzzles backup", text: makeBackup(localStorage, dateKey()) });
+  } catch {
+    // Closed the share sheet: nothing to do.
+  }
+}
+
+async function restoreFromCode() {
+  const backup = readBackup(byId("backup-input").value);
+  if (!backup) {
+    backupStatus("backup-restore-status", "That isn't a Logic Puzzles backup code. Check it was pasted in full.", true);
+    return;
+  }
+  const { solved, trophies, medals } = backupSummary(backup);
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const parts = [`${count(solved, "puzzle", "puzzles")} solved`, count(trophies, "trophy", "trophies"), count(medals, "weekly medal", "weekly medals")];
+  const ok = await askConfirm({
+    title: "Restore this backup?",
+    text: `${backup.day ? `Made ${backup.day}: ` : "It has "}${parts.join(", ")}. The progress on this device will be replaced.`,
+    ok: "Restore",
+    cancel: "Cancel",
+  });
+  if (!ok) return;
+  app.game = null; // don't save the current puzzle over the restored one on the way out
+  restoreBackup(localStorage, backup);
+  location.reload();
+}
+
 // ---------- Small helpers ----------
 
 let toastHandle = null;
 let toastUntilMove = false;
 
 /** Shows a short message. With `untilMove`, it stays until the next move instead of fading. */
-function toast(message, { untilMove = false, avoid = [], top = false } = {}) {
+function toast(message, { untilMove = false, avoid = [], top = false, hint = false } = {}) {
   const el = byId("toast");
   el.textContent = message;
-  // Move to the top if the message would cover any of the squares in `avoid`.
   // Held sideways the message sits beside the board (see styles.css), so it never needs to move.
   const sideways = matchMedia("(orientation: landscape) and (min-aspect-ratio: 5/4)").matches;
   // `top`: the board has its own buttons underneath (Sudoku's number keys), so the message always goes up.
-  const atTop = !sideways && (top || avoid.some((cell) => cell.getBoundingClientRect().bottom > innerHeight * 0.5));
-  el.classList.toggle("at-top", atTop);
+  // A hint always goes in the same place, just under the timer and counter, so players learn
+  // where to look; it drops to the bottom only when it would cover the squares it points at.
+  // Other messages sit at the bottom.
   // At the top (or beside the board, held sideways) it sits just under the timer and counter,
   // so they stay readable.
   const underStatus = `${document.querySelector("#game .game-status").getBoundingClientRect().bottom + 6}px`;
   const beside = sideways && !byId("game").hidden;
+  let atTop = !sideways && (top || hint);
+  el.classList.toggle("at-top", atTop);
   el.style.top = atTop || beside ? underStatus : "";
+  if (atTop && !top && avoid.length) {
+    const box = el.getBoundingClientRect();
+    const bottom = box.bottom + 20; // it's measured while still slid up, before it shows
+    const covers = avoid.some((cell) => {
+      const r = cell.getBoundingClientRect();
+      return r.bottom > box.top && r.top < bottom && r.right > box.left && r.left < box.right;
+    });
+    if (covers) {
+      atTop = false;
+      el.classList.remove("at-top");
+      el.style.top = "";
+    }
+  }
   // Beside the board the message has only the gap between the timer and the buttons. A long one
   // (or one drawn before the font has loaded, which runs wider) gets smaller text rather than
   // spilling over the buttons.
@@ -1337,6 +1582,19 @@ function init() {
     if (saved && puzzleById(saved.puzzleId)) startGame(saved.puzzleId, saved.level, { daily: saved.daily, challenge: saved.challenge, resume: saved });
   });
   byId("daily-share-btn").addEventListener("click", shareDaily);
+  byId("archive-btn").addEventListener("click", showArchive);
+  byId("level-stats").addEventListener("click", () => showStats(levelPuzzle));
+  byId("help-play").addEventListener("click", () => closeTop());
+  byId("help-easy").addEventListener("click", tryEasyFirst);
+  byId("trophy-body").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-stats]");
+    if (button) showStats(button.dataset.stats);
+  });
+  byId("daily-week").addEventListener("click", showArchive); // the week's dots lead to the days before
+  byId("archive-body").addEventListener("click", (event) => {
+    const game = event.target.closest("[data-day]");
+    if (game) playPast(game.dataset.day, game.dataset.puzzle);
+  });
   byId("challenge-track").addEventListener("scroll", () => markDots(), { passive: true });
   byId("challenge-dots").addEventListener("click", (event) => {
     const dot = event.target.closest("[data-goto]");
@@ -1402,6 +1660,10 @@ function init() {
   byId("result-secondary").addEventListener("click", () => runResultAction("secondary"));
   byId("share-app-btn").addEventListener("click", shareApp);
   byId("share-app-setting").addEventListener("click", shareApp);
+  byId("backup-setting").addEventListener("click", showBackup);
+  byId("backup-copy").addEventListener("click", copyBackup);
+  byId("backup-share").addEventListener("click", shareBackup);
+  byId("backup-restore").addEventListener("click", restoreFromCode);
   byId("result-btn").addEventListener("click", openResult);
 
   // Pause the clock while the app is in the background, and save in case it's closed.
@@ -1429,7 +1691,7 @@ async function startNewFromHome(puzzleId, level, daily = null, challenge = null)
   if (challenge) {
     // A challenge carries on from its own saved copy.
     const own = readJson(challengeSaveKey(challenge), null);
-    if (own && own.seed === challenge.seed) {
+    if (own && own.seed === challenge.seed && own.puzzleId === puzzleId) {
       startGame(puzzleId, level, { challenge, resume: own });
       return;
     }

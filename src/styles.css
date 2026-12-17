@@ -62,8 +62,10 @@
   --shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   --n1: #82b1ff; --n2: #81c784; --n3: #ff8a80; --n4: #b39ddb;
   --n5: #ffb74d; --n6: #4dd0e1; --n7: #cfd8dc; --n8: #9e9e9e;
-  --q0: #9a4f55; --q1: #a8652a; --q2: #a39222; --q3: #3f7a3a;
-  --q4: #2f62a8; --q5: #6c5aa3; --q6: #985284; --q7: #6a645c;
+  /* Brighter and further apart than a dimmed light palette, so neighbouring regions stay easy
+     to tell apart on a dark screen, and each still looks like the colour hints name. */
+  --q0: #c4444f; --q1: #d5752a; --q2: #c4a21f; --q3: #3c9a48;
+  --q4: #3576cf; --q5: #8660d0; --q6: #c24f9c; --q7: #78726b;
   --q-line: #05060f; --q-thin: rgba(0, 0, 0, 0.35);
   --nono-fill: #c9cff7; --nono-line: rgba(232, 234, 255, 0.14); --nono-thick: rgba(232, 234, 255, 0.5);
   --wood: #7a5634; --wood-edge: #5a3d22; --hole: #2c1b0c; --peg: #ff7a5c; --peg-hi: #ffc2ad;
@@ -209,6 +211,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .week-day.is-today .week-dot { background: none; border: 2px dashed var(--accent); }
 .week-day.is-today { opacity: 1; }
 .week-day.is-future { opacity: 0.6; }
+.daily-week { cursor: pointer; }
 .daily-streak { flex: 1; font-weight: 600; font-size: 0.85rem; line-height: 1.25; text-align: right; white-space: nowrap; }
 .daily-streak.is-tip { white-space: normal; min-width: 7em; font-size: 0.8rem; }
 
@@ -226,6 +229,8 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   scroll-padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 }
 .challenge-track::-webkit-scrollbar { display: none; }
+.challenge-card > * { transition: opacity 0.15s; }
+.challenge-card.is-peek > * { opacity: 0; }
 .challenge-card { flex: 0 0 calc(100% - 26px); box-sizing: border-box; scroll-snap-align: center; scroll-snap-stop: always; }
 .challenge-card:first-child { scroll-snap-align: start; }
 .challenge-card:last-child { scroll-snap-align: end; }
@@ -837,9 +842,10 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   font-size: calc(var(--cell) * 0.5); font-weight: 800;
 }
 /* Notes and Erase: big labels, but never wider than the squares the key spans
-   ("✏️ Notes off" is about 6em wide). */
+   ("✏️ Notes" is about 4.5em wide). */
 .sd-notes, .sd-erase { font-size: max(12px, min(calc(var(--cell) * 0.34), calc(var(--cell) * var(--span, 3) * 0.14))); white-space: nowrap; }
-.sd-notes.is-on { background: var(--primary); color: #fff; }
+/* Lit while on, like a pressed key, so the label never has to say "on" or "off". */
+.sd-notes.is-on { background: var(--primary); color: #fff; box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.25); }
 :root[data-theme="dark"] .sd-notes.is-on { color: #12142a; }
 .sd-digit.is-chosen { background: var(--primary-soft); color: var(--primary-dark); }
 .sd-digit.is-used { opacity: 0.35; }
@@ -1020,6 +1026,17 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   background: var(--primary-soft); color: var(--primary-dark);
 }
 #install-setting { margin-top: 8px; }
+#backup-setting { margin-bottom: 8px; }
+.backup-text { color: var(--muted); margin: 0 0 12px; line-height: 1.4; }
+.backup-heading { margin: 20px 0 6px; font-size: 1.1rem; }
+.backup-status { min-height: 1.3em; margin: 8px 0 0; font-weight: 700; color: var(--primary-dark); text-align: center; }
+.backup-status.is-error { color: #d32f2f; }
+#backup-share { margin-top: 8px; }
+.backup-input {
+  width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 10px 12px; border-radius: 14px;
+  border: 2px solid var(--primary-soft); background: var(--card, transparent); color: inherit;
+  font: 0.85rem/1.3 ui-monospace, monospace; resize: vertical; word-break: break-all;
+}
 .install-steps { margin: 0; padding-left: 22px; line-height: 1.5; }
 .install-steps li { margin: 6px 0; }
 .share-icon { display: inline-block; padding: 0 4px; border: 1.5px solid currentColor; border-radius: 4px; font-size: 0.85em; }
@@ -1170,7 +1187,15 @@ body:has(#game:not([hidden])) {
 }
 #game .status-item { background: color-mix(in srgb, var(--game) 14%, var(--card)); color: color-mix(in srgb, var(--game) 55%, var(--text)); box-shadow: none; }
 :root[data-theme="dark"] #game .status-item { background: color-mix(in srgb, var(--game) 28%, var(--card)); color: color-mix(in srgb, var(--game) 30%, var(--text)); }
-#game #new-btn { background: color-mix(in srgb, var(--game) 70%, #000); color: #fff; }
+/* New throws away the puzzle in progress, so it looks like the other buttons; Hint (or Result,
+   once the puzzle is over) carries the game's colour as the button a stuck player looks for. */
+#game #hint-btn, #game #result-btn {
+  background: color-mix(in srgb, var(--game) 16%, var(--card)); color: color-mix(in srgb, var(--game) 60%, var(--text));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--game) 45%, transparent), var(--shadow);
+}
+:root[data-theme="dark"] #game #hint-btn, :root[data-theme="dark"] #game #result-btn {
+  background: color-mix(in srgb, var(--game) 30%, var(--card)); color: color-mix(in srgb, var(--game) 25%, var(--text));
+}
 @media (orientation: landscape) and (min-aspect-ratio: 5/4) {
   body:has(#game:not([hidden])) { background-position: 0 0, center, center; }
   #game .board-area { padding: var(--tray-w); }
@@ -1373,6 +1398,10 @@ body:has(#game:not([hidden])) {
 :root[data-theme="dark"] #game .queen { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.08); }
 #game .board-queens { --q-line: #5b3a1e; }
 :root[data-theme="dark"] #game .board-queens { --q-line: #e8d7c0; }
+/* Hint: a steady orange outline with a dark ring inside (light ring in dark mode), so it shows on
+   every region colour, yellow included. */
+#game .board-queens .queen.is-hint { outline: 3px solid #ff6d00; outline-offset: -3px; box-shadow: inset 0 0 0 6px #1f2350; animation: none; z-index: 1; }
+:root[data-theme="dark"] #game .board-queens .queen.is-hint { box-shadow: inset 0 0 0 6px #fff3dc; }
 #game .queen.is-clash { background-image: repeating-linear-gradient(45deg, var(--danger) 0 6px, transparent 6px 12px); }
 
 /* Hint outlines on the themed boards get a dark ring beside the orange, so they show on felt,
@@ -1477,3 +1506,54 @@ body:has(#game:not([hidden])) {
   border: 0; border-radius: 999px; min-height: 44px; padding: 8px 16px; font-weight: 700;
   background: var(--primary-soft); color: var(--primary-dark);
 }
+
+/* Past dailies: a day per row, newest first, its four games as tappable chips. */
+.archive-note { color: var(--muted); margin: 0 0 10px; line-height: 1.35; }
+.archive-day { padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+.archive-day h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-size: 1rem; }
+.archive-count { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+.archive-day.is-complete .archive-count { color: color-mix(in srgb, #43a047 75%, var(--text)); }
+.archive-games { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.archive-game {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 64px; padding: 6px 2px;
+  border: 0; border-radius: 12px; background: var(--primary-soft); color: var(--text); font-weight: 700; font-size: 0.72rem;
+}
+.archive-game.is-done { opacity: 0.6; }
+.archive-name { line-height: 1.1; text-align: center; }
+
+/* Mastery: a medal on a game's tile, its stats pop-up, and the trophy shelf. */
+.tile-rank { position: absolute; top: 3px; left: 4px; font-size: 1rem; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); }
+.sheet-links { display: flex; justify-content: center; gap: 22px; margin: 0; }
+.sheet-links .sheet-rules { display: inline-block; margin: 10px 0 0; }
+.trophy-badge.is-tappable { padding: 0; }
+.trophy-stats-btn {
+  all: unset; box-sizing: border-box; width: 100%; padding: 8px 2px; cursor: pointer; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.trophy-stats-btn:focus-visible { outline: 3px solid var(--primary); }
+.stats-rank { background: var(--primary-soft); border-radius: 16px; padding: 12px 14px; margin-bottom: 6px; }
+.stats-rank-title { margin: 0; font-weight: 800; font-size: 1.15rem; }
+.stats-rank-text { margin: 2px 0 8px; color: var(--muted); font-size: 0.9rem; }
+.stats-meter { height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
+.stats-meter span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffca28, #ff8f00); }
+.stats-ranks { display: flex; justify-content: space-between; margin: 8px 0 0; padding: 0; list-style: none; }
+.stats-ranks li { display: flex; align-items: center; gap: 4px; font-size: 1.2rem; filter: grayscale(1); opacity: 0.45; }
+.stats-ranks li.is-earned { filter: none; opacity: 1; }
+.stats-ranks small { font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+.stats-level { padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+.stats-level h3 { margin: 0 0 6px; font-size: 1rem; }
+.stats-level h3 small { color: var(--muted); font-weight: 600; font-size: 0.8rem; margin-left: 4px; }
+.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.stats-grid div { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border-radius: 12px; background: var(--primary-soft); }
+.stats-grid span { font-size: 0.72rem; color: var(--muted); font-weight: 600; }
+.stats-grid strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.stats-bars { display: flex; align-items: flex-end; gap: 4px; height: 44px; margin: 8px 0 0; padding: 0; list-style: none; }
+.stats-bars li { flex: 1; height: var(--h); border-radius: 4px 4px 1px 1px; background: color-mix(in srgb, var(--primary) 55%, transparent); }
+.stats-bars li.is-best { background: #ffb300; }
+.stats-none { color: var(--muted); font-size: 0.88rem; margin: 0; }
+.stats-body > .stats-none:last-child, #stats-body > .stats-none:last-child { margin-top: 10px; }
+
+/* A new game's rules, when it starts above Easy: play, or try an Easy one first. */
+.help-actions { padding-top: 4px; }
+.help-actions .play-big { margin-top: 10px; }
+.help-actions .install-setting-btn { margin-top: 8px; }
