@@ -673,8 +673,11 @@ const codeBreaker = {
       return { row: Math.ceil(colors / 2) + 1, col: cols + 2, span: 2 };
     }
     if (index < slots + colors) {
+      // Rows of equal length, centred (six colors as 3 + 3, eight as 4 + 4), never one left over.
+      const rows = Math.ceil(colors / cols);
+      const perRow = Math.ceil(colors / rows);
       const c = index - slots;
-      return { row: maxGuesses + 2 + Math.floor(c / cols), col: (c % cols) + 1 };
+      return { row: maxGuesses + 2 + Math.floor(c / perRow), col: (c % perRow) + 1 + Math.floor((cols - perRow) / 2) };
     }
     return { row: maxGuesses + 2 + Math.ceil(colors / cols), col: 1, span: cols };
   },

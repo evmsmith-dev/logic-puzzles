@@ -1144,7 +1144,8 @@ test("Sudoku: pick a square and a number, notes, repeats turn red, and hints sol
   await expect(square).toHaveText("");
   // Notes.
   await h.tapCell(page, keys.notes);
-  await expect(page.locator(`#board [data-index="${keys.notes}"]`)).toHaveText(/Notes on/);
+  await expect(page.locator(`#board [data-index="${keys.notes}"]`)).toHaveClass(/is-on/);
+  await expect(page.locator(`#board [data-index="${keys.notes}"]`)).toHaveAttribute("aria-label", "Notes on");
   await h.tapCell(page, keys.digit(1));
   await h.tapCell(page, keys.digit(5));
   await expect(square).toHaveClass(/has-notes/);

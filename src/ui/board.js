@@ -198,7 +198,7 @@ function sudokuCell(state, i, { clashes, hinted }) {
   const keys = sudokuKeys(state);
   const chosen = selected === null ? 0 : marks[selected];
   if (i >= keys.squares) {
-    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: `✏️ Notes ${notesMode ? "on" : "off"}` };
+    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: "✏️ Notes" };
     if (i === keys.erase) return { className: "cell sd-key sd-erase", label: "Erase", text: "⌫ Erase" };
     const digit = i - keys.squares + 1;
     const used = marks.filter((v) => v === digit).length >= size;
@@ -368,7 +368,7 @@ function cagesCell(state, i, { clashes, hinted }) {
   const keys = sudokuKeys(state);
   const chosen = selected === null ? 0 : marks[selected];
   if (i >= keys.squares) {
-    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: `✏️ Notes ${notesMode ? "on" : "off"}` };
+    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: "✏️ Notes" };
     if (i === keys.erase) return { className: "cell sd-key sd-erase", label: "Erase", text: "⌫ Erase" };
     const digit = i - keys.squares + 1;
     const used = marks.filter((v) => v === digit).length >= size;

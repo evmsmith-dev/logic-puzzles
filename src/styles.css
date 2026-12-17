@@ -226,6 +226,8 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   scroll-padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 }
 .challenge-track::-webkit-scrollbar { display: none; }
+.challenge-card > * { transition: opacity 0.15s; }
+.challenge-card.is-peek > * { opacity: 0; }
 .challenge-card { flex: 0 0 calc(100% - 26px); box-sizing: border-box; scroll-snap-align: center; scroll-snap-stop: always; }
 .challenge-card:first-child { scroll-snap-align: start; }
 .challenge-card:last-child { scroll-snap-align: end; }
@@ -837,9 +839,10 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   font-size: calc(var(--cell) * 0.5); font-weight: 800;
 }
 /* Notes and Erase: big labels, but never wider than the squares the key spans
-   ("✏️ Notes off" is about 6em wide). */
+   ("✏️ Notes" is about 4.5em wide). */
 .sd-notes, .sd-erase { font-size: max(12px, min(calc(var(--cell) * 0.34), calc(var(--cell) * var(--span, 3) * 0.14))); white-space: nowrap; }
-.sd-notes.is-on { background: var(--primary); color: #fff; }
+/* Lit while on, like a pressed key, so the label never has to say "on" or "off". */
+.sd-notes.is-on { background: var(--primary); color: #fff; box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.25); }
 :root[data-theme="dark"] .sd-notes.is-on { color: #12142a; }
 .sd-digit.is-chosen { background: var(--primary-soft); color: var(--primary-dark); }
 .sd-digit.is-used { opacity: 0.35; }
@@ -1181,7 +1184,15 @@ body:has(#game:not([hidden])) {
 }
 #game .status-item { background: color-mix(in srgb, var(--game) 14%, var(--card)); color: color-mix(in srgb, var(--game) 55%, var(--text)); box-shadow: none; }
 :root[data-theme="dark"] #game .status-item { background: color-mix(in srgb, var(--game) 28%, var(--card)); color: color-mix(in srgb, var(--game) 30%, var(--text)); }
-#game #new-btn { background: color-mix(in srgb, var(--game) 70%, #000); color: #fff; }
+/* New throws away the puzzle in progress, so it looks like the other buttons; Hint (or Result,
+   once the puzzle is over) carries the game's colour as the button a stuck player looks for. */
+#game #hint-btn, #game #result-btn {
+  background: color-mix(in srgb, var(--game) 16%, var(--card)); color: color-mix(in srgb, var(--game) 60%, var(--text));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--game) 45%, transparent), var(--shadow);
+}
+:root[data-theme="dark"] #game #hint-btn, :root[data-theme="dark"] #game #result-btn {
+  background: color-mix(in srgb, var(--game) 30%, var(--card)); color: color-mix(in srgb, var(--game) 25%, var(--text));
+}
 @media (orientation: landscape) and (min-aspect-ratio: 5/4) {
   body:has(#game:not([hidden])) { background-position: 0 0, center, center; }
   #game .board-area { padding: var(--tray-w); }

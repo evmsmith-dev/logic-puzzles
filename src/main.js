@@ -400,6 +400,9 @@ function showCard(name, { instant = false } = {}) {
 function markDots() {
   const current = currentCard();
   for (const dot of byId("challenge-dots").children) dot.setAttribute("aria-current", String(dot.dataset.goto === current));
+  // The cards beside the one showing peek in as colour only, so their cut-off words don't look
+  // like a layout glitch.
+  for (const card of byId("challenge-track").querySelectorAll(".challenge-card")) card.classList.toggle("is-peek", card.dataset.card !== current);
 }
 
 /** The words and buttons of a solved challenge's result pop-up. */
@@ -743,6 +746,7 @@ function showHint() {
   // The hint stays up until the next move, so there's time to read it.
   toast(puzzle.hintText?.(game.state, index, { regionLetters: setting("regionLetters") }) ?? "Try tapping the glowing square.", {
     untilMove: true,
+    hint: true,
     avoid: [...document.querySelectorAll("#board .is-hint")],
     top: Boolean(puzzle.look.keys),
   });
@@ -1162,20 +1166,35 @@ let toastHandle = null;
 let toastUntilMove = false;
 
 /** Shows a short message. With `untilMove`, it stays until the next move instead of fading. */
-function toast(message, { untilMove = false, avoid = [], top = false } = {}) {
+function toast(message, { untilMove = false, avoid = [], top = false, hint = false } = {}) {
   const el = byId("toast");
   el.textContent = message;
-  // Move to the top if the message would cover any of the squares in `avoid`.
   // Held sideways the message sits beside the board (see styles.css), so it never needs to move.
   const sideways = matchMedia("(orientation: landscape) and (min-aspect-ratio: 5/4)").matches;
   // `top`: the board has its own buttons underneath (Sudoku's number keys), so the message always goes up.
-  const atTop = !sideways && (top || avoid.some((cell) => cell.getBoundingClientRect().bottom > innerHeight * 0.5));
-  el.classList.toggle("at-top", atTop);
+  // A hint always goes in the same place, just under the timer and counter, so players learn
+  // where to look; it drops to the bottom only when it would cover the squares it points at.
+  // Other messages sit at the bottom.
   // At the top (or beside the board, held sideways) it sits just under the timer and counter,
   // so they stay readable.
   const underStatus = `${document.querySelector("#game .game-status").getBoundingClientRect().bottom + 6}px`;
   const beside = sideways && !byId("game").hidden;
+  let atTop = !sideways && (top || hint);
+  el.classList.toggle("at-top", atTop);
   el.style.top = atTop || beside ? underStatus : "";
+  if (atTop && !top && avoid.length) {
+    const box = el.getBoundingClientRect();
+    const bottom = box.bottom + 20; // it's measured while still slid up, before it shows
+    const covers = avoid.some((cell) => {
+      const r = cell.getBoundingClientRect();
+      return r.bottom > box.top && r.top < bottom && r.right > box.left && r.left < box.right;
+    });
+    if (covers) {
+      atTop = false;
+      el.classList.remove("at-top");
+      el.style.top = "";
+    }
+  }
   // Beside the board the message has only the gap between the timer and the buttons. A long one
   // (or one drawn before the font has loaded, which runs wider) gets smaller text rather than
   // spilling over the buttons.
