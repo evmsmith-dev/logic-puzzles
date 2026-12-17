@@ -7,6 +7,7 @@ export const KEYS = {
   daily: "daily",
   weekly: "weekly",
   events: "events",
+  archive: "archive",
   trophies: "trophies",
   current: "current",
   theme: "theme",

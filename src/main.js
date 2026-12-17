@@ -25,6 +25,7 @@ const app = {
   stats: readJson(KEYS.stats, {}),
   daily: readJson(KEYS.daily, {}),
   weekly: readJson(KEYS.weekly, {}), // the weekly big one solved, by its week's Monday
+  archive: readJson(KEYS.archive, {}), // past dailies played later: { [day]: { [puzzleId]: result } }
   events: readJson(KEYS.events, {}), // event doors solved: { [eventId]: { [door]: result } }
   trophies: readJson(KEYS.trophies, {}), // trophies earned, kept for good: { [id]: day earned }
   levels: readJson("levels", {}), // last level chosen per puzzle
@@ -249,8 +250,59 @@ const eventById = (id) => findEvent(id);
 
 /** The name a challenge goes by on the game screen and the Continue card. */
 function challengeName(challenge) {
+  if (challenge.kind === "past") return `Daily · ${shortDate(challenge.key)}`;
   if (challenge.kind === "weekly") return `Weekly big one · ${weekRange(challenge.key)}`;
   return `${eventById(challenge.key)?.name ?? "Event"} · Door ${challenge.door}`;
+}
+
+// ---------- Past dailies ----------
+
+const ARCHIVE_DAYS = 28;
+
+/** A past day's daily puzzle, played later: the same puzzle as on the day, kept apart from the streak. */
+const pastChallenge = (day) => ({ kind: "past", key: day, seed: day });
+
+/**
+ * A past day's set: the latest rotation, the set everyone with this version had that day,
+ * unless that day was played here with an older set (see dailyIds), which it then keeps.
+ */
+function pastIds(day) {
+  const latest = dailyRotation(day).map((puzzle) => puzzle.id);
+  const played = Object.keys(app.daily[day] || {});
+  return played.every((id) => latest.includes(id)) ? latest : dailyIds(day);
+}
+
+/** Solved on the day, or later from the past dailies. */
+const pastResult = (day, puzzleId) => app.daily[day]?.[puzzleId] || app.archive[day]?.[puzzleId] || null;
+
+function showArchive() {
+  const today = dateKey();
+  const rows = [];
+  for (let i = 1; i <= ARCHIVE_DAYS; i++) {
+    const day = addDays(today, -i);
+    const ids = pastIds(day);
+    const done = ids.filter((id) => pastResult(day, id)).length;
+    const games = ids.map((id) => {
+      const puzzle = puzzleById(id);
+      const result = pastResult(day, id);
+      return `<button type="button" class="archive-game${result ? " is-done" : ""}" data-day="${day}" data-puzzle="${id}" aria-label="${puzzle.name}, ${shortDate(day)}${result ? `, solved in ${formatTime(result.time)}` : ""}">
+        ${gameIcon(puzzle, "is-daily")}<span class="archive-name">${result ? `✓ ${formatTime(result.time)}` : puzzle.name}</span></button>`;
+    }).join("");
+    rows.push(`<section class="archive-day${done === ids.length ? " is-complete" : ""}">
+      <h3>${i === 1 ? "Yesterday" : shortDate(day)} <span class="archive-count">${done === ids.length ? "✓ All done" : `${done}/${ids.length}`}</span></h3>
+      <div class="archive-games">${games}</div></section>`);
+  }
+  byId("archive-body").innerHTML = rows.join("");
+  byId("archive-body").scrollTop = 0;
+  openOverlay("archive-overlay");
+}
+
+function playPast(day, puzzleId) {
+  if (pastResult(day, puzzleId)) {
+    toast("Already solved. Pick one without a ✓.");
+    return;
+  }
+  afterClosing(() => startNewFromHome(puzzleId, DAILY_LEVEL, null, pastChallenge(day)));
 }
 
 function weeklyChallenge(today) {
@@ -409,6 +461,16 @@ function markDots() {
 function challengeResult(challenge, bestNote, winText = "") {
   const lead = winText ? `${winText} ` : "";
   const home = ["Home", () => backToHome()];
+  if (challenge.kind === "past") {
+    const day = challenge.key;
+    const left = pastIds(day).filter((id) => !pastResult(day, id));
+    if (!left.length) return { text: `${lead}${bestNote ? `${bestNote} ` : ""}That's every daily from ${shortDate(day)}.`, primary: home };
+    return {
+      text: `${lead}${bestNote ? `${bestNote} ` : ""}${left.length} more from ${shortDate(day)}.`,
+      primary: ["Next puzzle", () => startGame(left[0], DAILY_LEVEL, { challenge: pastChallenge(day) })],
+      secondary: home,
+    };
+  }
   if (challenge.kind === "weekly") {
     const run = weeklyRun(app.weekly, dateKey());
     return {
@@ -796,6 +858,11 @@ function finishGame(won) {
     app.weekly = recordWeekly(app.weekly, game.challenge.key, result);
     writeJson(KEYS.weekly, app.weekly);
   }
+  if (game.challenge?.kind === "past") {
+    const day = game.challenge.key;
+    app.archive = { ...app.archive, [day]: { ...app.archive[day], [game.puzzleId]: result } };
+    writeJson(KEYS.archive, app.archive);
+  }
   if (game.challenge?.kind === "event") {
     app.events = recordDoor(app.events, game.challenge.key, game.challenge.door, result);
     writeJson(KEYS.events, app.events);
@@ -966,6 +1033,7 @@ function showGuide() {
         <li>${cap(inWords(dailyToday().length))} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles a day, the same for everyone. Finish them all to keep your streak.</li>
         <li>🧊 ${FREEZE_EVERY} days in a row earns a freeze (hold up to ${MAX_FREEZES}). It saves your streak if you miss a day.</li>
         <li>💡 A puzzle solved with a hint doesn't set a best time.</li>
+        <li>📅 Missed a day? <strong>Past dailies</strong> (under the puzzles on Home, or tap the week's dots) has the last four weeks, for fun; they don't change your streak.</li>
         <li>⛰️ Swipe the Today card for more challenges: a big Hard puzzle each week (solve it for a 🏅) and events with a door a day. These never affect your streak.</li>
       </ul>
     </section>
@@ -1418,6 +1486,12 @@ function init() {
     if (saved && puzzleById(saved.puzzleId)) startGame(saved.puzzleId, saved.level, { daily: saved.daily, challenge: saved.challenge, resume: saved });
   });
   byId("daily-share-btn").addEventListener("click", shareDaily);
+  byId("archive-btn").addEventListener("click", showArchive);
+  byId("daily-week").addEventListener("click", showArchive); // the week's dots lead to the days before
+  byId("archive-body").addEventListener("click", (event) => {
+    const game = event.target.closest("[data-day]");
+    if (game) playPast(game.dataset.day, game.dataset.puzzle);
+  });
   byId("challenge-track").addEventListener("scroll", () => markDots(), { passive: true });
   byId("challenge-dots").addEventListener("click", (event) => {
     const dot = event.target.closest("[data-goto]");
@@ -1514,7 +1588,7 @@ async function startNewFromHome(puzzleId, level, daily = null, challenge = null)
   if (challenge) {
     // A challenge carries on from its own saved copy.
     const own = readJson(challengeSaveKey(challenge), null);
-    if (own && own.seed === challenge.seed) {
+    if (own && own.seed === challenge.seed && own.puzzleId === puzzleId) {
       startGame(puzzleId, level, { challenge, resume: own });
       return;
     }

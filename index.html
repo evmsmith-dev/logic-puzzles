@@ -82,6 +82,7 @@
 
     <p class="home-foot">
       <button type="button" id="help-btn" class="link-button">How to play</button>
+      <button type="button" id="archive-btn" class="link-button">Past dailies</button>
       <button type="button" id="share-app-btn" class="link-button">Share with a friend</button>
     </p>
   </main>
@@ -139,6 +140,17 @@
       <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
       <h2 id="trophy-title">🏆 Trophies</h2>
       <div id="trophy-body" class="help-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== Past dailies ==================== -->
+  <div id="archive-overlay" class="overlay" hidden>
+    <div class="overlay-backdrop" data-close></div>
+    <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="archive-title">
+      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <h2 id="archive-title">📅 Past dailies</h2>
+      <p class="archive-note">Play any daily from the last four weeks, for fun. They don't change your streak.</p>
+      <div id="archive-body" class="help-body"></div>
     </div>
   </div>
 
@@ -220,7 +232,7 @@
       <h3 class="backup-heading">Restore</h3>
       <p class="backup-text">On a new phone, or after clearing the browser, paste your code here. It replaces the progress on this device.</p>
       <label class="visually-hidden" for="backup-input">Backup code</label>
-      <textarea id="backup-input" class="backup-input" rows="3" placeholder="Paste a backup code (starts with LP1:)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <textarea id="backup-input" class="backup-input" rows="3" placeholder="Paste your backup code here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
       <button type="button" id="backup-restore" class="install-setting-btn">Restore</button>
       <p id="backup-restore-status" class="backup-status" role="status"></p>
     </div>
