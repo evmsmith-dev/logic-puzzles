@@ -48,3 +48,20 @@ test("the challenge card peeking from the edge shows its colour, not cut-off wor
   await expect(page.locator('[data-card="today"]')).not.toHaveClass(/is-peek/);
   await expect(page.locator(".challenge-card.is-peek > :not(.cc-snow)").first()).toHaveCSS("opacity", "0");
 });
+
+test("Queens in dark mode: regions use bright, distinct colours, and the hint ring shows on each", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await h.openApp(page);
+  await h.play(page, "queens", "hard");
+  const colours = await page.locator("#board .queen").evaluateAll((cells) => [...new Set(cells.map((c) => getComputedStyle(c).backgroundColor))]);
+  expect(colours.length).toBe(8);
+  // Every region colour is bright enough to read as its colour name, not a muddy brown.
+  for (const c of colours) {
+    const [r, g, b] = c.match(/\d+/g).map(Number);
+    expect(Math.max(r, g, b)).toBeGreaterThan(110);
+  }
+  await page.locator("#hint-btn").click();
+  const hint = page.locator("#board .queen.is-hint").first();
+  await expect(hint).toHaveCSS("outline-color", "rgb(255, 109, 0)");
+  await expect(hint).toHaveCSS("animation-name", "none");
+});
