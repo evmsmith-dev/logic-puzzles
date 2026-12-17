@@ -16,7 +16,10 @@ export async function openApp(page, { help = false, storage = {}, day = TODAY } 
       localStorage.setItem("logicPuzzles_helpSeen", "true");
       localStorage.setItem("logicPuzzles_introSeen", JSON.stringify(intros));
     }
-    for (const [key, value] of Object.entries(storage)) localStorage.setItem(`logicPuzzles_${key}`, JSON.stringify(value));
+    // Hints show their answer straight away, so tests can follow them one tap each; tests of the
+    // two-step hint pass settings of their own.
+    const all = { ...storage, settings: { twoStepHints: false, ...storage.settings } };
+    for (const [key, value] of Object.entries(all)) localStorage.setItem(`logicPuzzles_${key}`, JSON.stringify(value));
   }, { help, storage, intros: ALL_INTROS });
   await page.clock.install({ time: new Date(`${day}T10:00:00`) });
   await page.goto("index.html");

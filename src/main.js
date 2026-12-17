@@ -34,6 +34,7 @@ const app = {
   game: null, // { puzzleId, level, seed, daily, challenge, state, moves, elapsed, hinted, finished }
   flagMode: false,
   hint: null,
+  hintNudge: false, // the hint is at its first step: squares outlined, answer kept back
 };
 
 // ---------- Daily set ----------
@@ -669,7 +670,8 @@ function updateStatus() {
 
 function drawBoard() {
   const { game } = app;
-  renderBoard(byId("board"), game.puzzleId, game.state, { hint: app.hint, finished: game.finished, regionLetters: setting("regionLetters") });
+  renderBoard(byId("board"), game.puzzleId, game.state, { hint: app.hint, nudge: app.hintNudge, finished: game.finished, regionLetters: setting("regionLetters") });
+  byId("hint-btn").textContent = app.hintNudge ? "💡 Show" : "💡 Hint";
   fitBoard(byId("board-area"), byId("board"), game.puzzleId, game.state);
   updateStatus();
 }
@@ -703,6 +705,7 @@ function showGame() {
   byId("undo-btn").hidden = !puzzle.undo;
   byId("new-btn").hidden = Boolean(game.daily || game.challenge); // these puzzles are fixed
   app.hint = null;
+  app.hintNudge = false;
   hideHintToast();
   window.scrollTo(0, 0);
   drawBoard();
@@ -768,6 +771,7 @@ function afterMove(moved) {
   const puzzle = puzzleById(game.puzzleId);
   game.moves += moved;
   app.hint = null;
+  app.hintNudge = false;
   hideHintToast();
   if (puzzle.isWon(game.state)) finishGame(true);
   else if (puzzle.isLost?.(game.state)) finishGame(false);
@@ -828,6 +832,7 @@ function undoMove() {
   game.finished = false;
   lastResult = null;
   app.hint = null;
+  app.hintNudge = false;
   hideHintToast();
   play("undo");
   drawBoard();
@@ -845,10 +850,23 @@ function showHint() {
     return;
   }
   game.hinted = true;
+  // Two steps (unless turned off in Settings): first the squares to look at, with the reason
+  // left for the player to find; tapping again shows the answer and why.
+  const nudge = Boolean(puzzle.hintNudge && setting("twoStepHints") && app.hint === null);
   app.hint = index;
+  app.hintNudge = nudge;
   drawBoard();
   saveGame();
   play("hint");
+  if (nudge) {
+    toast("There's a step you can work out in the outlined squares. Stuck? Tap 💡 Show.", {
+      untilMove: true,
+      hint: true,
+      avoid: [...document.querySelectorAll("#board .is-hint")],
+      top: Boolean(puzzle.look.keys),
+    });
+    return;
+  }
   if (puzzle.hintInBoard?.(game.state)) return; // the board shows the words itself
   // The hint stays up until the next move, so there's time to read it.
   toast(puzzle.hintText?.(game.state, index, { regionLetters: setting("regionLetters") }) ?? "Try tapping the glowing square.", {
@@ -966,6 +984,7 @@ function restartGame() {
   Object.assign(game, { state: puzzle.restart(game.state), moves: 0, finished: false, elapsed: keep });
   lastResult = null;
   app.hint = null;
+  app.hintNudge = false;
   hideHintToast();
   drawBoard();
   startClock();
@@ -1078,7 +1097,6 @@ function showGuide() {
         <li>${cap(inWords(dailyToday().length))} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles a day, the same for everyone. Finish them all to keep your streak.</li>
         <li>🧊 ${FREEZE_EVERY} days in a row earns a freeze (hold up to ${MAX_FREEZES}). It saves your streak if you miss a day.</li>
         <li>💡 A puzzle solved with a hint doesn't set a best time.</li>
-        <li>📅 Missed a day? <strong>Past dailies</strong> (under the puzzles on Home, or tap the week's dots) has the last four weeks, for fun; they don't change your streak.</li>
         <li>⛰️ Swipe the Today card for more challenges: a big Hard puzzle each week (solve it for a 🏅) and events with a door a day. These never affect your streak.</li>
       </ul>
     </section>
@@ -1196,6 +1214,7 @@ const SWITCHES = {
   "set-music": "music",
   "set-vibration": "vibration",
   "set-relaxed": "relaxed",
+  "set-two-step": "twoStepHints",
   "set-auto-cross": "autoCross",
   "set-region-letters": "regionLetters",
   "set-large-text": "largeText",

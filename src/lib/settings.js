@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS = {
   regionLetters: false, // Queens: a letter in each colored region
   largeText: false,
   relaxed: false, // hide the timer
+  twoStepHints: true, // a hint first outlines where to look, then shows the answer
 };
 
 let current = { ...DEFAULT_SETTINGS, ...readJson("settings", {}) };
