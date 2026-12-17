@@ -723,7 +723,21 @@ function showIntroOnce() {
   app.introSeen = { ...app.introSeen, [key]: true };
   writeJson("introSeen", app.introSeen);
   stopClock();
-  showHelp(puzzleId, { onClose: () => startClock(), twist });
+  // New to a game and starting above Easy (the daily set is always Medium): offer an Easy one
+  // first. The puzzle being left isn't lost; a daily or challenge waits on Home.
+  const offerEasy = !twist && level !== "easy" && !app.stats[puzzleId];
+  showHelp(puzzleId, { onClose: () => startClock(), twist, offerEasy });
+}
+
+/** From a new game's rules: swap to an Easy puzzle of the same game. */
+function tryEasyFirst() {
+  const { game } = app;
+  const fixed = game.daily || game.challenge;
+  if (fixed) saveGame(); // the challenge keeps its own copy
+  afterClosing(() => {
+    startGame(game.puzzleId, "easy");
+    toast(fixed ? "Here's an Easy one to start. The other puzzle is still on Home." : "Here's an Easy one to start.");
+  });
 }
 
 /**
@@ -1057,8 +1071,9 @@ function askConfirm({ title, text, ok, cancel = "Keep playing" }) {
 }
 
 /** One game's rules. From the list of games (`fromGuide`), "‹ All games" and Back return to it. */
-function showHelp(puzzleId, { onClose = null, twist = false } = {}) {
+function showHelp(puzzleId, { onClose = null, twist = false, offerEasy = false } = {}) {
   const puzzle = puzzleById(puzzleId);
+  byId("help-actions").hidden = !offerEasy;
   const fromGuide = isOpen("guide-overlay");
   byId("help-title").textContent = `How to play ${puzzle.name}`;
   byId("help-back").hidden = !fromGuide;
@@ -1569,6 +1584,8 @@ function init() {
   byId("daily-share-btn").addEventListener("click", shareDaily);
   byId("archive-btn").addEventListener("click", showArchive);
   byId("level-stats").addEventListener("click", () => showStats(levelPuzzle));
+  byId("help-play").addEventListener("click", () => closeTop());
+  byId("help-easy").addEventListener("click", tryEasyFirst);
   byId("trophy-body").addEventListener("click", (event) => {
     const button = event.target.closest("[data-stats]");
     if (button) showStats(button.dataset.stats);

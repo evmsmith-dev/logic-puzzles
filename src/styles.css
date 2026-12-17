@@ -1552,3 +1552,8 @@ body:has(#game:not([hidden])) {
 .stats-bars li.is-best { background: #ffb300; }
 .stats-none { color: var(--muted); font-size: 0.88rem; margin: 0; }
 .stats-body > .stats-none:last-child, #stats-body > .stats-none:last-child { margin-top: 10px; }
+
+/* A new game's rules, when it starts above Easy: play, or try an Easy one first. */
+.help-actions { padding-top: 4px; }
+.help-actions .play-big { margin-top: 10px; }
+.help-actions .install-setting-btn { margin-top: 8px; }

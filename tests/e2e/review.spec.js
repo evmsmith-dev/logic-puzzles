@@ -131,3 +131,31 @@ test("two-step hints can be turned off, and games where the hint is the move sho
   await page.locator("#hint-btn").click();
   await expect(page.locator("#board .hint-digit")).toHaveCount(1);
 });
+
+test("new to a daily game: its rules offer an Easy one first, and the daily waits on Home", async ({ page }) => {
+  await h.openApp(page, { help: true });
+  await page.locator("#daily-next-btn").click();
+  await expect(page.locator("#help-overlay")).toBeVisible();
+  await expect(page.locator("#help-actions")).toBeVisible();
+  await page.locator("#help-easy").click();
+  await expect(page.locator("#help-overlay")).toBeHidden();
+  await expect(page.locator("#game-level")).toContainText("Easy");
+  await expect(page.locator("#toast")).toContainText("Easy one to start");
+  await page.locator("#game-back-btn").click();
+  await expect(page.locator("#daily-count")).toContainText("0/4"); // still to play
+});
+
+test("the Easy offer only shows for a game never played, above Easy", async ({ page }) => {
+  await h.openApp(page, { help: true, storage: { stats: { sudoku: { easy: { solved: 1, bestTime: 1, bestMoves: 1 } } } } });
+  await h.play(page, "sudoku", "medium");
+  await expect(page.locator("#help-overlay")).toBeVisible();
+  await expect(page.locator("#help-actions")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await page.locator("#game-back-btn").click();
+  await h.play(page, "queens", "easy");
+  await expect(page.locator("#help-actions")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await page.locator("#game-back-btn").click();
+  await h.play(page, "queens", "hard"); // rules already seen: no pop-up at all
+  await expect(page.locator("#help-overlay")).toBeHidden();
+});
