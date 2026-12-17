@@ -6,6 +6,7 @@ import { addDays, dateKey, newSeed } from "./lib/random.js";
 import { bestWeeklyRun, currentEvent, findEvent, holidayBadges, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
 import { STREAK_MILESTONES, earnTrophies, levelDone, trophyGoals, trophyName } from "./lib/trophies.js";
 import { KEYS, readJson, requestPersistentStorage, writeJson } from "./storage.js";
+import { backupSummary, makeBackup, readBackup, restoreBackup } from "./lib/backup.js";
 import { getSettings, onSettingsChange, setting, updateSettings } from "./lib/settings.js";
 import { audioSettingsChanged, play, setMood, unlockAudio } from "./ui/audio.js";
 import { animateMove, fitBoard, playSolve, renderBoard } from "./ui/board.js";
@@ -453,7 +454,7 @@ async function shareText(lines, { title, invite = "Play free:" } = {}) {
 /** "Share the app" on Home and in Settings. */
 function shareApp() {
   return shareText(
-    ["🧩 Logic Puzzles: 12 free puzzle games, from Sudoku and Queens to Nonogram and Bridges, with a new daily set every day.", "Works offline, no ads, no sign-up."],
+    ["🧩 Logic Puzzles: 16 free puzzle games, from Sudoku and Queens to Nonogram and Bridges, with a new daily set every day.", "Works offline, no ads, no sign-up."],
     { title: "Logic Puzzles", invite: "Try it:" },
   );
 }
@@ -905,8 +906,9 @@ function runResultAction(which) {
 }
 
 /** Asks before doing something that loses progress. Resolves true for the red button. */
-function askConfirm({ title, text, ok }) {
+function askConfirm({ title, text, ok, cancel = "Keep playing" }) {
   byId("confirm-title").textContent = title;
+  byId("confirm-cancel").textContent = cancel;
   byId("confirm-text").textContent = text;
   byId("confirm-ok").textContent = ok;
   return new Promise((resolve) => {
@@ -1092,6 +1094,66 @@ function applySettings(settings) {
 function applyTheme(preference) {
   const dark = preference === "dark" || (preference === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+}
+
+// ---------- Back up and restore ----------
+
+function showBackup() {
+  byId("backup-status").textContent = "";
+  byId("backup-restore-status").textContent = "";
+  byId("backup-input").value = "";
+  byId("backup-share").hidden = !navigator.share;
+  openOverlay("backup-overlay", { focus: "#backup-copy" });
+}
+
+function backupStatus(id, message, error = false) {
+  const el = byId(id);
+  el.textContent = message;
+  el.classList.toggle("is-error", error);
+}
+
+async function copyBackup() {
+  saveGame(); // the puzzle in progress goes in the backup too
+  const code = makeBackup(localStorage, dateKey());
+  try {
+    await navigator.clipboard.writeText(code);
+    backupStatus("backup-status", "Copied. Paste it somewhere safe.");
+  } catch {
+    // No clipboard here: put the code in the box so it can be selected and copied by hand.
+    byId("backup-input").value = code;
+    byId("backup-input").select();
+    backupStatus("backup-status", "Copy the code from the box below.");
+  }
+}
+
+async function shareBackup() {
+  saveGame();
+  try {
+    await navigator.share({ title: "Logic Puzzles backup", text: makeBackup(localStorage, dateKey()) });
+  } catch {
+    // Closed the share sheet: nothing to do.
+  }
+}
+
+async function restoreFromCode() {
+  const backup = readBackup(byId("backup-input").value);
+  if (!backup) {
+    backupStatus("backup-restore-status", "That isn't a Logic Puzzles backup code. Check it was pasted in full.", true);
+    return;
+  }
+  const { solved, trophies, medals } = backupSummary(backup);
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const parts = [`${count(solved, "puzzle", "puzzles")} solved`, count(trophies, "trophy", "trophies"), count(medals, "weekly medal", "weekly medals")];
+  const ok = await askConfirm({
+    title: "Restore this backup?",
+    text: `${backup.day ? `Made ${backup.day}: ` : "It has "}${parts.join(", ")}. The progress on this device will be replaced.`,
+    ok: "Restore",
+    cancel: "Cancel",
+  });
+  if (!ok) return;
+  app.game = null; // don't save the current puzzle over the restored one on the way out
+  restoreBackup(localStorage, backup);
+  location.reload();
 }
 
 // ---------- Small helpers ----------
@@ -1402,6 +1464,10 @@ function init() {
   byId("result-secondary").addEventListener("click", () => runResultAction("secondary"));
   byId("share-app-btn").addEventListener("click", shareApp);
   byId("share-app-setting").addEventListener("click", shareApp);
+  byId("backup-setting").addEventListener("click", showBackup);
+  byId("backup-copy").addEventListener("click", copyBackup);
+  byId("backup-share").addEventListener("click", shareBackup);
+  byId("backup-restore").addEventListener("click", restoreFromCode);
   byId("result-btn").addEventListener("click", openResult);
 
   // Pause the clock while the app is in the background, and save in case it's closed.

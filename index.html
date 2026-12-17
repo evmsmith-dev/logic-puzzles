@@ -198,11 +198,31 @@
         <label class="toggle"><span>Larger text</span><input type="checkbox" id="set-large-text" switch></label>
       </div>
       <p class="setting-label">App</p>
+      <button type="button" id="backup-setting" class="install-setting-btn">💾 Back up or restore progress</button>
       <button type="button" id="share-app-setting" class="install-setting-btn">📤 Share Logic Puzzles</button>
       <div id="install-setting" hidden>
         <button type="button" id="install-setting-btn" class="install-setting-btn">📲 Install Logic Puzzles</button>
       </div>
-      <p class="settings-note">Your best times and daily streak are saved on this device.</p>
+      <p class="settings-note">Your progress is saved only on this device. Back it up to keep it safe or move it to a new phone.</p>
+    </div>
+  </div>
+
+  <!-- ==================== Back up and restore ==================== -->
+  <div id="backup-overlay" class="overlay" hidden>
+    <div class="overlay-backdrop" data-close></div>
+    <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <h2 id="backup-title">💾 Back up progress</h2>
+      <p class="backup-text">Your streaks, medals, badges and best times are saved only on this device. Copy a backup code and keep it somewhere safe, like a note or an email to yourself.</p>
+      <button type="button" id="backup-copy" class="play-big">📋 Copy backup code</button>
+      <button type="button" id="backup-share" class="install-setting-btn" hidden>📤 Send backup code</button>
+      <p id="backup-status" class="backup-status" role="status"></p>
+      <h3 class="backup-heading">Restore</h3>
+      <p class="backup-text">On a new phone, or after clearing the browser, paste your code here. It replaces the progress on this device.</p>
+      <label class="visually-hidden" for="backup-input">Backup code</label>
+      <textarea id="backup-input" class="backup-input" rows="3" placeholder="Paste a backup code (starts with LP1:)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <button type="button" id="backup-restore" class="install-setting-btn">Restore</button>
+      <p id="backup-restore-status" class="backup-status" role="status"></p>
     </div>
   </div>
 
