@@ -83,7 +83,7 @@
     <p class="home-foot">
       <button type="button" id="help-btn" class="link-button">How to play</button>
       <button type="button" id="archive-btn" class="link-button">Past dailies</button>
-      <button type="button" id="share-app-btn" class="link-button">Share with a friend</button>
+      <button type="button" id="share-app-btn" class="link-button" aria-label="Share with a friend">Share</button>
     </p>
   </main>
 
@@ -129,7 +129,10 @@
       </div>
       <div id="level-choices" class="level-choices" role="group" aria-label="Level"></div>
       <button type="button" id="level-play" class="play-big">Play</button>
-      <button type="button" id="level-rules" class="link-button sheet-rules">How to play</button>
+      <p class="sheet-links">
+        <button type="button" id="level-rules" class="link-button sheet-rules">How to play</button>
+        <button type="button" id="level-stats" class="link-button sheet-rules">📊 Stats</button>
+      </p>
     </div>
   </div>
 
@@ -140,6 +143,16 @@
       <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
       <h2 id="trophy-title">🏆 Trophies</h2>
       <div id="trophy-body" class="help-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== One game's stats and mastery rank ==================== -->
+  <div id="stats-overlay" class="overlay" hidden>
+    <div class="overlay-backdrop" data-close></div>
+    <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <h2 id="stats-title">Stats</h2>
+      <div id="stats-body" class="help-body"></div>
     </div>
   </div>
 

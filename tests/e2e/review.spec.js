@@ -65,3 +65,41 @@ test("Queens in dark mode: regions use bright, distinct colours, and the hint ri
   await expect(hint).toHaveCSS("outline-color", "rgb(255, 109, 0)");
   await expect(hint).toHaveCSS("animation-name", "none");
 });
+
+test("Stats: a game's rank, its levels' solves, best and average, and a medal on its tile", async ({ page }) => {
+  const stats = { sudoku: { easy: { solved: 7, bestTime: 120_000, bestMoves: 40, clean: 6, timeSum: 6 * 150_000, timed: 6, recent: [200_000, 150_000, 120_000] } } };
+  await h.openApp(page, { storage: { stats } });
+  await expect(page.locator('#puzzle-list [data-puzzle="sudoku"] .tile-rank')).toHaveText("🥉");
+  await expect(page.locator('#puzzle-list [data-puzzle="queens"] .tile-rank')).toHaveCount(0);
+  await h.openLevels(page, "sudoku");
+  await page.locator("#level-stats").click();
+  await expect(page.locator("#stats-overlay")).toBeVisible();
+  await expect(page.locator("#stats-body .stats-rank")).toContainText("Bronze rank");
+  await expect(page.locator("#stats-body .stats-rank")).toContainText("6 solved without a hint · 19 more for 🥈 Silver");
+  const easy = page.locator("#stats-body .stats-level").first();
+  await expect(easy).toContainText("Solved7");
+  await expect(easy).toContainText("Best2:00");
+  await expect(easy).toContainText("Average2:30");
+  await expect(easy.locator(".stats-bars li")).toHaveCount(3);
+  await expect(page.locator("#stats-body .stats-level").nth(1)).toContainText("Not solved yet");
+});
+
+test("a hint-free solve counts toward mastery; the trophy shelf lists every game's rank", async ({ page }) => {
+  await h.openApp(page, { storage: { stats: { "lights-out": { easy: { solved: 4, bestTime: 9000, bestMoves: 4, clean: 4 } } } } });
+  await h.play(page, "lights-out", "easy");
+  for (let i = 0; i < 30 && (await page.locator("#hint-btn").isVisible()); i++) {
+    await page.locator("#hint-btn").click();
+    await page.locator("#board .is-hint").first().click();
+    await page.clock.runFor(100);
+  }
+  await h.expectSolved(page, "Lights Out solved!");
+  const entry = await page.evaluate(() => JSON.parse(localStorage.getItem("logicPuzzles_stats"))["lights-out"].easy);
+  expect(entry.solved).toBe(5);
+  expect(entry.clean).toBe(4); // hints were used, so it doesn't count
+  await page.locator("#result-secondary").click();
+  await page.locator("#trophy-btn").click();
+  await expect(page.locator(".trophy-mastery .trophy-badge")).toHaveCount(16);
+  await page.locator('.trophy-mastery [data-stats="lights-out"]').click();
+  await expect(page.locator("#stats-title")).toContainText("Lights Out");
+  await expect(page.locator("#stats-body .stats-rank")).toContainText("4 solved without a hint · 1 more for 🥉 Bronze");
+});

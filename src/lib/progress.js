@@ -11,14 +11,47 @@ export function recordSolve(stats, puzzleId, level, { time, moves, hinted }) {
   const next = structuredCloneSafe(stats);
   const entry = next[puzzleId]?.[level] || { solved: 0, bestTime: null, bestMoves: null };
   entry.solved += 1;
+  // Solves without a hint count toward mastery. Saves from before this was counted know only
+  // whether there was at least one (a best time is only set without a hint).
+  entry.clean = cleanCount(entry) + (hinted ? 0 : 1);
   const newBest = { time: false, moves: false };
   // Puzzles finished with a hint still count as solved, but can't set a best.
   if (!hinted) {
+    // For the average and the recent-times chart: the total and count of timed hint-free solves.
+    entry.timeSum = (entry.timeSum ?? 0) + time;
+    entry.timed = (entry.timed ?? 0) + 1;
+    entry.recent = [...(entry.recent ?? []), time].slice(-RECENT_TIMES);
     if (entry.bestTime === null || time < entry.bestTime) { entry.bestTime = time; newBest.time = true; }
     if (entry.bestMoves === null || moves < entry.bestMoves) { entry.bestMoves = moves; newBest.moves = true; }
   }
   next[puzzleId] = { ...next[puzzleId], [level]: entry };
   return { stats: next, newBest };
+}
+
+/** How many recent hint-free times each level keeps, for its chart. */
+export const RECENT_TIMES = 10;
+
+const cleanCount = (entry) => entry?.clean ?? (entry?.bestTime != null ? 1 : 0);
+
+/** The average hint-free time for a level, or null before one is recorded. */
+export const averageTime = (entry) => (entry?.timed ? Math.round(entry.timeSum / entry.timed) : null);
+
+/** Hint-free solves of a game, every level together. */
+export function cleanSolves(stats, puzzleId) {
+  return Object.values(stats[puzzleId] ?? {}).reduce((sum, entry) => sum + cleanCount(entry), 0);
+}
+
+/** Mastery ranks, earned by solving a game without hints. */
+export const MASTERY = [
+  { id: "bronze", name: "Bronze", emoji: "🥉", need: 5 },
+  { id: "silver", name: "Silver", emoji: "🥈", need: 25 },
+  { id: "gold", name: "Gold", emoji: "🥇", need: 100 },
+];
+
+/** The rank reached with `count` hint-free solves (or null), and the next one (or null). */
+export function masteryRank(count) {
+  const reached = MASTERY.filter((rank) => count >= rank.need);
+  return { rank: reached.at(-1) ?? null, next: MASTERY[reached.length] ?? null };
 }
 
 /** Records a finished daily puzzle (only the first finish of the day counts). */

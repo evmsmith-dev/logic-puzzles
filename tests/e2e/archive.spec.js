@@ -8,11 +8,10 @@ import * as h from "./helpers.js";
 const DAY = Array.from({ length: 28 }, (_, i) => addDays(h.TODAY, -(i + 1))).find((day) => dailyRotation(day).some((p) => p.id === "lights-out"));
 
 async function solveByHints(page) {
-  for (let i = 0; i < 40 && (await page.locator("#result-overlay").isHidden()); i++) {
+  for (let i = 0; i < 40 && (await page.locator("#hint-btn").isVisible()); i++) {
     await page.locator("#hint-btn").click();
     await page.locator("#board .is-hint").first().click();
     await page.clock.runFor(100);
-    if (await page.locator("#hint-btn").isHidden()) break;
   }
 }
 

@@ -1520,3 +1520,35 @@ body:has(#game:not([hidden])) {
 }
 .archive-game.is-done { opacity: 0.6; }
 .archive-name { line-height: 1.1; text-align: center; }
+
+/* Mastery: a medal on a game's tile, its stats pop-up, and the trophy shelf. */
+.tile-rank { position: absolute; top: 3px; left: 4px; font-size: 1rem; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); }
+.sheet-links { display: flex; justify-content: center; gap: 22px; margin: 0; }
+.sheet-links .sheet-rules { display: inline-block; margin: 10px 0 0; }
+.trophy-badge.is-tappable { padding: 0; }
+.trophy-stats-btn {
+  all: unset; box-sizing: border-box; width: 100%; padding: 8px 2px; cursor: pointer; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.trophy-stats-btn:focus-visible { outline: 3px solid var(--primary); }
+.stats-rank { background: var(--primary-soft); border-radius: 16px; padding: 12px 14px; margin-bottom: 6px; }
+.stats-rank-title { margin: 0; font-weight: 800; font-size: 1.15rem; }
+.stats-rank-text { margin: 2px 0 8px; color: var(--muted); font-size: 0.9rem; }
+.stats-meter { height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
+.stats-meter span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffca28, #ff8f00); }
+.stats-ranks { display: flex; justify-content: space-between; margin: 8px 0 0; padding: 0; list-style: none; }
+.stats-ranks li { display: flex; align-items: center; gap: 4px; font-size: 1.2rem; filter: grayscale(1); opacity: 0.45; }
+.stats-ranks li.is-earned { filter: none; opacity: 1; }
+.stats-ranks small { font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+.stats-level { padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+.stats-level h3 { margin: 0 0 6px; font-size: 1rem; }
+.stats-level h3 small { color: var(--muted); font-weight: 600; font-size: 0.8rem; margin-left: 4px; }
+.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.stats-grid div { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border-radius: 12px; background: var(--primary-soft); }
+.stats-grid span { font-size: 0.72rem; color: var(--muted); font-weight: 600; }
+.stats-grid strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.stats-bars { display: flex; align-items: flex-end; gap: 4px; height: 44px; margin: 8px 0 0; padding: 0; list-style: none; }
+.stats-bars li { flex: 1; height: var(--h); border-radius: 4px 4px 1px 1px; background: color-mix(in srgb, var(--primary) 55%, transparent); }
+.stats-bars li.is-best { background: #ffb300; }
+.stats-none { color: var(--muted); font-size: 0.88rem; margin: 0; }
+.stats-body > .stats-none:last-child, #stats-body > .stats-none:last-child { margin-top: 10px; }

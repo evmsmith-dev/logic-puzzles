@@ -1,7 +1,7 @@
 // Logic Puzzles: Home, the game screen, pop-ups and saving. The puzzles themselves are in
 // src/puzzles (pure logic); this file wires them to the page.
 import { DAILY_LEVEL, DAILY_PUZZLES, LEVELS, LEVEL_NAMES, PUZZLES, levelName, levelsOf, dailyRotation, firstDailyRotation, puzzleById, fifthDailyRotation, fourthDailyRotation, secondDailyRotation, sixthDailyRotation, thirdDailyRotation } from "./puzzles/index.js";
-import { FREEZE_EVERY, MAX_FREEZES, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
+import { FREEZE_EVERY, MASTERY, MAX_FREEZES, averageTime, cleanSolves, masteryRank, dailyStreak, dayComplete, formatTime, recordDaily, recordScore, recordSolve, streakInfo } from "./lib/progress.js";
 import { addDays, dateKey, newSeed } from "./lib/random.js";
 import { bestWeeklyRun, currentEvent, findEvent, holidayBadges, daysUntil, doorPuzzle, eventDaysLeft, recordDoor, recordWeekly, weekDaysLeft, weekStart, weeklyPuzzle, weeklyRun } from "./lib/challenges.js";
 import { STREAK_MILESTONES, earnTrophies, levelDone, trophyGoals, trophyName } from "./lib/trophies.js";
@@ -187,9 +187,11 @@ function renderHome() {
     const count = solved.filter(Boolean).length;
     stars += count;
     const fresh = isNew(puzzle, today);
-    const label = `${puzzle.name}${fresh ? ", new" : ""}: ${count} of 3 levels solved; ${levelName(puzzle, level)}${best ? `, ${best}` : ""}`;
+    const { rank } = masteryRank(cleanSolves(app.stats, puzzle.id));
+    const label = `${puzzle.name}${fresh ? ", new" : ""}${rank ? `, ${rank.name} rank` : ""}: ${count} of 3 levels solved; ${levelName(puzzle, level)}${best ? `, ${best}` : ""}`;
     return `<button type="button" class="puzzle-tile" data-puzzle="${puzzle.id}" style="--tile-color: ${tileColor(puzzle.id)}" aria-label="${label}">
       ${fresh ? `<span class="tile-new" aria-hidden="true">NEW</span>` : ""}
+      ${rank ? `<span class="tile-rank" aria-hidden="true">${rank.emoji}</span>` : ""}
       <span class="tile-picture" aria-hidden="true">${tileArt(puzzle.id) || puzzle.emoji}</span>
       <span class="puzzle-name">${puzzle.name}</span>
       <span class="tile-stars" aria-hidden="true">${solved.map((s) => `<span class="${s ? "is-on" : ""}">★</span>`).join("")}</span>
@@ -253,6 +255,49 @@ function challengeName(challenge) {
   if (challenge.kind === "past") return `Daily · ${shortDate(challenge.key)}`;
   if (challenge.kind === "weekly") return `Weekly big one · ${weekRange(challenge.key)}`;
   return `${eventById(challenge.key)?.name ?? "Event"} · Door ${challenge.door}`;
+}
+
+// ---------- One game's stats ----------
+
+/** A game's stats: its mastery rank, then each level's solves, best and average, and recent times. */
+function showStats(puzzleId) {
+  const puzzle = puzzleById(puzzleId);
+  const clean = cleanSolves(app.stats, puzzleId);
+  const { rank, next } = masteryRank(clean);
+  const from = rank?.need ?? 0;
+  const progress = next ? (clean - from) / (next.need - from) : 1;
+  const ranks = MASTERY.map((r) => `<li class="${clean >= r.need ? "is-earned" : ""}" aria-label="${r.name}: ${r.need} hint-free solves${clean >= r.need ? ", earned" : ""}"><span aria-hidden="true">${r.emoji}</span><small aria-hidden="true">${r.need}</small></li>`).join("");
+  const levels = levelsOf(puzzle).map((level) => {
+    const entry = app.stats[puzzleId]?.[level];
+    const average = averageTime(entry);
+    const recent = entry?.recent ?? [];
+    const slowest = Math.max(...recent, 1);
+    const bars = recent.length > 1
+      ? `<ol class="stats-bars" aria-label="Last ${recent.length} hint-free times, oldest first: ${recent.map(formatTime).join(", ")}">${recent.map((t) => `<li style="--h: ${Math.max(8, Math.round((t / slowest) * 100))}%" class="${t === entry.bestTime ? "is-best" : ""}"></li>`).join("")}</ol>`
+      : "";
+    const cell = (label, value) => `<div><span>${label}</span><strong>${value}</strong></div>`;
+    return `<section class="stats-level">
+      <h3>${level === "twist" ? "🌀 " : ""}${levelName(puzzle, level)} <small>${puzzle.sizes[level]}</small></h3>
+      ${entry?.solved ? `<div class="stats-grid">
+        ${cell("Solved", entry.solved)}
+        ${cell("No hint", entry.clean ?? (entry.bestTime != null ? "1+" : 0))}
+        ${cell("Best", entry.bestTime != null ? formatTime(entry.bestTime) : "–")}
+        ${cell("Average", average != null ? formatTime(average) : "–")}
+      </div>${bars}` : `<p class="stats-none">Not solved yet.</p>`}
+    </section>`;
+  }).join("");
+  byId("stats-title").innerHTML = `${gameIcon(puzzle, "is-inline")} ${puzzle.name}`;
+  byId("stats-body").innerHTML = `
+    <div class="stats-rank">
+      <p class="stats-rank-title">${rank ? `${rank.emoji} ${rank.name} rank` : "No rank yet"}</p>
+      <p class="stats-rank-text">${clean} solved without a hint${next ? ` · ${next.need - clean} more for ${next.emoji} ${next.name}` : " · the top rank!"}</p>
+      <div class="stats-meter" role="progressbar" aria-label="Progress to the next rank" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress * 100)}"><span style="width: ${Math.round(progress * 100)}%"></span></div>
+      <ol class="stats-ranks">${ranks}</ol>
+    </div>
+    ${levels}
+    <p class="stats-none">Average and recent times count only puzzles solved without a hint.</p>`;
+  byId("stats-body").scrollTop = 0;
+  openOverlay("stats-overlay");
 }
 
 // ---------- Past dailies ----------
@@ -1101,6 +1146,20 @@ function showTrophies() {
     badge(goal, { icon: gameIcon(goal.puzzle, "is-medium"), title: goal.puzzle.name, note: goal.puzzle.twist.name, colors: gameColors(goal.puzzle), extra: "<b>🌀</b>" })).join("");
   const hard = goals.filter((goal) => goal.group === "hard").map((goal) =>
     badge(goal, { icon: gameIcon(goal.puzzle, "is-medium"), title: goal.puzzle.name, note: goal.bestTime != null ? formatTime(goal.bestTime) : earned(goal) ? "Done" : "Not yet", colors: gameColors(goal.puzzle) })).join("");
+  let mastered = 0;
+  const mastery = PUZZLES.map((puzzle) => {
+    const clean = cleanSolves(app.stats, puzzle.id);
+    const { rank, next } = masteryRank(clean);
+    if (rank) mastered++;
+    const note = next ? `${clean} of ${next.need}` : "Top rank";
+    return `<li class="trophy-badge is-tappable${rank ? " is-earned" : ""}" style="--ev-a: ${gameColors(puzzle)[0]}; --ev-b: ${gameColors(puzzle)[1]}">
+      <button type="button" class="trophy-stats-btn" data-stats="${puzzle.id}" aria-label="${puzzle.name}: ${rank ? `${rank.name} rank` : "no rank yet"}, ${clean} hint-free solves. Show stats">
+        <span class="trophy-badge-emoji is-game" aria-hidden="true">${gameIcon(puzzle, "is-medium")}${rank ? `<b>${rank.emoji}</b>` : ""}</span>
+        <strong aria-hidden="true">${puzzle.name}</strong>
+        <small aria-hidden="true">${note}</small>
+      </button>
+    </li>`;
+  }).join("");
   const count = (group) => { const list = goals.filter((goal) => group.includes(goal.group)); return `${list.filter(earned).length}/${list.length}`; };
 
   byId("trophy-body").innerHTML = `
@@ -1120,6 +1179,9 @@ function showTrophies() {
     <h3 class="trophy-heading">🌀 Twists <span class="trophy-count">${count(["twist"])}</span></h3>
     <p class="trophy-tip">Solve a game's Twist level, under Hard.</p>
     <ul class="trophy-badges trophy-twists">${twists}</ul>
+    <h3 class="trophy-heading">🎖️ Mastery <span class="trophy-count">${mastered}/${PUZZLES.length}</span></h3>
+    <p class="trophy-tip">Solve a game without hints ${MASTERY.map((r) => `${r.need} times for ${r.emoji}`).join(", ").replace(/, ([^,]+)$/, " and $1")}. Tap one for its stats.</p>
+    <ul class="trophy-badges trophy-mastery">${mastery}</ul>
     <h3 class="trophy-heading">💪 Hard, no hints <span class="trophy-count">${count(["hard"])}</span></h3>
     <p class="trophy-tip">Solve a Hard puzzle without a hint. Shows your best time.</p>
     <ul class="trophy-badges trophy-hard">${hard}</ul>`;
@@ -1487,6 +1549,11 @@ function init() {
   });
   byId("daily-share-btn").addEventListener("click", shareDaily);
   byId("archive-btn").addEventListener("click", showArchive);
+  byId("level-stats").addEventListener("click", () => showStats(levelPuzzle));
+  byId("trophy-body").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-stats]");
+    if (button) showStats(button.dataset.stats);
+  });
   byId("daily-week").addEventListener("click", showArchive); // the week's dots lead to the days before
   byId("archive-body").addEventListener("click", (event) => {
     const game = event.target.closest("[data-day]");
