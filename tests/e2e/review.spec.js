@@ -81,6 +81,8 @@ test("Stats: a game's rank, its levels' solves, best and average, and a medal on
   await expect(easy).toContainText("Best2:00");
   await expect(easy).toContainText("Average2:30");
   await expect(easy.locator(".stats-bars li")).toHaveCount(3);
+  await expect(easy.locator(".stats-bars")).toHaveText("3:202:302:00");
+  await expect(easy.locator(".stats-bars-caption")).toHaveText("Your last 3 times without a hint, oldest first");
   await expect(page.locator("#stats-body .stats-level").nth(1)).toContainText("Not solved yet");
 });
 

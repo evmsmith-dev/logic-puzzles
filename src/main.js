@@ -273,8 +273,10 @@ function showStats(puzzleId) {
     const average = averageTime(entry);
     const recent = entry?.recent ?? [];
     const slowest = Math.max(...recent, 1);
+    // Each bar carries its time above it, and a caption says what the bars are.
     const bars = recent.length > 1
-      ? `<ol class="stats-bars" aria-label="Last ${recent.length} hint-free times, oldest first: ${recent.map(formatTime).join(", ")}">${recent.map((t) => `<li style="--h: ${Math.max(8, Math.round((t / slowest) * 100))}%" class="${t === entry.bestTime ? "is-best" : ""}"></li>`).join("")}</ol>`
+      ? `<ol class="stats-bars" aria-label="Last ${recent.length} hint-free times, oldest first: ${recent.map(formatTime).join(", ")}">${recent.map((t) => `<li style="--h: ${Math.max(0.08, t / slowest).toFixed(3)}" class="${t === entry.bestTime ? "is-best" : ""}"><span aria-hidden="true">${formatTime(t)}</span></li>`).join("")}</ol>
+        <p class="stats-bars-caption" aria-hidden="true">Your last ${recent.length} times without a hint, oldest first</p>`
       : "";
     const cell = (label, value) => `<div><span>${label}</span><strong>${value}</strong></div>`;
     return `<section class="stats-level">
