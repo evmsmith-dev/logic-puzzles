@@ -113,18 +113,18 @@ test("two-step hints: first the squares to look at, with the answer kept back; t
   await expect(page.locator("#toast")).toContainText("There's a step you can work out in the outlined squares");
   await expect(page.locator("#board .is-hint").first()).toBeVisible();
   await expect(page.locator("#board .hint-digit")).toHaveCount(0); // the number isn't shown yet
-  await expect(page.locator("#hint-btn")).toHaveText("💡 Show");
+  await expect(page.locator("#hint-btn")).toHaveText("Show");
   await page.locator("#hint-btn").click();
   await expect(page.locator("#board .hint-digit")).toHaveCount(1);
   await expect(page.locator("#toast")).toContainText("can only go");
-  await expect(page.locator("#hint-btn")).toHaveText("💡 Hint");
+  await expect(page.locator("#hint-btn")).toHaveText("Hint");
 });
 
 test("two-step hints can be turned off, and games where the hint is the move show it at once", async ({ page }) => {
   await h.openApp(page, { storage: { settings: { twoStepHints: true } } });
   await h.play(page, "lights-out", "easy");
   await page.locator("#hint-btn").click();
-  await expect(page.locator("#hint-btn")).toHaveText("💡 Hint");
+  await expect(page.locator("#hint-btn")).toHaveText("Hint");
   await page.locator("#game-back-btn").click();
   await page.locator("#settings-btn").click();
   await page.locator("#set-two-step").uncheck();

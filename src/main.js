@@ -17,6 +17,8 @@ import { tileArt, tileColor } from "./ui/previews.js";
 import { registerServiceWorker } from "./ui/update.js";
 
 const byId = (id) => document.getElementById(id);
+/** One of the app's own icons (drawn in styles.css), which look the same on every phone. */
+const icon = (name) => `<i class="ic ic-${name}" aria-hidden="true"></i>`;
 const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const inWords = (n) => NUMBER_WORDS[n] ?? String(n);
 const LONG_PRESS_MS = 450;
@@ -31,7 +33,7 @@ const app = {
   levels: readJson("levels", {}), // last level chosen per puzzle
   firstSeen: readJson("firstSeen", {}), // the day a puzzle added in an update first appeared here
   introSeen: readJson("introSeen", null), // puzzles whose rules have been shown once
-  game: null, // { puzzleId, level, seed, daily, challenge, state, moves, elapsed, hinted, finished }
+  game: null, // { puzzleId, level, seed, daily, challenge, state, moves, elapsed, hinted, touched, finished }; touched: a move or hint has been used
   flagMode: false,
   hint: null,
   hintNudge: false, // the hint is at its first step: squares outlined, answer kept back
@@ -146,7 +148,7 @@ function renderHome() {
   nextBtn.hidden = allDone;
   if (next) {
     nextBtn.dataset.next = next.id;
-    nextBtn.textContent = finished ? "Play next ▶" : "Play ▶";
+    nextBtn.innerHTML = `${finished ? "Play next" : "Play"} ${icon("play")}`;
     nextBtn.setAttribute("aria-label", `Play today's ${next.name}`);
   }
   byId("daily-share-btn").hidden = !dayComplete(app.daily, today, dailyIds);
@@ -203,7 +205,8 @@ function renderHome() {
 
   const saved = readJson(KEYS.current, null);
   const continueBtn = byId("continue-btn");
-  const puzzle = saved && puzzleById(saved.puzzleId);
+  // A puzzle that was only opened, with nothing done yet, isn't worth a card.
+  const puzzle = saved && saved.touched !== false && puzzleById(saved.puzzleId);
   continueBtn.hidden = !puzzle;
   if (puzzle) {
     const label = saved.challenge ? challengeName(saved.challenge) : saved.daily ? `Today's ${puzzle.name}` : `${puzzle.name} · ${levelName(puzzle, saved.level)}`;
@@ -454,7 +457,7 @@ function renderChallenges(today, todayDone) {
         <p class="cc-sub">${saved ? `${formatTime(saved.elapsed)} so far, saved as you go` : "Saved as you go"}</p>
         ${result
           ? `<p class="cc-done">✓ Solved in ${formatTime(result.time)}</p>`
-          : `<button type="button" class="daily-next" id="weekly-play" aria-label="${saved ? "Keep going with" : "Play"} this week's ${puzzle.name}">${saved ? "Keep going" : "Play"} ▶</button>`}
+          : `<button type="button" class="daily-next" id="weekly-play" aria-label="${saved ? "Keep going with" : "Play"} this week's ${puzzle.name}">${saved ? "Keep going" : "Play"} ${icon("play")}</button>`}
       </div>
     </div>
     <div class="cc-foot"><ol class="medals" aria-label="Last six weeks">${medals}</ol><span>${run ? `🏅 ${run} week${run > 1 ? "s" : ""} in a row` : result ? "" : "Solve it for a 🏅"}</span></div>`;
@@ -619,7 +622,7 @@ function afterClosing(action) {
 
 let timerHandle = null;
 let runningSince = null; // performance.now() when the clock last started, or null if stopped
-let lastResult = null; // the finished puzzle's result pop-up, so "🏁 Result" can bring it back
+let lastResult = null; // the finished puzzle's result pop-up, so "Result" can bring it back
 
 const elapsed = () => app.game.elapsed + (runningSince === null ? 0 : performance.now() - runningSince);
 
@@ -640,13 +643,13 @@ function stopClock() {
 
 function saveGame() {
   if (!app.game) return;
-  const { puzzleId, level, seed, daily, challenge, state, moves, hinted } = app.game;
+  const { puzzleId, level, seed, daily, challenge, state, moves, hinted, touched } = app.game;
   if (app.game.finished) {
     writeJson(KEYS.current, null);
     if (challenge) writeJson(challengeSaveKey(challenge), null);
     return;
   }
-  const saved = { puzzleId, level, seed, daily, challenge, state, moves, hinted, elapsed: elapsed() };
+  const saved = { puzzleId, level, seed, daily, challenge, state, moves, hinted, touched, elapsed: elapsed() };
   writeJson(KEYS.current, saved);
   // A challenge keeps its own copy too, so playing something else doesn't lose it.
   if (challenge) writeJson(challengeSaveKey(challenge), saved);
@@ -673,7 +676,7 @@ function updateStatus() {
 function drawBoard() {
   const { game } = app;
   renderBoard(byId("board"), game.puzzleId, game.state, { hint: app.hint, nudge: app.hintNudge, finished: game.finished, regionLetters: setting("regionLetters") });
-  byId("hint-btn").textContent = app.hintNudge ? "💡 Show" : "💡 Hint";
+  byId("hint-label").textContent = app.hintNudge ? "Show" : "Hint";
   fitBoard(byId("board-area"), byId("board"), game.puzzleId, game.state);
   updateStatus();
 }
@@ -686,6 +689,7 @@ function showGame() {
   // The game's Home tile colour follows it onto its screen: the background glow, the board's
   // tray, the chips and the New button all take it.
   document.documentElement.style.setProperty("--game", tileColor(puzzle.id));
+  matchTopBar();
   byId("game-name").innerHTML = `${gameIcon(puzzle, "is-inline")} ${puzzle.name}`;
   const level = byId("game-level");
   level.textContent = game.challenge ? challengeName(game.challenge)
@@ -750,10 +754,10 @@ function startGame(puzzleId, level, { daily = null, challenge = null, resume = n
   const puzzle = puzzleById(puzzleId);
   lastResult = null;
   if (resume) {
-    app.game = { ...resume, finished: false };
+    app.game = { ...resume, touched: resume.touched !== false, finished: false };
   } else {
     const seed = challenge?.seed || daily || newSeed();
-    app.game = { puzzleId, level, seed, daily, challenge, state: puzzle.create(level, seed), moves: 0, elapsed: 0, hinted: false, finished: false };
+    app.game = { puzzleId, level, seed, daily, challenge, state: puzzle.create(level, seed), moves: 0, elapsed: 0, hinted: false, touched: false, finished: false };
   }
   const wasOnGame = !byId("game").hidden;
   showGame();
@@ -770,6 +774,7 @@ function leaveGame() {
   app.game = null;
   byId("game").hidden = true;
   byId("home").hidden = false;
+  matchTopBar();
   pickCard = true;
   renderHome();
 }
@@ -777,7 +782,7 @@ function leaveGame() {
 function setFlagMode(on) {
   app.flagMode = on;
   const button = byId("flag-btn");
-  button.textContent = on ? "🚩 Flag" : "⛏️ Dig";
+  button.innerHTML = on ? `${icon("flag")}Flag` : `${icon("dig")}Dig`;
   button.setAttribute("aria-pressed", String(on));
   button.classList.toggle("is-flagging", on);
 }
@@ -786,6 +791,7 @@ function afterMove(moved) {
   const { game } = app;
   const puzzle = puzzleById(game.puzzleId);
   game.moves += moved;
+  game.touched = true;
   app.hint = null;
   app.hintNudge = false;
   hideHintToast();
@@ -866,6 +872,7 @@ function showHint() {
     return;
   }
   game.hinted = true;
+  game.touched = true;
   // Two steps (unless turned off in Settings): first the squares to look at, with the reason
   // left for the player to find; tapping again shows the answer and why.
   const nudge = Boolean(puzzle.hintNudge && setting("twoStepHints") && app.hint === null);
@@ -875,7 +882,7 @@ function showHint() {
   saveGame();
   play("hint");
   if (nudge) {
-    toast("There's a step you can work out in the outlined squares. Stuck? Tap 💡 Show.", {
+    toast("There's a step you can work out in the outlined squares. Stuck? Tap Show.", {
       untilMove: true,
       hint: true,
       avoid: [...document.querySelectorAll("#board .is-hint")],
@@ -919,7 +926,7 @@ function finishGame(won) {
       title,
       text: note,
       stats: [],
-      primary: undo ? ["↶ Undo", () => undoMove()] : ["Try again", () => restartGame()],
+      primary: undo ? ["Undo", () => undoMove()] : ["Try again", () => restartGame()],
       secondary: undo
         ? ["Start over", () => restartGame()]
         : game.daily || game.challenge ? ["Home", () => backToHome()] : ["New puzzle", () => startGame(game.puzzleId, game.level)],
@@ -1113,7 +1120,7 @@ function showGuide() {
       <ul>
         <li>${cap(inWords(dailyToday().length))} ${LEVEL_NAMES[DAILY_LEVEL]} puzzles a day, the same for everyone. Finish them all to keep your streak.</li>
         <li>🧊 ${FREEZE_EVERY} days in a row earns a freeze (hold up to ${MAX_FREEZES}). It saves your streak if you miss a day.</li>
-        <li>💡 A puzzle solved with a hint doesn't set a best time.</li>
+        <li>A puzzle solved with a hint doesn't set a best time.</li>
         <li>⛰️ Swipe the Today card for more challenges: a big Hard puzzle each week (solve it for a 🏅) and events with a door a day. These never affect your streak.</li>
       </ul>
     </section>
@@ -1264,6 +1271,23 @@ function applySettings(settings) {
 function applyTheme(preference) {
   const dark = preference === "dark" || (preference === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  matchTopBar();
+}
+
+/** Colours the phone's top bar like the top of the screen: the page, or the game's tint over it. */
+function matchTopBar() {
+  const probe = document.createElement("i");
+  probe.className = "top-bar-probe";
+  document.body.append(probe);
+  // Drawn on a canvas, so a mixed colour comes back as plain red, green and blue.
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  pen.fillRect(0, 0, 1, 1);
+  const [r, g, b] = pen.getImageData(0, 0, 1, 1).data;
+  document.querySelector('meta[name="theme-color"]').content = `rgb(${r}, ${g}, ${b})`;
 }
 
 // ---------- Back up and restore ----------
@@ -1335,6 +1359,7 @@ let toastUntilMove = false;
 function toast(message, { untilMove = false, avoid = [], top = false, hint = false } = {}) {
   const el = byId("toast");
   el.textContent = message;
+  el.classList.toggle("is-lasting", untilMove); // stays under any pop-up opened over it
   // Held sideways the message sits beside the board (see styles.css), so it never needs to move.
   const sideways = matchMedia("(orientation: landscape) and (min-aspect-ratio: 5/4)").matches;
   // `top`: the board has its own buttons underneath (Sudoku's number keys), so the message always goes up.
@@ -1682,6 +1707,7 @@ function init() {
   });
 
   renderHome();
+  matchTopBar();
   document.body.classList.add("is-ready");
   writeJson(KEYS.helpSeen, true); // each puzzle's rules now show the first time it's opened
   initInstall();

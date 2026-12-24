@@ -110,6 +110,46 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 .link-button { border: 0; background: none; color: var(--primary); font-weight: 600; text-decoration: underline; padding: 6px; }
 
+/* ---------- Icons ----------
+   The app's own set, so buttons look the same on every phone (emoji are drawn differently by each
+   maker). Each is a shape filled with the text colour around it: <i class="ic ic-undo"></i>.
+   Emoji are kept for celebrations, streaks, medals and holidays. */
+.ic, .sd-notes::before, .sd-erase::before {
+  content: ""; display: inline-block; flex: none; width: 1.15em; height: 1.15em; vertical-align: -0.2em;
+  background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat;
+}
+.ic-undo { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14 4 9l5-5'/%3E%3Cpath d='M4 9h10a6 6 0 0 1 0 12h-3'/%3E%3C/svg%3E"); }
+.ic-restart { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 1 0 2.6-5.9L4 8.5'/%3E%3Cpath d='M4 3.5v5h5'/%3E%3C/svg%3E"); }
+.ic-hint { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6M10 21.5h4'/%3E%3Cpath d='M12 2.5a6.5 6.5 0 0 0-4 11.6c.7.6 1 1.2 1 1.9h6c0-.7.3-1.3 1-1.9a6.5 6.5 0 0 0-4-11.6Z'/%3E%3C/svg%3E"); }
+.ic-new { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+.ic-result { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 21.5V3.5'/%3E%3Cpath d='M5 4.5h13l-3 4.5 3 4.5H5'/%3E%3C/svg%3E"); }
+.ic-flag { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 21.5V3'/%3E%3Cpath d='M6 4l12 5-12 5Z' fill='%23000'/%3E%3C/svg%3E"); }
+.ic-dig { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19.5 4.5 10.5 13.5'/%3E%3Cpath d='M17 2.5l4.5 4.5'/%3E%3Cpath d='M7.5 11l5.5 5.5-2 2.5c-2 2-5 2-7.5 1.5-.5-2.5-.5-5.5 1.5-7.5Z'/%3E%3C/svg%3E"); }
+.ic-notes, .sd-notes::before { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8.5 19 4 20Z'/%3E%3C/svg%3E"); }
+.ic-erase, .sd-erase::before { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7Z'/%3E%3Cpath d='m12 9.5 5 5m0-5-5 5'/%3E%3C/svg%3E"); }
+.ic-trophy { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 4h10v5a5 5 0 0 1-10 0Z'/%3E%3Cpath d='M7 5.5H3.5C3.5 9 5 10.5 7.3 10.8M17 5.5h3.5c0 3.5-1.5 5-3.8 5.3M12 14v4M8 20.5h8'/%3E%3C/svg%3E"); }
+.ic-settings { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h1M11 17h9'/%3E%3Ccircle cx='16' cy='7' r='2.6'/%3E%3Ccircle cx='8' cy='17' r='2.6'/%3E%3C/svg%3E"); }
+.ic-clock { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='13.5' r='7.5'/%3E%3Cpath d='M12 9.5v4l2.5 2M9.5 2.5h5'/%3E%3C/svg%3E"); }
+.ic-save { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v11m0 0 4-4m-4 4-4-4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'/%3E%3C/svg%3E"); }
+.ic-share { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3m0 0 4 4m-4-4L8 7M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5'/%3E%3C/svg%3E"); }
+.ic-install { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='2.5' width='12' height='19' rx='3'/%3E%3Cpath d='M12 7v7m0 0 2.5-2.5M12 14l-2.5-2.5M11 18h2'/%3E%3C/svg%3E"); }
+.ic-copy { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8.5' y='8.5' width='12' height='12' rx='2.5'/%3E%3Cpath d='M5 15.5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h9A1.5 1.5 0 0 1 15.5 5'/%3E%3C/svg%3E"); }
+.ic-help { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.5 9.3a2.6 2.6 0 1 1 3.7 2.4c-.8.4-1.2.9-1.2 1.8M12 17v.01'/%3E%3C/svg%3E"); }
+.ic-calendar { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5' width='16' height='16' rx='3'/%3E%3Cpath d='M4 10h16M8.5 3v4M15.5 3v4'/%3E%3C/svg%3E"); }
+.ic-stats { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 20v-6M12 20V4M19 20v-10'/%3E%3C/svg%3E"); }
+.ic-play { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 4.5v15l12-7.5Z' fill='%23000'/%3E%3C/svg%3E"); }
+.ic-back { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5m0 0 6-6m-6 6 6 6'/%3E%3C/svg%3E"); }
+.ic-close { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
+.sd-notes::before, .sd-erase:not(:empty)::before { margin-right: 0.35em; }
+.icon-button .ic { width: 23px; height: 23px; color: var(--primary-dark); }
+.overlay-close .ic { width: 18px; height: 18px; vertical-align: -4px; }
+.control .ic { margin-right: 4px; width: 1.05em; height: 1.05em; vertical-align: -0.16em; }
+.control:not(#hint-btn):not(#result-btn):not(.is-flagging) .ic { color: var(--primary); }
+:is(.install-setting-btn, .play-big) .ic { margin-right: 8px; }
+.link-button .ic { margin-right: 4px; }
+.install-emoji .ic { display: block; color: var(--primary); }
+.daily-next .ic { width: 0.9em; height: 0.9em; vertical-align: -0.1em; }
+
 .segmented { display: flex; gap: 6px; background: var(--primary-soft); padding: 4px; border-radius: 14px; }
 .segmented button {
   flex: 1 1 0; border: 0; border-radius: 10px; background: transparent;
@@ -325,7 +365,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .tile-stars { font-size: 0.7rem; letter-spacing: 2px; line-height: 1.2; color: rgba(255, 255, 255, 0.38); }
 .tile-stars .is-on { color: #fff; }
 .tile-new {
-  position: absolute; top: 4px; right: 4px; padding: 1px 5px; border-radius: 7px;
+  position: absolute; top: -5px; right: -3px; padding: 1px 5px; border-radius: 7px; /* on the corner, clear of the picture */
   background: #e53935; color: #fff; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.3px;
 }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -371,7 +411,12 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: 1.1rem;
   box-shadow: 0 4px 12px rgba(255, 202, 40, 0.35);
 }
-.home-foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 18px; margin: 16px 0 0; }
+.home-foot { display: flex; gap: 6px; margin: 12px 0 0; }
+.foot-button {
+  flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 4px 6px; border: 0; border-radius: 14px; white-space: nowrap;
+  background: var(--card); box-shadow: var(--shadow); color: var(--primary-dark); font-weight: 600; font-size: 0.88rem;
+}
+.foot-button .ic { margin-right: 5px; }
 
 /* ---------- Game ---------- */
 #game {
@@ -813,8 +858,9 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* Sudoku: the grid with thick lines between boxes, then the number keys, Notes and Erase. */
 .board-sudoku {
   grid-template-columns: repeat(var(--n), var(--cell));
-  grid-template-rows: repeat(var(--n), var(--cell)) calc(var(--cell) * 0.3) var(--cell) var(--cell);
+  grid-template-rows: repeat(var(--n), var(--cell)) calc(var(--cell) * 0.3) calc(var(--cell) * var(--key-h, 1)) calc(var(--cell) * var(--key-h, 1));
 }
+.board-sudoku .sd-digit { font-size: calc(var(--cell) * 0.6); }
 .board-sudoku[data-wide] {
   grid-template-columns: repeat(var(--n), var(--cell)) calc(var(--cell) * 0.3) repeat(3, var(--cell));
   grid-template-rows: repeat(var(--n), var(--cell));
@@ -911,6 +957,10 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   border: 0; border-radius: 14px; background: var(--card); box-shadow: var(--shadow);
   font-weight: 600; font-size: 1rem; padding: 8px 6px; white-space: nowrap;
 }
+@media (orientation: portrait) and (max-width: 380px) {
+  .game-controls { gap: 6px; }
+  .control { font-size: 0.92rem; padding: 8px 2px; }
+}
 .control.is-flagging { background: var(--danger-soft); color: var(--danger); box-shadow: inset 0 0 0 2px var(--danger); }
 
 /* ---------- Pop-ups ---------- */
@@ -928,6 +978,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* How to play: the title and ✕ stay put while the rules scroll. */
 .help-card { display: flex; flex-direction: column; overflow: hidden; }
 .help-card .help-body { overflow-y: auto; min-height: 0; margin: 0 -20px; padding: 0 20px; overscroll-behavior: contain; }
+.help-card .help-body.has-more { -webkit-mask-image: linear-gradient(#000 calc(100% - 40px), transparent); mask-image: linear-gradient(#000 calc(100% - 40px), transparent); }
 .help-back {
   align-self: flex-start; margin: -6px 0 8px -6px; padding: 8px 12px; min-height: 40px;
   border: 0; border-radius: 12px; background: var(--primary-soft); color: var(--primary-dark); font-weight: 700; font-size: 0.95rem;
@@ -983,8 +1034,8 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .nono-art i { background: transparent; border-radius: 1px; }
 .nono-art i.on { background: var(--nono-fill); }
 .result-text { color: var(--muted); margin: 0 0 12px; line-height: 1.4; }
-.result-stats { display: flex; justify-content: center; gap: 10px; margin: 0 0 16px; flex-wrap: wrap; }
-.result-stat { background: var(--primary-soft); border-radius: 14px; padding: 8px 14px; min-width: 88px; }
+.result-stats { display: flex; justify-content: center; gap: 8px; margin: 0 0 16px; flex-wrap: wrap; }
+.result-stat { background: var(--primary-soft); border-radius: 14px; padding: 8px; flex: 1 1 auto; max-width: 140px; }
 .result-stat span { display: block; font-size: 0.85rem; color: var(--muted); }
 .result-stat strong { font-size: 1.3rem; }
 .result-actions { display: flex; gap: 10px; }
@@ -1007,6 +1058,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   transition: opacity 0.2s, transform 0.2s;
 }
 .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+.toast.is-lasting { z-index: 90; } /* a hint stays behind the rules, or any pop-up opened over it */
 /* A hint near the bottom of the board puts its message at the top, so it doesn't cover it. */
 .toast.at-top { bottom: auto; top: calc(64px + env(safe-area-inset-top)); transform: translate(-50%, -20px); }
 .toast.at-top.is-visible { transform: translate(-50%, 0); }
@@ -1045,7 +1097,18 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font-weight: 600; }
 .toggle + .toggle { border-top: 1px solid color-mix(in srgb, var(--muted) 20%, transparent); }
 .toggle small { display: block; font-weight: 400; font-size: 0.82rem; color: var(--muted); }
-.toggle input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+/* Drawn as sliding switches in every browser. */
+.toggle input[type="checkbox"] {
+  -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 50px; height: 30px; margin: 0;
+  border: 0; border-radius: 999px; background: color-mix(in srgb, var(--muted) 45%, var(--card)); cursor: pointer; transition: background-color 0.18s;
+}
+.toggle input[type="checkbox"]::before {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.18s;
+}
+.toggle input[type="checkbox"]:checked { background: var(--primary); }
+.toggle input[type="checkbox"]:checked::before { transform: translateX(20px); }
+.toggle input[type="checkbox"]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .toggle input[type="range"] { flex: 0 1 50%; accent-color: var(--accent); }
 .toggle-stack { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 0; }
 
@@ -1136,17 +1199,30 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .puzzle-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
   .puzzle-tile { min-height: 74px; padding: 4px 2px 3px; }
   .tile-picture { width: 34px; height: 34px; font-size: 1.5rem; }
-  .puzzle-name { font-size: 0.74rem; }
-  #home .home-foot { grid-column: 1; grid-row: 5; align-self: start; margin: 0; }
-  #home .home-foot .link-button { padding: 2px 6px; }
+  .puzzle-name { font-size: clamp(9.5px, 1.27vw, 0.74rem); } /* "Minesweeper" and "Code Breaker" fit in full */
+  #home .home-foot { grid-column: 1; grid-row: 5; align-self: start; margin: 5px 0 0; }
+  #home .foot-button { min-height: 36px; padding: 2px 4px; font-size: 0.8rem; }
 }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 640px) {
   .puzzle-grid { grid-template-columns: repeat(4, 1fr); }
-  .puzzle-name { font-size: 0.72rem; }
+  .puzzle-name { font-size: 9.5px; letter-spacing: -0.02em; }
+  #home.screen { grid-template-columns: 258px 1fr; column-gap: 12px; }
+}
+@media (orientation: landscape) and (max-height: 370px) {
+  #home.screen { padding-bottom: calc(2px + env(safe-area-inset-bottom)); }
+  #home .home-foot { margin-top: 2px; }
+  #home .foot-button { min-height: 28px; }
+}
+/* In between, five to a row, so names such as "Minesweeper" aren't cut off. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 641px) and (max-width: 760px) {
+  .puzzle-grid { grid-template-columns: repeat(5, 1fr); }
+  .puzzle-tile { min-height: 64px; }
+  .tile-picture { width: 28px; height: 28px; }
 }
 /* Shorter phones held upright (360×780 and smaller): slimmer tiles keep Home near one screen. */
 @media (orientation: portrait) and (max-height: 800px) {
   .puzzle-tile { min-height: 74px; }
+  .puzzle-name { font-size: 0.75rem; }
   .tile-picture { width: 34px; height: 34px; }
   .daily-ring { width: 64px; height: 64px; }
   .daily-count { width: 50px; height: 50px; }
@@ -1339,8 +1415,9 @@ body:has(#game:not([hidden])) {
 #game .board-tents { --tray: #e3f1d2; }
 :root[data-theme="dark"] #game .board-tents { --tray: #22382a; --tn-ground: #3b3427; --tn-grass: #3f7a46; --tn-tree: #2c4a34; }
 
-/* Kakuro: in dark mode the answer squares are lighter, so the shape of the board shows. */
-:root[data-theme="dark"] #game .board-kakuro { --card: #3f4589; --primary: #c9d2ff; }
+/* Kakuro: in dark mode the answer squares are a step lighter than Sudoku's, so the shape of the
+   board shows against its black clue squares. */
+:root[data-theme="dark"] #game .board-kakuro { --card: #2f3459; --primary: #c9d2ff; }
 #game .kk-clue.has-clue { background-image: linear-gradient(to top right, transparent calc(50% - 1px), rgba(255, 255, 255, 0.7) 50%, transparent calc(50% + 1px)); }
 
 /* Loop: a country road. Grass with a faint texture; the dots are small posts and the lines are a
@@ -1497,6 +1574,27 @@ body:has(#game:not([hidden])) {
 #game .lu.hint-bulb::after { content: ""; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10.2 12.5h3.6l-.9 10h-1.8z' fill='%236d4c41'/%3E%3Cpath d='M11 13h.7l-.4 9.5h-.4z' fill='%23a1887f'/%3E%3Crect x='8.3' y='10.3' width='7.4' height='3' rx='1' fill='%23757575'/%3E%3Crect x='8.3' y='10.3' width='7.4' height='1' rx='.5' fill='%23bdbdbd'/%3E%3Cpath d='M12 .8c3.2 3 4.3 5.3 4.3 7.2a4.3 4.3 0 0 1-8.6 0c0-2 1-3.4 2.2-5.2.1 2 1 3 2 3.2C12 4.4 11.8 2.7 12 .8z' fill='%23ff8f00'/%3E%3Cpath d='M12 4.2c1.6 2 2.2 3.2 2.2 4.4a2.2 2.2 0 0 1-4.4 0c0-1 .5-2 1.1-3 .3 1 .7 1.5 1.1 1.6z' fill='%23ffeb3b'/%3E%3C/svg%3E") center / 62% 62% no-repeat; opacity: 0.7; }
 #game .board-light-up .lu.is-hint:not(.lu-wall) { box-shadow: inset 0 0 0 4px #fff3dc; }
 #game .board-light-up .lu.is-lit.is-hint { box-shadow: inset 0 0 0 4px #1f2350; }
+
+/* ---------- Movement ----------
+   Buttons dip when pressed, pop-ups fade in and out, and screens fade across. The way out works in
+   browsers that can animate a hidden element (Chrome 117+, Safari 18+); elsewhere it just closes. */
+:is(.icon-button, .control, .foot-button, .overlay-close, .play-big, .primary, .secondary, .secondary-button, .danger, .install-setting-btn,
+  .daily-next, .continue-card, .daily-item, .level-choice, .guide-row, .archive-game, .help-back) { transition: transform 0.12s ease-out; }
+:is(.icon-button, .control, .foot-button, .overlay-close, .play-big, .primary, .secondary, .secondary-button, .danger, .install-setting-btn,
+  .daily-next, .continue-card, .daily-item, .level-choice, .guide-row, .archive-game, .help-back):active:not(:disabled) { transform: scale(0.96); }
+.puzzle-tile { transition: transform 0.12s ease-out, box-shadow 0.12s ease-out; }
+.sd-key:active:not(:disabled) { filter: brightness(0.92); }
+.overlay { transition: opacity 0.16s ease-in, display 0.16s allow-discrete; }
+.overlay[hidden] { opacity: 0; pointer-events: none; }
+.overlay-backdrop { animation: fade-in 0.18s ease-out; }
+.overlay-card:not(.sheet-card) { animation: pop-in 0.2s ease-out; }
+.screen { animation: fade-in 0.2s ease-out; }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+
+/* What main.js reads to colour the phone's top bar: the page's colour, with the game's tint on its screen. */
+.top-bar-probe { position: absolute; visibility: hidden; background-color: var(--bg); }
+body:has(#game:not([hidden])) .top-bar-probe { background-color: color-mix(in srgb, var(--game) calc(var(--game-glow) * 0.4), var(--bg)); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
