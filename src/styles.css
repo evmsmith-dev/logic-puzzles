@@ -355,7 +355,6 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   border: 0; border-radius: 18px; background: var(--tile-color, var(--primary)); color: #fff;
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.16);
 }
-.puzzle-tile:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.16); }
 .tile-picture { width: 40px; height: 40px; display: grid; place-items: center; font-size: 1.8rem; line-height: 1; }
 .tile-art { width: 100%; height: 100%; display: block; font-family: inherit; }
 .puzzle-name {
@@ -1576,13 +1575,17 @@ body:has(#game:not([hidden])) {
 #game .board-light-up .lu.is-lit.is-hint { box-shadow: inset 0 0 0 4px #1f2350; }
 
 /* ---------- Movement ----------
-   Buttons dip when pressed, pop-ups fade in and out, and screens fade across. The way out works in
+   Buttons dip when pressed (game tiles most of all), pop-ups fade in and out, and screens fade across. The way out works in
    browsers that can animate a hidden element (Chrome 117+, Safari 18+); elsewhere it just closes. */
 :is(.icon-button, .control, .foot-button, .overlay-close, .play-big, .primary, .secondary, .secondary-button, .danger, .install-setting-btn,
   .daily-next, .continue-card, .daily-item, .level-choice, .guide-row, .archive-game, .help-back) { transition: transform 0.12s ease-out; }
 :is(.icon-button, .control, .foot-button, .overlay-close, .play-big, .primary, .secondary, .secondary-button, .danger, .install-setting-btn,
-  .daily-next, .continue-card, .daily-item, .level-choice, .guide-row, .archive-game, .help-back):active:not(:disabled) { transform: scale(0.96); }
-.puzzle-tile { transition: transform 0.12s ease-out, box-shadow 0.12s ease-out; }
+  .daily-next, .continue-card, .daily-item, .level-choice, .guide-row, .archive-game, .help-back):is(:active, .is-pressed):not(:disabled) { transform: scale(0.96); }
+/* Game tiles push in further, and darken, since they're the biggest buttons on Home. */
+.puzzle-tile { transition: transform 0.24s cubic-bezier(0.3, 1.6, 0.5, 1), box-shadow 0.2s ease-out, filter 0.2s ease-out; }
+.puzzle-tile:is(:active, .is-pressed) { transform: translateY(3px) scale(0.92); box-shadow: 0 0 0 rgba(0, 0, 0, 0.16); filter: brightness(0.9); }
+/* The press shows at once (press.js adds is-pressed as the finger lands) and only the release is eased, so even a quick tap is seen. */
+.screen button:not(.cell):is(:active, .is-pressed), .overlay button:is(:active, .is-pressed) { transition-duration: 0s; }
 .sd-key:active:not(:disabled) { filter: brightness(0.92); }
 .overlay { transition: opacity 0.16s ease-in, display 0.16s allow-discrete; }
 .overlay[hidden] { opacity: 0; pointer-events: none; }

@@ -90,3 +90,17 @@ test("with motion on, a closing pop-up fades out and lets taps through", async (
   expect(await page.locator("#settings-overlay").evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
   await expect(page.locator("#settings-overlay")).toBeHidden();
 });
+
+test("a game's tile on Home visibly pushes in while it's pressed", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openApp(page);
+  const tile = page.locator('[data-puzzle="sudoku"].puzzle-tile');
+  const width = async () => (await tile.boundingBox()).width;
+  const before = await width();
+  await tile.hover();
+  await page.mouse.down();
+  expect(await width()).toBeLessThan(before * 0.95);
+  await page.mouse.up();
+  await expect(page.locator("#level-overlay")).toBeVisible();
+  await expect.poll(width).toBeCloseTo(before, 0);
+});

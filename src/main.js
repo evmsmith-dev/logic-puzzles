@@ -13,6 +13,7 @@ import { animateMove, fitBoard, playSolve, renderBoard } from "./ui/board.js";
 import { buzz, hapticsAvailable } from "./ui/haptics.js";
 import { anyOpen, backToHome, closeTop, enterGame, initOverlays, isOpen, openOverlay } from "./ui/overlays.js";
 import { initInstall } from "./ui/install.js";
+import { initPress } from "./ui/press.js";
 import { tileArt, tileColor } from "./ui/previews.js";
 import { registerServiceWorker } from "./ui/update.js";
 
@@ -1570,6 +1571,7 @@ function init() {
   updateTrophies(); // progress from before trophies existed earns them straight away
   noteSeenIntros();
   initOverlays();
+  initPress();
   wireBoard();
   wireSettings();
 
