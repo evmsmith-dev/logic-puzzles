@@ -198,8 +198,8 @@ function sudokuCell(state, i, { clashes, hinted }) {
   const keys = sudokuKeys(state);
   const chosen = selected === null ? 0 : marks[selected];
   if (i >= keys.squares) {
-    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: "✏️ Notes" };
-    if (i === keys.erase) return { className: "cell sd-key sd-erase", label: "Erase", text: "⌫ Erase" };
+    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: "Notes" };
+    if (i === keys.erase) return { className: "cell sd-key sd-erase", label: "Erase", text: "Erase" };
     const digit = i - keys.squares + 1;
     const used = marks.filter((v) => v === digit).length >= size;
     return { className: `cell sd-key sd-digit${used ? " is-used" : ""}${chosen === digit ? " is-chosen" : ""}`, label: `${digit}${used ? " (all placed)" : ""}`, text: String(digit) };
@@ -305,8 +305,8 @@ function kakuroCell(state, i, { clashes, hinted }) {
   const kakuro = puzzleById("kakuro");
   const keys = kakuroKeys(state);
   if (i >= keys.squares) {
-    if (i === keys.notes) return { className: `cell sd-key sd-notes kk-key${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: "✏️ Notes" };
-    if (i === keys.erase) return { className: "cell sd-key sd-erase kk-key", label: "Erase", text: size >= 7 ? "⌫ Erase" : "⌫" }; // on the smallest board Erase gets one square
+    if (i === keys.notes) return { className: `cell sd-key sd-notes kk-key${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: "Notes" };
+    if (i === keys.erase) return { className: "cell sd-key sd-erase kk-key", label: "Erase", text: size >= 7 ? "Erase" : "" }; // on the smallest board Erase gets one square
     const digit = i - keys.squares + 1;
     const chosen = selected === null ? 0 : values[selected];
     return { className: `cell sd-key sd-digit kk-key${chosen === digit ? " is-chosen" : ""}`, label: String(digit), text: String(digit) };
@@ -368,8 +368,8 @@ function cagesCell(state, i, { clashes, hinted }) {
   const keys = sudokuKeys(state);
   const chosen = selected === null ? 0 : marks[selected];
   if (i >= keys.squares) {
-    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: "✏️ Notes" };
-    if (i === keys.erase) return { className: "cell sd-key sd-erase", label: "Erase", text: "⌫ Erase" };
+    if (i === keys.notes) return { className: `cell sd-key sd-notes${notesMode ? " is-on" : ""}`, label: `Notes ${notesMode ? "on" : "off"}`, text: "Notes" };
+    if (i === keys.erase) return { className: "cell sd-key sd-erase", label: "Erase", text: "Erase" };
     const digit = i - keys.squares + 1;
     const used = marks.filter((v) => v === digit).length >= size;
     return { className: `cell sd-key sd-digit${used ? " is-used" : ""}${chosen === digit ? " is-chosen" : ""}`, label: `${digit}${used ? " (all placed)" : ""}`, text: String(digit) };
@@ -691,6 +691,10 @@ export function fitBoard(areaEl, boardEl, puzzleId, state) {
   const cell = Math.max(min, Math.floor(Math.min(fit(width, cols), fit(height, rows))));
   areaEl.classList.toggle("is-scrolling", cell * cols + gap * (cols - 1) > width || cell * rows + gap * (rows - 1) > height);
   boardEl.style.setProperty("--cell", `${cell}px`);
+  // Upright, Sudoku's number keys grow taller than its small squares where there's room, up to about
+  // 54 px, leaving space above the board for a hint message.
+  const spare = puzzle.look.keys && !("wide" in boardEl.dataset) ? height - cell * rows - 76 : 0;
+  boardEl.style.setProperty("--key-h", String(Math.max(1, Math.min(1 + spare / (2 * cell), 54 / cell, 1.4)).toFixed(3)));
   boardEl.style.setProperty("--gap", `${gap}px`);
   boardEl.style.setProperty("--pad", `${pad}px`);
 }

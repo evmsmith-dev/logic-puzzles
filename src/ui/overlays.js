@@ -18,9 +18,18 @@ export function openOverlay(id, { onClose, focus } = {}) {
   if (onClose) closeHandlers.set(id, onClose);
   else closeHandlers.delete(id);
   overlay.hidden = false;
+  requestAnimationFrame(markMore);
   history.pushState({ screen, overlays: stack.length }, "");
   const target = (focus && overlay.querySelector(focus)) || overlay.querySelector("button, [href]");
   target?.focus({ preventScroll: true });
+}
+
+/** Long pop-ups fade at the bottom while there's more to scroll to, instead of cutting a line in half. */
+function markMore() {
+  for (const id of stack) {
+    const body = document.getElementById(id).querySelector(".help-body");
+    body?.classList.toggle("has-more", body.scrollHeight - body.scrollTop - body.clientHeight > 4);
+  }
 }
 
 /** Closes the top pop-up. */
@@ -67,7 +76,10 @@ export function initOverlays() {
       leave?.();
     }
   });
+  document.addEventListener("scroll", markMore, { passive: true, capture: true });
+  addEventListener("resize", markMore);
   document.addEventListener("click", (event) => {
+    requestAnimationFrame(markMore); // a tap can show or hide rows (Settings)
     if (!stack.length) return;
     // [data-close-all] closes the pop-ups under it too (✕ on rules opened from the list of games).
     if (event.target.closest("[data-close-all]")) closeAll();

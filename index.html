@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Logic Puzzles</title>
   <meta name="description" content="Lights Out, Sliding Tiles, Minesweeper, Queens, Nonogram, Code Breaker, Zip, Binary Grid, Sudoku, Bridges, Light Up, Tents, Kakuro, Math Cages, Loop and Peg Jump, with a daily puzzle set. Works offline.">
-  <meta name="theme-color" content="#283593">
+  <meta name="theme-color" content="#eef0fb">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -20,6 +20,8 @@
       try { pref = JSON.parse(localStorage.getItem("logicPuzzles_theme")) || "auto"; } catch (e) {}
       var dark = pref === "dark" || (pref === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
       document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      // The phone's top bar matches the page (main.js keeps it in step after this).
+      if (dark) document.querySelector('meta[name="theme-color"]').content = "#12142a";
     })();
   </script>
   <link rel="stylesheet" href="vendor/fonts/fredoka.css">
@@ -33,8 +35,8 @@
     <header class="home-header">
       <h1><span class="logo" aria-hidden="true">🧩</span> Logic Puzzles</h1>
       <div class="home-actions">
-        <button type="button" id="trophy-btn" class="icon-button" aria-label="Trophies">🏆</button>
-        <button type="button" id="settings-btn" class="icon-button" aria-label="Settings">⚙️</button>
+        <button type="button" id="trophy-btn" class="icon-button" aria-label="Trophies"><i class="ic ic-trophy" aria-hidden="true"></i></button>
+        <button type="button" id="settings-btn" class="icon-button" aria-label="Settings"><i class="ic ic-settings" aria-hidden="true"></i></button>
       </div>
     </header>
 
@@ -50,7 +52,7 @@
           <h2 id="daily-title">Today <span id="daily-date" class="daily-date"></span></h2>
           <p id="daily-next-name" class="daily-next-name"></p>
           <button type="button" id="daily-next-btn" class="daily-next"></button>
-          <button type="button" id="daily-share-btn" class="daily-next" hidden>Share 📤</button>
+          <button type="button" id="daily-share-btn" class="daily-next" hidden>Share <i class="ic ic-share" aria-hidden="true"></i></button>
         </div>
       </div>
       <div id="daily-list" class="daily-list"></div>
@@ -69,7 +71,7 @@
     <div id="puzzle-list" class="puzzle-grid"></div>
 
     <section id="install-card" class="install-card" aria-labelledby="install-title" hidden>
-      <span class="install-emoji" aria-hidden="true">📲</span>
+      <span class="install-emoji"><i class="ic ic-install" aria-hidden="true"></i></span>
       <div class="install-text">
         <h2 id="install-title">Install Logic Puzzles</h2>
         <p>Play from your home screen, even offline.</p>
@@ -81,16 +83,16 @@
     </section>
 
     <p class="home-foot">
-      <button type="button" id="help-btn" class="link-button">How to play</button>
-      <button type="button" id="archive-btn" class="link-button">Past dailies</button>
-      <button type="button" id="share-app-btn" class="link-button" aria-label="Share with a friend">Share</button>
+      <button type="button" id="help-btn" class="foot-button"><i class="ic ic-help" aria-hidden="true"></i>How to play</button>
+      <button type="button" id="archive-btn" class="foot-button"><i class="ic ic-calendar" aria-hidden="true"></i>Past dailies</button>
+      <button type="button" id="share-app-btn" class="foot-button" aria-label="Share with a friend"><i class="ic ic-share" aria-hidden="true"></i>Share</button>
     </p>
   </main>
 
   <!-- ==================== Game ==================== -->
   <main id="game" class="screen" hidden>
     <header class="game-header">
-      <button type="button" id="game-back-btn" class="icon-button" aria-label="Back to Home">←</button>
+      <button type="button" id="game-back-btn" class="icon-button" aria-label="Back to Home"><i class="ic ic-back" aria-hidden="true"></i></button>
       <div class="game-title">
         <h2 id="game-name"></h2>
         <span id="game-level" class="game-level"></span>
@@ -98,7 +100,7 @@
       <button type="button" id="game-help-btn" class="icon-button" aria-label="How to play">?</button>
     </header>
     <div class="game-status" aria-live="off">
-      <span class="status-item" id="game-time-item">⏱ <span id="game-time">0:00</span></span>
+      <span class="status-item" id="game-time-item"><i class="ic ic-clock" aria-hidden="true"></i> <span id="game-time">0:00</span></span>
       <span class="status-item" id="game-moves-item"><span id="game-moves-label">Moves</span> <span id="game-moves">0</span></span>
       <span class="status-item" id="game-par-item" hidden>Fewest <span id="game-par"></span></span>
     </div>
@@ -106,12 +108,12 @@
       <div id="board" class="board" role="group" aria-label="Puzzle board"></div>
     </div>
     <div class="game-controls">
-      <button type="button" id="flag-btn" class="control" aria-pressed="false" hidden>⛏️ Dig</button>
-      <button type="button" id="undo-btn" class="control" hidden>↶ Undo</button>
-      <button type="button" id="hint-btn" class="control">💡 Hint</button>
-      <button type="button" id="result-btn" class="control" hidden>🏁 Result</button>
-      <button type="button" id="restart-btn" class="control">↺ Restart</button>
-      <button type="button" id="new-btn" class="control">✨ New</button>
+      <button type="button" id="flag-btn" class="control" aria-pressed="false" hidden><i class="ic ic-dig" aria-hidden="true"></i>Dig</button>
+      <button type="button" id="undo-btn" class="control" hidden><i class="ic ic-undo" aria-hidden="true"></i>Undo</button>
+      <button type="button" id="hint-btn" class="control"><i class="ic ic-hint" aria-hidden="true"></i><span id="hint-label">Hint</span></button>
+      <button type="button" id="result-btn" class="control" hidden><i class="ic ic-result" aria-hidden="true"></i>Result</button>
+      <button type="button" id="restart-btn" class="control"><i class="ic ic-restart" aria-hidden="true"></i>Restart</button>
+      <button type="button" id="new-btn" class="control"><i class="ic ic-new" aria-hidden="true"></i>New</button>
     </div>
   </main>
 
@@ -119,7 +121,7 @@
   <div id="level-overlay" class="overlay sheet" hidden>
     <div class="overlay-backdrop" data-close></div>
     <div class="overlay-card sheet-card" role="dialog" aria-modal="true" aria-labelledby="level-title">
-      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <button type="button" class="overlay-close" data-close aria-label="Close"><i class="ic ic-close" aria-hidden="true"></i></button>
       <div class="sheet-head">
         <span id="level-emoji" class="game-icon is-large" aria-hidden="true"></span>
         <div>
@@ -131,7 +133,7 @@
       <button type="button" id="level-play" class="play-big">Play</button>
       <p class="sheet-links">
         <button type="button" id="level-rules" class="link-button sheet-rules">How to play</button>
-        <button type="button" id="level-stats" class="link-button sheet-rules">📊 Stats</button>
+        <button type="button" id="level-stats" class="link-button sheet-rules"><i class="ic ic-stats" aria-hidden="true"></i>Stats</button>
       </p>
     </div>
   </div>
@@ -140,8 +142,8 @@
   <div id="trophy-overlay" class="overlay" hidden>
     <div class="overlay-backdrop" data-close></div>
     <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="trophy-title">
-      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
-      <h2 id="trophy-title">🏆 Trophies</h2>
+      <button type="button" class="overlay-close" data-close aria-label="Close"><i class="ic ic-close" aria-hidden="true"></i></button>
+      <h2 id="trophy-title"><i class="ic ic-trophy" aria-hidden="true"></i> Trophies</h2>
       <div id="trophy-body" class="help-body"></div>
     </div>
   </div>
@@ -150,7 +152,7 @@
   <div id="stats-overlay" class="overlay" hidden>
     <div class="overlay-backdrop" data-close></div>
     <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="stats-title">
-      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <button type="button" class="overlay-close" data-close aria-label="Close"><i class="ic ic-close" aria-hidden="true"></i></button>
       <h2 id="stats-title">Stats</h2>
       <div id="stats-body" class="help-body"></div>
     </div>
@@ -160,8 +162,8 @@
   <div id="archive-overlay" class="overlay" hidden>
     <div class="overlay-backdrop" data-close></div>
     <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="archive-title">
-      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
-      <h2 id="archive-title">📅 Past dailies</h2>
+      <button type="button" class="overlay-close" data-close aria-label="Close"><i class="ic ic-close" aria-hidden="true"></i></button>
+      <h2 id="archive-title"><i class="ic ic-calendar" aria-hidden="true"></i> Past dailies</h2>
       <p class="archive-note">Play any daily from the last four weeks, for fun. They don't change your streak.</p>
       <div id="archive-body" class="help-body"></div>
     </div>
@@ -171,7 +173,7 @@
   <div id="guide-overlay" class="overlay" hidden>
     <div class="overlay-backdrop" data-close></div>
     <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="guide-title">
-      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <button type="button" class="overlay-close" data-close aria-label="Close"><i class="ic ic-close" aria-hidden="true"></i></button>
       <h2 id="guide-title">How to play</h2>
       <div id="guide-body" class="help-body"></div>
     </div>
@@ -181,7 +183,7 @@
   <div id="help-overlay" class="overlay" hidden>
     <div class="overlay-backdrop" data-close-all></div>
     <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
-      <button type="button" class="overlay-close" data-close-all aria-label="Close">✕</button>
+      <button type="button" class="overlay-close" data-close-all aria-label="Close"><i class="ic ic-close" aria-hidden="true"></i></button>
       <button type="button" id="help-back" class="help-back" data-close hidden>‹ All games</button>
       <h2 id="help-title">How to play</h2>
       <div id="help-body" class="help-body"></div>
@@ -195,64 +197,68 @@
   <!-- ==================== Settings ==================== -->
   <div id="settings-overlay" class="overlay" hidden>
     <div class="overlay-backdrop" data-close></div>
-    <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+    <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <button type="button" class="overlay-close" data-close aria-label="Close"><i class="ic ic-close" aria-hidden="true"></i></button>
       <h2 id="settings-title">Settings</h2>
-      <p class="setting-label" id="theme-label">Appearance</p>
-      <div class="segmented" role="group" aria-labelledby="theme-label">
-        <button type="button" class="theme-btn" data-theme-value="auto">Auto</button>
-        <button type="button" class="theme-btn" data-theme-value="light">Light</button>
-        <button type="button" class="theme-btn" data-theme-value="dark">Dark</button>
-      </div>
-      <p class="setting-label">Sound</p>
-      <div class="toggles">
-        <label class="toggle"><span>Sound effects</span><input type="checkbox" id="set-sound" switch></label>
-        <label class="toggle"><span>Background music</span><input type="checkbox" id="set-music" switch></label>
-        <div class="toggle toggle-stack" id="music-style-row">
-          <span id="music-style-label">Music style</span>
-          <div class="segmented" role="group" aria-labelledby="music-style-label">
-            <button type="button" class="music-style-btn" data-music-style="mix">Mix</button>
-            <button type="button" class="music-style-btn" data-music-style="lofi">Lo-fi</button>
-            <button type="button" class="music-style-btn" data-music-style="marimba">Marimba</button>
-          </div>
+      <div class="help-body">
+        <p class="setting-label" id="theme-label">Appearance</p>
+        <div class="segmented" role="group" aria-labelledby="theme-label">
+          <button type="button" class="theme-btn" data-theme-value="auto">Auto</button>
+          <button type="button" class="theme-btn" data-theme-value="light">Light</button>
+          <button type="button" class="theme-btn" data-theme-value="dark">Dark</button>
         </div>
-        <label class="toggle toggle-slider" id="music-volume-row"><span>Music volume</span><input type="range" id="set-music-volume" min="0" max="100" step="5"></label>
-        <label class="toggle" id="vibration-row"><span>Vibration</span><input type="checkbox" id="set-vibration" switch></label>
+        <p class="setting-label">Sound</p>
+        <div class="toggles">
+          <label class="toggle"><span>Sound effects</span><input type="checkbox" id="set-sound" switch></label>
+          <label class="toggle"><span>Background music</span><input type="checkbox" id="set-music" switch></label>
+          <div class="toggle toggle-stack" id="music-style-row">
+            <span id="music-style-label">Music style</span>
+            <div class="segmented" role="group" aria-labelledby="music-style-label">
+              <button type="button" class="music-style-btn" data-music-style="mix">Mix</button>
+              <button type="button" class="music-style-btn" data-music-style="lofi">Lo-fi</button>
+              <button type="button" class="music-style-btn" data-music-style="marimba">Marimba</button>
+            </div>
+          </div>
+          <label class="toggle toggle-slider" id="music-volume-row"><span>Music volume</span><input type="range" id="set-music-volume" min="0" max="100" step="5"></label>
+          <label class="toggle" id="vibration-row"><span>Vibration</span><input type="checkbox" id="set-vibration" switch></label>
+        </div>
+        <p class="setting-label">Playing</p>
+        <div class="toggles">
+          <label class="toggle"><span>Hints in two steps<small>First where to look, then the answer</small></span><input type="checkbox" id="set-two-step" switch></label>
+          <label class="toggle"><span>Relaxed mode<small>Hide the timer</small></span><input type="checkbox" id="set-relaxed" switch></label>
+          <label class="toggle"><span>Queens: auto-✕<small>Mark squares a new queen rules out</small></span><input type="checkbox" id="set-auto-cross" switch></label>
+          <label class="toggle"><span>Queens: region letters<small>A letter in each colored region</small></span><input type="checkbox" id="set-region-letters" switch></label>
+          <label class="toggle"><span>Larger text</span><input type="checkbox" id="set-large-text" switch></label>
+        </div>
+        <p class="setting-label">App</p>
+        <button type="button" id="backup-setting" class="install-setting-btn"><i class="ic ic-save" aria-hidden="true"></i>Back up or restore progress</button>
+        <button type="button" id="share-app-setting" class="install-setting-btn"><i class="ic ic-share" aria-hidden="true"></i>Share Logic Puzzles</button>
+        <div id="install-setting" hidden>
+          <button type="button" id="install-setting-btn" class="install-setting-btn"><i class="ic ic-install" aria-hidden="true"></i>Install Logic Puzzles</button>
+        </div>
+        <p class="settings-note">Your progress is saved only on this device. Back it up to keep it safe or move it to a new phone.</p>
       </div>
-      <p class="setting-label">Playing</p>
-      <div class="toggles">
-        <label class="toggle"><span>Hints in two steps<small>First where to look, then the answer</small></span><input type="checkbox" id="set-two-step" switch></label>
-        <label class="toggle"><span>Relaxed mode<small>Hide the timer</small></span><input type="checkbox" id="set-relaxed" switch></label>
-        <label class="toggle"><span>Queens: auto-✕<small>Mark the squares a new queen rules out</small></span><input type="checkbox" id="set-auto-cross" switch></label>
-        <label class="toggle"><span>Queens: region letters<small>A letter in each colored region</small></span><input type="checkbox" id="set-region-letters" switch></label>
-        <label class="toggle"><span>Larger text</span><input type="checkbox" id="set-large-text" switch></label>
-      </div>
-      <p class="setting-label">App</p>
-      <button type="button" id="backup-setting" class="install-setting-btn">💾 Back up or restore progress</button>
-      <button type="button" id="share-app-setting" class="install-setting-btn">📤 Share Logic Puzzles</button>
-      <div id="install-setting" hidden>
-        <button type="button" id="install-setting-btn" class="install-setting-btn">📲 Install Logic Puzzles</button>
-      </div>
-      <p class="settings-note">Your progress is saved only on this device. Back it up to keep it safe or move it to a new phone.</p>
     </div>
   </div>
 
   <!-- ==================== Back up and restore ==================== -->
   <div id="backup-overlay" class="overlay" hidden>
     <div class="overlay-backdrop" data-close></div>
-    <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="backup-title">
-      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
-      <h2 id="backup-title">💾 Back up progress</h2>
-      <p class="backup-text">Your streaks, medals, badges and best times are saved only on this device. Copy a backup code and keep it somewhere safe, like a note or an email to yourself.</p>
-      <button type="button" id="backup-copy" class="play-big">📋 Copy backup code</button>
-      <button type="button" id="backup-share" class="install-setting-btn" hidden>📤 Send backup code</button>
-      <p id="backup-status" class="backup-status" role="status"></p>
-      <h3 class="backup-heading">Restore</h3>
-      <p class="backup-text">On a new phone, or after clearing the browser, paste your code here. It replaces the progress on this device.</p>
-      <label class="visually-hidden" for="backup-input">Backup code</label>
-      <textarea id="backup-input" class="backup-input" rows="3" placeholder="Paste your backup code here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-      <button type="button" id="backup-restore" class="install-setting-btn">Restore</button>
-      <p id="backup-restore-status" class="backup-status" role="status"></p>
+    <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+      <button type="button" class="overlay-close" data-close aria-label="Close"><i class="ic ic-close" aria-hidden="true"></i></button>
+      <h2 id="backup-title"><i class="ic ic-save" aria-hidden="true"></i> Back up progress</h2>
+      <div class="help-body">
+        <p class="backup-text">Your streaks, medals, badges and best times are saved only on this device. Copy a backup code and keep it somewhere safe, like a note or an email to yourself.</p>
+        <button type="button" id="backup-copy" class="play-big"><i class="ic ic-copy" aria-hidden="true"></i>Copy backup code</button>
+        <button type="button" id="backup-share" class="install-setting-btn" hidden><i class="ic ic-share" aria-hidden="true"></i>Send backup code</button>
+        <p id="backup-status" class="backup-status" role="status"></p>
+        <h3 class="backup-heading">Restore</h3>
+        <p class="backup-text">On a new phone, or after clearing the browser, paste your code here. It replaces the progress on this device.</p>
+        <label class="visually-hidden" for="backup-input">Backup code</label>
+        <textarea id="backup-input" class="backup-input" rows="3" placeholder="Paste your backup code here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <button type="button" id="backup-restore" class="install-setting-btn">Restore</button>
+        <p id="backup-restore-status" class="backup-status" role="status"></p>
+      </div>
     </div>
   </div>
 
@@ -260,7 +266,7 @@
   <div id="install-overlay" class="overlay" hidden>
     <div class="overlay-backdrop" data-close></div>
     <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="install-help-title">
-      <button type="button" class="overlay-close" data-close aria-label="Close">✕</button>
+      <button type="button" class="overlay-close" data-close aria-label="Close"><i class="ic ic-close" aria-hidden="true"></i></button>
       <h2 id="install-help-title">Add to your Home Screen</h2>
       <ol class="install-steps">
         <li>Tap the <strong>Share</strong> button <span class="share-icon" aria-hidden="true">⬆︎</span> in the browser's toolbar.</li>

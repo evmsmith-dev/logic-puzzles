@@ -256,7 +256,7 @@ test("Peg Jump: getting stuck shows a rating, and Undo carries on from there", a
   await expect(page.locator("#result-overlay")).toBeVisible();
   await expect(page.locator("#result-title")).toContainText(`${left} pegs left`);
   await expect(page.locator("#result-text")).toContainText("Can you get down to one peg?");
-  await expect(page.locator("#result-primary")).toHaveText("↶ Undo");
+  await expect(page.locator("#result-primary")).toHaveText("Undo");
   await page.locator("#result-primary").click();
   await expect(page.locator("#result-overlay")).toBeHidden();
   await expect(page.locator("#game-moves")).toHaveText(String(left + 1));
@@ -279,7 +279,7 @@ test("after a win the solved board shows first, and the result can be put away a
   await expect(page.locator("#game")).toBeVisible();
   expect((await h.readLights(page)).every((light) => light === 0)).toBe(true);
 
-  await page.locator("#result-btn").click(); // 🏁 Result
+  await page.locator("#result-btn").click(); // Result
   await expect(page.locator("#result-overlay")).toBeVisible();
   await page.goBack(); // the phone's Back gesture also just closes it
   await expect(page.locator("#result-overlay")).toBeHidden();

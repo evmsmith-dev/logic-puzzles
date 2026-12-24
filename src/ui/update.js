@@ -16,7 +16,7 @@ function showBanner() {
   const banner = document.createElement("div");
   banner.id = "update-banner";
   banner.setAttribute("role", "status");
-  banner.innerHTML = '<p>✨ A new version is ready.</p>'
+  banner.innerHTML = '<p>A new version is ready.</p>'
     + '<button type="button" id="update-btn">Update</button>'
     + '<button type="button" id="update-later" class="secondary">Later</button>';
   document.body.appendChild(banner);

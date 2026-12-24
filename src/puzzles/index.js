@@ -121,7 +121,7 @@ const minesweeper = {
   },
   rules: [
     "Each number tells you how many mines touch that square (including corners).",
-    "Tap a square to dig it. Switch to 🚩 Flag (or press and hold) to mark a mine.",
+    "Tap a square to dig it. Switch to <strong>Flag</strong> (or press and hold) to mark a mine.",
     "Tap a number whose mines are all flagged to dig the squares around it.",
     "Every board can be solved by logic alone — you never need to guess.",
   ],
@@ -176,7 +176,7 @@ const minesweeper = {
   },
   hintText(state, hint) {
     const cell = [hint].flat()[0];
-    if (state.flags[cell] && !state.mines[cell]) return "That flag isn't on a mine — long-press it (or use 🚩) to take it off.";
+    if (state.flags[cell] && !state.mines[cell]) return "That flag isn't on a mine — long-press it (or use Flag) to take it off.";
     const proved = provedSafe(state);
     if (!proved || proved.cell !== cell) return "That square is safe to dig.";
     // On the Twist, say so when the proof reaches across an edge to the far side.
@@ -278,7 +278,7 @@ const queens = {
     "Place one 👑 in every row, every column and every colored region.",
     "Queens can't touch each other — not even at a corner.",
     "Tap a square once for a 👑, again for a ✕ (no queen here), and a third time to clear it. Drag across squares to mark several ✕ at once.",
-    "Queens that break a rule turn red. Every puzzle can be solved by logic alone — tap 💡 Hint to see why a queen goes where it does.",
+    "Queens that break a rule turn red. Every puzzle can be solved by logic alone — tap <strong>Hint</strong> to see why a queen goes where it does.",
   ],
   create(level, seed) {
     const { size, regions, answer } = createQueens(level, seed);
@@ -353,7 +353,7 @@ const pegJump = {
     "Keep jumping until no jumps are left. Finish with just one peg to win.",
     "Easy and Medium use the same 15-hole board. Easy starts with a corner or the middle of a side empty, which leaves more ways to win. Medium starts with a trickier hole empty.",
     "The fewer pegs left the better: 1 is Genius, 2 is Pretty smart, 3 is Not bad. Your best finish on each level is kept.",
-    "↶ Undo takes back a jump. 💡 Hint shows a jump that can still finish with one peg.",
+    "<strong>Undo</strong> takes back a jump. <strong>Hint</strong> shows a jump that can still finish with one peg.",
   ],
   create(level, seed) {
     const { rows, start, pegs } = createPegJump(level, seed);
@@ -455,7 +455,7 @@ const nonogram = {
     "Tap a square to fill it, again to mark it ✕ (empty), and a third time to clear it.",
     "Drag from an empty square to fill a line, from a ✕ to mark more ✕, or from a filled square to clear.",
     "A clue fades when its line matches. Fill every right square and a picture appears.",
-    "Every puzzle can be solved by logic, one row or column at a time — tap 💡 Hint to see how.",
+    "Every puzzle can be solved by logic, one row or column at a time — tap <strong>Hint</strong> to see how.",
   ],
   create(level, seed) {
     // A daily shows the pictures in turn, counting Nonogram's own days (see dailyTurn).
@@ -583,7 +583,7 @@ const codeBreaker = {
     "Tap colors to fill your guess, left to right (tap a color in your guess to take it out), then tap <strong>Check</strong>.",
     "Beside each guess, a <strong>●</strong> means one color is right and in the right spot. A <strong>○</strong> means one color is right but in the wrong spot. They don't say which colors — that's for you to work out.",
     "Easy codes use each color once. On Medium and Hard a color can appear more than once. Every color has its own symbol too.",
-    "Tap 💡 Hint to see what your clues prove so far, or a good next guess.",
+    "Tap <strong>Hint</strong> to see what your clues prove so far, or a good next guess.",
   ],
   create(level, seed) {
     const { pegs, colors, repeats, guesses, exactOnly } = CODE_LEVELS[level];
@@ -628,7 +628,7 @@ const codeBreaker = {
   lostResult: (state) => ({
     emoji: "🔒",
     title: "Out of guesses",
-    text: `The code stays secret. Start over to try the same code again with ${state.maxGuesses} fresh guesses — 💡 Hint can show what your clues prove.`,
+    text: `The code stays secret. Start over to try the same code again with ${state.maxGuesses} fresh guesses — Hint can show what your clues prove.`,
     undo: false,
     sound: "finish",
     haptic: "finish",
@@ -693,7 +693,7 @@ const codeBreaker = {
       row: `${Math.min(below, state.maxGuesses)} / ${state.maxGuesses + 1}`,
       col: `1 / span ${state.pegs + 1}`,
       className: `code-hint-text${showHint ? " is-visible" : ""}`,
-      html: showHint ? `<p>💡 ${codeHint(state).text}</p>` : "",
+      html: showHint ? `<p>${codeHint(state).text}</p>` : "",
       label: showHint ? codeHint(state).text : "",
     };
     return [...Array.from({ length: state.maxGuesses }, (_, row) => {
@@ -769,7 +769,7 @@ const zip = {
     "Draw one line that goes through <strong>every square</strong> exactly once, moving up, down, left or right (not diagonally).",
     "The line starts at <strong>1</strong> and must pass the numbers in order — 1, 2, 3 and so on — ending on the highest number.",
     "Drag from the end of your line to draw, or tap a square next to it. Drag or tap back onto your line to undo part of it.",
-    "Every puzzle has just one answer. Tap 💡 Hint to see the next square and why it has to come next.",
+    "Every puzzle has just one answer. Tap <strong>Hint</strong> to see the next square and why it has to come next.",
   ],
   create(level, seed) {
     const { size, numbers, solution, walls } = createZip(level, seed);
@@ -870,7 +870,7 @@ const binary = {
     "Never put <strong>three of the same number</strong> side by side in a row or column. Two together is fine.",
     "Every row and column has <strong>as many 0s as 1s</strong>: three of each on Easy (6×6), four on Medium (8×8), five on Hard (10×10).",
     "Tap an empty square for 0, again for 1, and a third time to clear it. Drag to fill several squares the same way. Bold numbers are given and can't be changed.",
-    "Numbers that break a rule turn red. Every puzzle has one answer you can reach by logic, with no guessing — tap 💡 Hint to see the next step and why.",
+    "Numbers that break a rule turn red. Every puzzle has one answer you can reach by logic, with no guessing — tap <strong>Hint</strong> to see the next step and why.",
   ],
   create(level, seed) {
     const { size, givens, solution, signs } = createBinary(level, seed);
@@ -1023,7 +1023,7 @@ const sudoku = {
     "Easy uses the numbers 1 to 6 in boxes of 2 rows by 3 columns. Medium and Hard use 1 to 9 in 3×3 boxes.",
     "Tap a square, then a number key (under the grid, or beside it when your phone is sideways). Tap the same number again to take it out. Bold numbers are given and can't change.",
     "Turn on <strong>Notes</strong> to jot small possible numbers in a square. Placing a number clears it from the notes it can see.",
-    "A number repeated in a row, column or box turns red. Every puzzle has one answer you can reach by logic, with no guessing — tap 💡 Hint to see the next step and why.",
+    "A number repeated in a row, column or box turns red. Every puzzle has one answer you can reach by logic, with no guessing — tap <strong>Hint</strong> to see the next step and why.",
   ],
   create(level, seed) {
     const { size, boxRows, boxCols, diagonal, givens, solution } = createSudoku(level, seed);
@@ -1178,7 +1178,7 @@ const bridges = {
     "Two islands can share <strong>one or two</strong> bridges, no more.",
     "When you're done, every island must be linked into <strong>one group</strong>, so you can walk from any island to any other.",
     "Drag from one island to another to add a bridge (or tap one, then the other). Do it again for a double bridge, and a third time to take them away. You can also tap a bridge to change it.",
-    "An island turns green when it has all its bridges, and red if it has too many. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next bridge and why.",
+    "An island turns green when it has all its bridges, and red if it has too many. Every puzzle has one answer you can reach by logic — tap <strong>Hint</strong> to see the next bridge and why.",
   ],
   create(level, seed) {
     const { size, islands, links, crossings, solution } = createBridges(level, seed);
@@ -1322,7 +1322,7 @@ const lightUp = {
     "<strong>No light may shine on another light.</strong>",
     "A number on a wall says exactly how many lights touch it, above, below, left and right. Walls without a number can have any.",
     "Tap a square for a light, again for ✕ (no light here), and a third time to clear it. Drag to do the same to several squares.",
-    "Mistakes turn red. Every puzzle has one answer you can reach by logic, with no guessing — tap 💡 Hint to see the next step and why.",
+    "Mistakes turn red. Every puzzle has one answer you can reach by logic, with no guessing — tap <strong>Hint</strong> to see the next step and why.",
   ],
   create(level, seed) {
     const { size, walls, solution } = createLightUp(level, seed);
@@ -1440,7 +1440,7 @@ const tents = {
     "<strong>Tents never touch</strong> each other, not even at a corner.",
     "The numbers above each column and beside each row say how many tents that line has.",
     "Tap a square for a tent, again for ✕ (grass, no tent), and a third time to clear it. Drag across empty squares to mark them all ✕.",
-    "Tents that touch turn red, and a number turns red when its line has too many. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next step and why.",
+    "Tents that touch turn red, and a number turns red when its line has too many. Every puzzle has one answer you can reach by logic — tap <strong>Hint</strong> to see the next step and why.",
   ],
   create(level, seed) {
     const { size, trees, rows, cols, solution } = createTents(level, seed);
@@ -1611,7 +1611,7 @@ const kakuro = {
     "A number on a dark square is a <strong>total</strong>: the one above the line is for the open squares to its right, the one below the line for the squares under it.",
     "<strong>No number repeats</strong> within one total's run of squares. So a total of 4 in two squares can only be 1 + 3.",
     "Tap a square, then a number key. Turn on <strong>Notes</strong> to jot small possible numbers.",
-    "Repeats turn red, and so does a total that's gone wrong. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next step and why.",
+    "Repeats turn red, and so does a total that's gone wrong. Every puzzle has one answer you can reach by logic — tap <strong>Hint</strong> to see the next step and why.",
   ],
   create(level, seed) {
     const { size, clues, solution } = createKakuro(level, seed);
@@ -1768,7 +1768,7 @@ const cages = {
     "The thick outlines are <strong>cages</strong>. The numbers in a cage must make the target in its corner with its sign: <strong>+</strong> add, <strong>×</strong> multiply, <strong>−</strong> the bigger minus the smaller, <strong>÷</strong> the bigger divided by the smaller.",
     "A cage of one square just shows its number. A number can repeat inside a cage, as long as it's not in the same row or column.",
     "Tap a square, then a number key. Turn on <strong>Notes</strong> to jot small possible numbers.",
-    "Repeats turn red, and so does a full cage that misses its target. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next step and why.",
+    "Repeats turn red, and so does a full cage that misses its target. Every puzzle has one answer you can reach by logic — tap <strong>Hint</strong> to see the next step and why.",
   ],
   create(level, seed) {
     const { size, cages: list, solution } = createCages(level, seed);
@@ -1909,7 +1909,7 @@ const loop = {
     "A number in a square says how many of its <strong>four sides</strong> the loop uses. Squares without a number can have any.",
     "The loop never crosses or touches itself, never branches, and there's only one: every dot has two lines or none.",
     "Tap between two dots for a line, again for ✕ (no line), and a third time to clear it. Drag along the dots to draw several lines.",
-    "Three lines at a dot, or a number with too many lines, turn red. Every puzzle has one answer you can reach by logic — tap 💡 Hint to see the next step and why.",
+    "Three lines at a dot, or a number with too many lines, turn red. Every puzzle has one answer you can reach by logic — tap <strong>Hint</strong> to see the next step and why.",
   ],
   create(level, seed) {
     const { size, clues, solution, visits } = createLoop(level, seed);
